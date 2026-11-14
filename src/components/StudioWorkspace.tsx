@@ -37,6 +37,7 @@ import {
   validateSetupPosition,
 } from '../utils/xiangqiRules';
 import { ShareChallengeModal } from './ShareChallengeModal';
+import { SegmentedTabs } from './ui/SegmentedTabs';
 import { XiangqiBoard } from './XiangqiBoard';
 
 interface StudioWorkspaceProps {
@@ -310,7 +311,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             <span
               className="font-serif-sc font-bold text-base leading-none"
               style={{
-                color: active ? '#FAF6EE' : isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
+                color: active ? 'var(--xq-text-on-accent)' : isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
               }}
             >
               {PIECE_LABELS[camp][type]}
@@ -325,33 +326,25 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 max-w-6xl mx-auto">
       {/* 顶部子导航 */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">研盘工坊</h1>
           <p className="text-xs xq-text-secondary mt-0.5">自由摆盘推演 · FEN / PGN 棋谱导入导出 · 本地珍藏库</p>
         </div>
 
-        <div className="inline-flex rounded-xl p-1 border xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-          {(
-            [
+        <div className="overflow-x-auto max-w-full">
+          <SegmentedTabs
+            ariaLabel="研盘工坊标签切换"
+            value={subTab}
+            onChange={setSubTab}
+            items={[
               { id: 'setup', label: '自由摆盘' },
               { id: 'import', label: '导入 / 导出' },
               { id: 'archive', label: `我的珍藏 (${progress.savedGames.length})` },
-            ] as { id: StudioSubTab; label: string }[]
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSubTab(tab.id)}
-              className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                subTab === tab.id ? 'xq-btn-primary' : 'xq-text-secondary'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+            ]}
+          />
         </div>
       </div>
 
@@ -384,11 +377,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedTool('eraser')}
-                  className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 border cursor-pointer ${
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                     selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
                   }`}
                 >
-                  <Eraser className="w-3.5 h-3.5" />
+                  <Eraser className="w-3.5 h-3.5 shrink-0" />
                   <span>移除棋子</span>
                 </button>
               </div>
@@ -406,20 +399,20 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </div>
 
               {setupHint && (
-                <div className="text-xs px-3 py-2 rounded-xl xq-elevated xq-text-secondary border" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                <div className="text-xs px-3 py-2 rounded-xl xq-elevated xq-text-secondary">
                   {setupHint}
                 </div>
               )}
 
               {/* 快捷操作与先手切换 */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                 <button
                   type="button"
                   onClick={() => {
                     setSetupBoard(createKingsOnlyBoard());
                     setSetupHint('已清空为仅留将帅');
                   }}
-                  className="min-h-[38px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[40px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   仅留将帅
                 </button>
@@ -430,23 +423,23 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setSetupTurn('red');
                     setSetupHint('已恢复标准开局');
                   }}
-                  className="min-h-[38px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[40px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>恢复初始</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setFlipped((f) => !f)}
-                  className="min-h-[38px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[40px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <FlipVertical className="w-3.5 h-3.5" />
+                  <FlipVertical className="w-3.5 h-3.5 shrink-0" />
                   <span>翻转</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
-                  className="min-h-[38px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[40px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   {setupTurn === 'red' ? '红方先走' : '黑方先走'}
                 </button>
@@ -467,13 +460,13 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center gap-2 p-2.5 rounded-xl border xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
                 <code className="flex-1 text-[11px] font-mono-tech xq-text-secondary break-all select-all">{setupFen}</code>
                 <button
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
                   aria-label="复制 FEN"
-                  className="min-w-[36px] min-h-[36px] rounded-lg xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   {copiedKey === 'setup-fen' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
@@ -493,9 +486,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'local-pvp',
                     })
                   }
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
-                  <Activity className="w-4 h-4" />
+                  <Activity className="w-4 h-4 shrink-0" />
                   <span>送入引擎分析</span>
                 </button>
                 <button
@@ -511,9 +504,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'ai',
                     })
                   }
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
-                  <Swords className="w-4 h-4" />
+                  <Swords className="w-4 h-4 shrink-0" />
                   <span>以此局挑战 AI</span>
                 </button>
               </div>
@@ -531,9 +524,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     board: setupBoard,
                   })
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className="w-full min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
               >
-                <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                 <span>生成约战二维码与口令</span>
               </button>
             </div>
@@ -544,30 +537,30 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       {/* 子标签 2：FEN / PGN 导入导出 */}
       {subTab === 'import' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div className="lg:col-span-7 rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          <div className="lg:col-span-7 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-xs font-semibold xq-text-secondary">粘贴 FEN 局面串或中文 PGN 棋谱</span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setImportInput(SAMPLE_FEN)}
-                  className="min-h-[34px] px-2.5 rounded-lg text-xs xq-btn-secondary cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   示例 FEN
                 </button>
                 <button
                   type="button"
                   onClick={() => setImportInput(SAMPLE_PGN)}
-                  className="min-h-[34px] px-2.5 rounded-lg text-xs xq-btn-secondary cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   示例 PGN
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[34px] px-2.5 rounded-lg text-xs xq-btn-secondary flex items-center gap-1 cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <FileUp className="w-3.5 h-3.5" />
+                  <FileUp className="w-3.5 h-3.5 shrink-0" />
                   <span>上传文件</span>
                 </button>
                 <input
@@ -585,7 +578,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               value={importTitle}
               onChange={(e) => setImportTitle(e.target.value)}
               placeholder="棋谱标题（可选，保存至珍藏时使用）"
-              className="w-full px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+              className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             />
 
@@ -599,13 +592,13 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             />
 
             {importPreview && !importPreview.ok && (
-              <div className="p-3 rounded-xl border text-xs" style={{ borderColor: 'var(--xq-eval-red)', color: 'var(--xq-eval-red)' }}>
+              <div className="p-3 rounded-xl text-xs font-medium" style={{ backgroundColor: 'var(--xq-radar-warn-bg)', color: 'var(--xq-eval-red)' }}>
                 {importPreview.error}
               </div>
             )}
 
             {importPreview?.ok && (
-              <div className="p-3 rounded-xl border xq-elevated flex flex-col gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
                 <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
                   解析成功 · 共 {importPreview.parsed.movesIccs.length} 步着法
                   {importPreview.parsed.redName || importPreview.parsed.blackName
@@ -641,9 +634,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     opponentMode: 'local-pvp',
                   });
                 }}
-                className="flex-1 min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className="flex-1 min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
               >
-                <Play className="w-4 h-4" />
+                <Play className="w-4 h-4 shrink-0" />
                 <span>载入至对弈/分析</span>
               </button>
               <button
@@ -663,21 +656,21 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   setSavedNotice('已保存至「我的珍藏」');
                   window.setTimeout(() => setSavedNotice(null), 2200);
                 }}
-                className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
               >
-                <BookmarkPlus className="w-4 h-4" />
+                <BookmarkPlus className="w-4 h-4 shrink-0" />
                 <span>保存至珍藏</span>
               </button>
             </div>
           </div>
 
-          <aside className="lg:col-span-5 rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          <aside className="lg:col-span-5 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
             <h2 className="text-sm font-bold font-serif-sc xq-text-primary">标准 PGN / FEN 导出预览</h2>
             <p className="text-xs xq-text-secondary leading-relaxed">
               当您在左侧解析棋谱或使用「自由摆盘」生成局面后，可随时一键复制标准 FEN 或中文 PGN 文本。
             </p>
-            <div className="p-3 rounded-xl border xq-elevated flex flex-col gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <div className="flex items-center justify-between">
+            <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold xq-text-secondary">
                   {importPreview?.ok ? '当前导入棋谱 PGN' : '当前摆盘局面 FEN'}
                 </span>
@@ -686,7 +679,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   onClick={() =>
                     copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
                   }
-                  className="min-h-[32px] px-2.5 rounded-lg text-xs xq-btn-secondary flex items-center gap-1 cursor-pointer"
+                  className="min-h-[36px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'export-preview' ? '已复制' : '复制文本'}</span>
@@ -765,7 +758,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                             className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                             style={{ borderColor: 'var(--xq-border-strong)' }}
                           />
-                          <button
+                            <button
                             type="button"
                             onClick={() => {
                               if (editingTitle.trim()) {
@@ -773,7 +766,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                               }
                               setEditingId(null);
                             }}
-                            className="min-h-[32px] px-2.5 rounded-lg xq-btn-primary text-xs font-medium cursor-pointer"
+                            className="min-h-[36px] px-3 rounded-lg xq-btn-primary text-xs font-medium whitespace-nowrap cursor-pointer"
                           >
                             保存
                           </button>
@@ -788,7 +781,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                               setEditingTitle(item.title);
                             }}
                             aria-label={`重命名 ${item.title}`}
-                            className="p-1 rounded-md xq-text-muted hover:text-[var(--xq-text-primary)] shrink-0 cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -820,9 +813,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                             opponentMode: 'local-pvp',
                           })
                         }
-                        className="flex-1 min-h-[40px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 min-h-[40px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
-                        <Play className="w-3.5 h-3.5" />
+                        <Play className="w-3.5 h-3.5 shrink-0" />
                         <span>载入复盘</span>
                       </button>
                       <button

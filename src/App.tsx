@@ -29,9 +29,9 @@ import { loadPreferences, loadProgress, savePreferences, saveProgress } from './
 
 const THEME_CYCLE: AppTheme[] = ['eyecare', 'light', 'dark'];
 const THEME_COLOR_MAP: Record<AppTheme, string> = {
-  eyecare: '#EFE6D5',
-  light: '#F7F3EA',
-  dark: '#141110',
+  eyecare: '#E7E0CD',
+  light: '#EFF1ED',
+  dark: '#141312',
 };
 
 export default function App() {

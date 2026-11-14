@@ -42,6 +42,7 @@ import {
   serializeFen,
 } from '../utils/xiangqiRules';
 import { ShareChallengeModal } from './ShareChallengeModal';
+import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
 interface ChallengeWorkspaceProps {
@@ -543,13 +544,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       return [
         {
           iccs: selectedMistake.bestMoveIccs,
-          color: '#2A7053',
+          color: 'var(--xq-accent-jade)',
           label: selectedMistake.bestMoveNotation,
         },
       ];
     }
     if (hintTier >= 3 && hintDetails?.nextIccs) {
-      return [{ iccs: hintDetails.nextIccs, color: '#2A7053', label: hintDetails.moveText || '正着' }];
+      return [{ iccs: hintDetails.nextIccs, color: 'var(--xq-accent-jade)', label: hintDetails.moveText || '正着' }];
     }
     return [];
   }, [selectedMistake, mistakeShowHint, solvedNow, hintTier, hintDetails]);
@@ -621,14 +622,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   // 题库主列表视图
   if (!selectedPuzzle && !selectedMistake) {
     return (
-      <div className="flex flex-col gap-4 max-w-4xl mx-auto">
+      <div className="flex flex-col gap-4 max-w-5xl mx-auto">
         {/* 每日一局 · 全球同题残局挑战 */}
         <div
-          className="p-4 rounded-2xl border xq-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="p-4 sm:p-5 rounded-2xl border xq-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           style={{ borderColor: 'var(--xq-accent-gold)' }}
         >
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+            <div className="flex items-center flex-wrap gap-2 text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
               <CalendarDays className="w-4 h-4 shrink-0" />
               <span className="font-mono-tabular">每日一局 #{todayInfo.dailyNumber} · {todayInfo.dateKey}</span>
               {progress.dailyChallenge.currentStreak > 0 && (
@@ -653,98 +654,81 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 type="button"
                 disabled={exportingStreakCard}
                 onClick={handleExportDailyCard}
-                className="min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
               >
-                <ImageDown className="w-4 h-4" />
+                <ImageDown className="w-4 h-4 shrink-0" />
                 <span>{exportingStreakCard ? '合成中…' : '战绩分享卡'}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => loadPuzzle(todayInfo.puzzle, true)}
-              className="min-h-[42px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>{todayDailyRecord ? '重刷今日局' : '迎战今日杀局'}</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl border xq-surface flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
           <div>
-            <h1 className="text-lg font-bold font-serif-sc xq-text-primary">残局闯关与错题特训</h1>
+            <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">残局闯关与错题特训</h1>
             <p className="text-xs xq-text-secondary mt-0.5">
-              古谱已破 {solvedCount} / {totalCount} 关（{solvedPct}%）· 错题本已收录{' '}
+              古谱已破 <span className="font-mono-tabular">{solvedCount}</span> / {totalCount} 关（{solvedPct}%）· 错题本收录{' '}
               <span className="font-mono-tabular">{progress.mistakeBook.length}</span> 题（已纠偏{' '}
               <span className="font-mono-tabular">{mistakeSolvedCount}</span> 题）
             </p>
           </div>
-          <div
-            className="inline-flex p-1 rounded-xl border shrink-0 self-start sm:self-center"
-            style={{ backgroundColor: 'var(--xq-bg-canvas)', borderColor: 'var(--xq-border-subtle)' }}
-          >
-            <button
-              type="button"
-              onClick={() => setLibraryMode('puzzles')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
-                libraryMode === 'puzzles' ? 'xq-elevated font-semibold shadow-xs xq-text-primary' : 'xq-text-secondary'
-              }`}
-            >
-              古谱残局 ({totalCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setLibraryMode('mistakes')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer flex items-center gap-1 ${
-                libraryMode === 'mistakes' ? 'xq-elevated font-semibold shadow-xs xq-text-primary' : 'xq-text-secondary'
-              }`}
-            >
-              <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>我的错题本 ({progress.mistakeBook.length})</span>
-            </button>
+          <div className="self-start sm:self-end shrink-0">
+            <SegmentedTabs
+              ariaLabel="题库模式切换"
+              value={libraryMode}
+              onChange={setLibraryMode}
+              items={[
+                { id: 'puzzles', label: `古谱残局 (${totalCount})` },
+                {
+                  id: 'mistakes',
+                  label: `我的错题本 (${progress.mistakeBook.length})`,
+                  icon: <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />,
+                },
+              ]}
+            />
           </div>
         </div>
 
         {libraryMode === 'puzzles' ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 p-1 rounded-xl border xq-surface">
-                {(
-                  [
-                    ['all', '全部'],
-                    ['tactics', '经典杀法'],
-                    ['ancient', '古谱名局'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setCategoryFilter(id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
-                      categoryFilter === id ? 'xq-elevated font-semibold shadow-xs xq-text-primary' : 'xq-text-secondary'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="self-start overflow-x-auto max-w-full">
+                <SegmentedTabs
+                  ariaLabel="残局分类筛选"
+                  value={categoryFilter}
+                  onChange={setCategoryFilter}
+                  items={[
+                    { id: 'all', label: '全部' },
+                    { id: 'tactics', label: '经典杀法' },
+                    { id: 'ancient', label: '古谱名局' },
+                  ]}
+                />
               </div>
 
               <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
-                <div className="relative flex-1 sm:w-48">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 xq-text-muted" />
+                <div className="relative flex-1 sm:w-52">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 xq-text-muted pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="搜索残局名称或典籍"
-                    className="w-full pl-8 pr-3 py-2 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none"
+                    className="w-full min-h-[42px] pl-8 pr-3 py-2 rounded-xl border text-xs xq-surface xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                     style={{ borderColor: 'var(--xq-border-subtle)' }}
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setOnlyUnsolved((v) => !v)}
-                  className={`px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[42px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                     onlyUnsolved ? 'xq-btn-primary' : 'xq-btn-secondary'
                   }`}
                 >
@@ -761,7 +745,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => loadPuzzle(p)}
-                    className="text-left p-4 rounded-2xl border xq-elevated hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer flex flex-col justify-between gap-3"
+                    className="text-left p-4 rounded-2xl border xq-surface hover:border-[var(--xq-border-strong)] transition-colors cursor-pointer flex flex-col justify-between gap-3"
                     style={{ borderColor: 'var(--xq-border-subtle)' }}
                   >
                     <div>
@@ -781,7 +765,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                         <span className="font-mono-tabular">{p.expectedSteps} 步杀</span>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between text-xs pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                    <div className="flex items-center justify-between text-xs pt-2.5 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                       <span style={{ color: solved ? 'var(--xq-accent-jade)' : 'var(--xq-text-secondary)' }}>
                         {solved ? `已破关 · 最优 ${solved.bestMoves} 步` : '待挑战'}
                       </span>
@@ -795,7 +779,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </div>
           </>
         ) : progress.mistakeBook.length === 0 ? (
-          <div className="p-8 rounded-2xl border xq-elevated text-center flex flex-col items-center gap-2.5">
+          <div
+            className="p-8 rounded-2xl border xq-surface text-center flex flex-col items-center gap-2.5"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
             <BookMarked className="w-8 h-8" style={{ color: 'var(--xq-accent-gold)' }} />
             <div className="text-sm font-bold font-serif-sc xq-text-primary">错题本暂无收录</div>
             <p className="text-xs xq-text-secondary max-w-md leading-relaxed">
@@ -807,7 +794,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             {progress.mistakeBook.map((m) => (
               <div
                 key={m.id}
-                className="p-4 rounded-2xl border xq-elevated flex flex-col justify-between gap-3"
+                className="p-4 rounded-2xl border xq-surface flex flex-col justify-between gap-3"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
                 <div>
@@ -835,19 +822,20 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                <div className="flex items-center justify-between pt-2.5 border-t gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   <button
                     type="button"
                     onClick={() => onDeleteMistake(m.id)}
                     title="移除该错题"
-                    className="p-1.5 rounded-lg xq-btn-secondary xq-text-muted cursor-pointer"
+                    aria-label="移除该错题"
+                    className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary xq-text-muted flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => loadMistake(m)}
-                    className="px-3 py-1.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <span>{m.solved ? '再次巩固' : '立即纠偏'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -868,22 +856,22 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
-        <div className="flex flex-col gap-3">
-          <div className="w-full max-w-[540px] mx-auto flex items-center justify-between gap-2">
+        <div className="flex flex-col gap-2.5 sm:gap-3">
+          <div className="xq-board-stage flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => {
                 setSelectedMistake(null);
                 setLibraryMode('mistakes');
               }}
-              className="min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>返回错题本</span>
             </button>
             <div className="text-right min-w-0">
               <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">{selectedMistake.title}</div>
-              <div className="text-[11px] xq-text-muted">
+              <div className="text-[11px] xq-text-muted truncate">
                 {selectedMistake.camp === 'red' ? '请红方寻正着' : '请黑方寻正着'} · 原漏着 {selectedMistake.badMoveNotation}
               </div>
             </div>
@@ -913,7 +901,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           />
 
           {(mistakeShowHint || solvedNow) && (
-            <div className="w-full max-w-[540px] mx-auto p-3 rounded-xl border xq-elevated text-xs xq-text-primary leading-relaxed">
+            <div className="xq-board-stage p-3 rounded-xl border xq-elevated text-xs xq-text-primary leading-relaxed" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <span className="font-semibold mr-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
                 教练提示：
               </span>
@@ -926,7 +914,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
           {statusMessage && (
             <div
-              className="w-full max-w-[540px] mx-auto p-3 rounded-xl border xq-elevated flex flex-wrap items-center justify-between gap-2"
+              className="xq-board-stage p-3 rounded-xl border xq-elevated flex flex-wrap items-center justify-between gap-2"
               style={{ borderColor: solvedNow ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}
             >
               <span className="text-xs font-semibold" style={{ color: solvedNow ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}>
@@ -936,7 +924,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => loadMistake(selectedMistake)}
-                  className="px-3 py-1.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                 >
                   再试一次
                 </button>
@@ -944,7 +932,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => loadMistake(nextMistake)}
-                    className="px-3 py-1.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <span>下一题</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -960,7 +948,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               onClick={() => loadMistake(selectedMistake)}
               className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span>重练此题</span>
             </button>
             <button
@@ -968,7 +956,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               onClick={() => setMistakeShowHint(true)}
               className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Lightbulb className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+              <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span>查看正着</span>
             </button>
             <button
@@ -984,19 +972,19 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               className="min-h-[44px] px-2 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>导入研盘</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>
         </div>
 
-        <aside className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <aside className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold font-serif-sc xq-text-primary">错题纠偏诊断</h3>
             <span className="text-xs font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
               原亏 {(selectedMistake.lossCp / 100).toFixed(1)} 兵
             </span>
           </div>
-          <div className="p-3 rounded-xl border xq-elevated text-xs flex flex-col gap-1.5" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          <div className="p-3 rounded-xl xq-elevated text-xs flex flex-col gap-1.5">
             <div>
               <span className="xq-text-muted">实战错着：</span>
               <span className="font-serif-sc font-bold" style={{ color: 'var(--xq-eval-red)' }}>
@@ -1019,9 +1007,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const activePuzzle = selectedPuzzle!;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
-      <div className="flex flex-col gap-3">
-        <div className="w-full max-w-[540px] mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+      <div className="flex flex-col gap-2.5 sm:gap-3">
+        <div className="xq-board-stage flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1038,7 +1026,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               onClick={() => setShareModalOpen(true)}
               className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
-              <QrCode className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+              <QrCode className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span>约战码</span>
             </button>
           </div>
@@ -1047,7 +1035,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               {isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ` : ''}
               {activePuzzle.title}
             </div>
-            <div className="text-[11px] xq-text-muted">
+            <div className="text-[11px] xq-text-muted truncate">
               {activePuzzle.source} · {activePuzzle.difficulty} · 红先 {activePuzzle.expectedSteps} 步杀
             </div>
           </div>
@@ -1078,7 +1066,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
         {/* 提示与破关状态栏 */}
         {hintTier >= 1 && (
-          <div className="w-full max-w-[540px] mx-auto p-3 rounded-xl border xq-elevated text-xs xq-text-primary leading-relaxed">
+          <div className="xq-board-stage p-3 rounded-xl border xq-elevated text-xs xq-text-primary leading-relaxed" style={{ borderColor: 'var(--xq-border-subtle)' }}>
             <span className="font-semibold mr-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
               {hintDetails?.offScript
                 ? hintTier === 1
@@ -1106,7 +1094,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
         {statusMessage && (
           <div
-            className="w-full max-w-[540px] mx-auto p-3 rounded-xl border xq-elevated flex flex-wrap items-center justify-between gap-2"
+            className="xq-board-stage p-3 rounded-xl border xq-elevated flex flex-wrap items-center justify-between gap-2"
             style={{ borderColor: solvedNow ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}
           >
             <span className="text-xs font-semibold" style={{ color: solvedNow ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}>
@@ -1118,7 +1106,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   type="button"
                   disabled={exportingStreakCard}
                   onClick={handleExportDailyCard}
-                  className="px-3 py-1.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                  className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
                 >
                   <ImageDown className="w-3.5 h-3.5" />
                   <span>{exportingStreakCard ? '生成中…' : '战绩分享卡'}</span>
@@ -1127,7 +1115,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => loadPuzzle(activePuzzle, isDailyMode)}
-                className="px-3 py-1.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
               >
                 再试一次
               </button>
@@ -1141,7 +1129,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => loadPuzzle(nextPuzzle)}
-                      className="px-3 py-1.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
                       <span>下一关</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1157,7 +1145,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             type="button"
             disabled={movesIccs.length === 0}
             onClick={handleUndoStep}
-            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
           >
             <Undo2 className="w-3.5 h-3.5 shrink-0" />
             <span>悔棋</span>
@@ -1174,7 +1162,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             type="button"
             disabled={solvedNow}
             onClick={() => setHintTier((t) => (t < 3 ? ((t + 1) as 1 | 2 | 3) : 3))}
-            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
           >
             <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
             <span>{hintTier === 0 ? '提示' : hintTier === 1 ? '点子' : '正着'}</span>
@@ -1198,21 +1186,21 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       </div>
 
       {/* 右侧解题与着法栏 */}
-      <aside className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+      <aside className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold font-serif-sc xq-text-primary">闯关记录</h3>
           <span className="text-xs font-mono-tabular xq-text-muted">{movesNotation.length} 手</span>
         </div>
         {movesNotation.length === 0 ? (
-          <div className="p-4 rounded-xl border text-xs xq-text-muted text-center xq-elevated">
+          <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
             由红方先手破局，黑方将自动应手
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {movesNotation.map((m, idx) => (
               <span
                 key={idx}
-                className="px-2.5 py-1 rounded-lg border text-xs font-serif-sc xq-elevated"
+                className="px-2.5 py-1 rounded-lg text-xs font-serif-sc xq-elevated font-medium"
                 style={{ color: idx % 2 === 0 ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}
               >
                 {idx + 1}. {m}

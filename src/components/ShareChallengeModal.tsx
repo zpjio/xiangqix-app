@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, ImageDown, Link2, QrCode, X } from 'lucide-react';
+import { Check, Copy, ImageDown, Link2, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BoardMaterial } from '../types/xiangqi';
 import { shareOrDownloadDuelPoster } from '../utils/shareCardCanvas';
 import { buildDuelCommandText } from '../utils/shareProtocol';
 import { BoardMatrix } from '../utils/xiangqiRules';
+import { BottomSheetModal } from './ui/BottomSheetModal';
 
 interface ShareChallengeModalProps {
   open: boolean;
@@ -68,8 +69,6 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     };
   }, [open, shareInfo.url]);
 
-  if (!open) return null;
-
   const handleCopy = async (text: string, mode: 'cmd' | 'url') => {
     try {
       await navigator.clipboard.writeText(text);
@@ -99,42 +98,24 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
-      onClick={onClose}
+    <BottomSheetModal
+      open={open}
+      onClose={onClose}
+      title="残局口令与扫码约战"
+      closeLabel="关闭约战窗口"
+      titleIcon={<QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
     >
-      <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border p-5 shadow-2xl max-h-[88vh] overflow-y-auto xq-elevated flex flex-col gap-4"
-        style={{ borderColor: 'var(--xq-border-strong)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="w-10 h-1 rounded-full mx-auto sm:hidden" style={{ backgroundColor: 'var(--xq-border-strong)' }} />
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-            <h3 className="text-base font-bold font-serif-sc xq-text-primary truncate">残局口令与扫码约战</h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭约战窗口"
-            className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex flex-col items-center gap-2 p-4 rounded-2xl border xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-2 p-4 rounded-2xl xq-surface">
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
               alt="约战二维码"
-              className="w-44 h-44 rounded-xl border"
+              className="w-40 h-40 sm:w-44 sm:h-44 rounded-xl border"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             />
           ) : (
-            <div className="w-44 h-44 rounded-xl border flex items-center justify-center text-xs xq-text-muted">
+            <div className="w-40 h-40 sm:w-44 sm:h-44 rounded-xl xq-elevated flex items-center justify-center text-xs xq-text-muted">
               二维码生成中…
             </div>
           )}
@@ -142,7 +123,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           <div className="text-[11px] xq-text-muted text-center">好友手机扫码即可直接载入当前局面并拆招演练</div>
         </div>
 
-        <div className="p-3 rounded-xl border xq-surface text-xs xq-text-secondary break-all leading-relaxed" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed">
           {shareInfo.commandText}
         </div>
 
@@ -169,12 +150,12 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           type="button"
           disabled={exportingPoster}
           onClick={handleExportPoster}
-          className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
         >
           <ImageDown className="w-4 h-4" />
           <span>{exportingPoster ? '正在合成约战海报…' : '生成带二维码约战海报图'}</span>
         </button>
       </div>
-    </div>
+    </BottomSheetModal>
   );
 };

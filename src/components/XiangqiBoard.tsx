@@ -290,7 +290,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   return (
     <div
       data-board-material={boardMaterial}
-      className="relative w-full max-w-[540px] mx-auto rounded-2xl p-1.5 sm:p-3 select-none"
+      className="relative xq-board-stage rounded-2xl p-1.5 sm:p-2.5 select-none"
       style={{
         background: 'var(--xq-frame-zitan-bg)',
         boxShadow: sandboxActive
@@ -635,13 +635,13 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                         hasPiece ? 'inset-[4%] border-[3px]' : 'inset-[8%] border-2'
                       }`}
                       style={{
-                        borderColor: '#B85A24',
-                        backgroundColor: 'rgba(184, 90, 36, 0.14)',
+                        borderColor: 'var(--xq-radar-warn)',
+                        backgroundColor: 'var(--xq-radar-warn-bg)',
                       }}
                     >
                       <span
-                        className="text-[9px] font-bold leading-none px-1 py-0.5 rounded-sm text-white -mt-1 -mr-1"
-                        style={{ backgroundColor: '#B85A24' }}
+                        className="text-[9px] font-bold leading-none px-1 py-0.5 rounded-sm -mt-1 -mr-1"
+                        style={{ backgroundColor: 'var(--xq-radar-warn)', color: 'var(--xq-text-on-accent)' }}
                       >
                         险
                       </span>
@@ -717,7 +717,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     <span
                       className="absolute inset-[2%] rounded-full border-[2.5px] pointer-events-none z-30"
                       style={{
-                        borderColor: '#D9923B',
+                        borderColor: 'var(--xq-blocker-gold)',
                         boxShadow: '0 0 0 3px rgba(217, 146, 59, 0.28)',
                       }}
                     />
@@ -790,12 +790,15 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     title={pieceThreat.reason}
                     className="absolute -inset-1 rounded-full border-2 border-dashed pointer-events-none flex items-start justify-end"
                     style={{
-                      borderColor: pieceThreat.severity === 'high' ? 'var(--xq-eval-red)' : '#B85A24',
+                      borderColor: pieceThreat.severity === 'high' ? 'var(--xq-eval-red)' : 'var(--xq-radar-warn)',
                     }}
                   >
                     <span
-                      className="text-[9px] font-bold leading-none px-1 py-0.5 rounded-sm text-white -mt-1 -mr-1 shadow-xs"
-                      style={{ backgroundColor: pieceThreat.severity === 'high' ? 'var(--xq-eval-red)' : '#B85A24' }}
+                      className="text-[9px] font-bold leading-none px-1 py-0.5 rounded-sm -mt-1 -mr-1 shadow-xs"
+                      style={{
+                        backgroundColor: pieceThreat.severity === 'high' ? 'var(--xq-eval-red)' : 'var(--xq-radar-warn)',
+                        color: 'var(--xq-text-on-accent)',
+                      }}
                     >
                       危
                     </span>

@@ -3,6 +3,7 @@ import { BarChart3, BookMarked, ChevronRight, Film, Flame, ImageDown, Play, Spar
 import { EngineEvaluation, HighlightMoment, MoveQuality, MoveRecord } from '../types/xiangqi';
 import { computePhaseAccuracy } from '../utils/engineClient';
 import { EvalGraph } from './EvalGraph';
+import { SegmentedTabs } from './ui/SegmentedTabs';
 
 interface AnalysisPanelProps {
   moves: MoveRecord[];
@@ -99,46 +100,22 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Segmented sub-tabs */}
-      <div className="flex items-center justify-between gap-2">
-        <div
-          className="grid grid-cols-3 gap-1 p-1 rounded-xl w-full border"
-          style={{ backgroundColor: 'var(--xq-bg-canvas)', borderColor: 'var(--xq-border-subtle)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setSubTab('moves')}
-            className={`py-2 px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              subTab === 'moves' ? 'xq-elevated font-semibold shadow-xs xq-text-primary' : 'xq-text-secondary'
-            }`}
-          >
-            着法棋谱 ({moves.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('engine')}
-            className={`py-2 px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              subTab === 'engine' ? 'xq-elevated font-semibold shadow-xs xq-text-primary' : 'xq-text-secondary'
-            }`}
-          >
-            引擎算路
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('review')}
-            className={`py-2 px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              subTab === 'review' ? 'xq-elevated font-semibold shadow-xs xq-text-primary' : 'xq-text-secondary'
-            }`}
-          >
-            整局复盘
-          </button>
-        </div>
-      </div>
+      <SegmentedTabs
+        fullWidth
+        ariaLabel="棋局分析面板切换"
+        value={subTab}
+        onChange={setSubTab}
+        items={[
+          { id: 'moves', label: `着法棋谱 (${moves.length})` },
+          { id: 'engine', label: '引擎算路' },
+          { id: 'review', label: '整局复盘' },
+        ]}
+      />
 
       {subTab === 'moves' && (
-        <div className="rounded-xl border overflow-hidden xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <div className="rounded-xl overflow-hidden xq-elevated">
           <div
-            className="grid grid-cols-[44px_1fr_1fr] text-[11px] font-medium px-3 py-2 border-b xq-text-muted"
+            className="grid grid-cols-[40px_1fr_1fr] text-[11px] font-medium px-3 py-2 border-b xq-text-muted"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <span>回合</span>
@@ -152,7 +129,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               {pairedMoves.map((pair) => (
                 <div
                   key={pair.round}
-                  className="grid grid-cols-[44px_1fr_1fr] items-center px-3 py-1 text-sm"
+                  className="grid grid-cols-[40px_1fr_1fr] items-center px-3 py-1 text-sm"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <span className="font-mono-tabular text-xs xq-text-muted">{pair.round}.</span>
@@ -222,13 +199,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
 
       {subTab === 'engine' && (
         <div className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between px-1">
-            <div className="text-xs xq-text-secondary flex items-center gap-2">
-              <span>象棋X 本地引擎</span>
+          <div className="flex items-center justify-between px-0.5 gap-2">
+            <div className="text-xs xq-text-secondary flex items-center gap-1.5 min-w-0 truncate">
+              <span className="shrink-0">象棋X 本地引擎</span>
               {evaluation && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular">
+                  <span className="font-mono-tabular truncate">
                     深度 {evaluation.depth} · {(evaluation.nodes / 1000).toFixed(1)}k 节点 · {evaluation.timeMs}ms
                   </span>
                 </>
@@ -237,7 +214,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             <button
               type="button"
               onClick={onToggleAnalysis}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
               }`}
             >
@@ -246,22 +223,21 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           </div>
 
           {!analysisEnabled ? (
-            <div className="p-4 rounded-xl border text-xs xq-text-muted text-center xq-elevated">
+            <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
               已暂停实时算路，点击右上“开启引擎”即可查看多主变推荐与威胁提示
             </div>
           ) : isEvaluating && !evaluation ? (
-            <div className="p-4 rounded-xl border text-xs xq-text-muted text-center xq-elevated">
+            <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
               本地引擎正在计算最佳变例…
             </div>
           ) : evaluation && evaluation.pvs.length > 0 ? (
-            <div className="flex flex-col gap-2">
+            <div className="rounded-xl overflow-hidden xq-elevated divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               {evaluation.pvs.map((pv) => (
                 <button
                   key={pv.rank}
                   type="button"
                   onClick={() => pv.movesIccs[0] && onPlayPvMove(pv.movesIccs[0])}
-                  className="w-full text-left p-2.5 rounded-xl border xq-elevated hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  className="w-full text-left p-3 hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-xs">
@@ -286,7 +262,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 </button>
               ))}
               {evaluation.threatMoveNotation && (
-                <div className="px-3 py-2 rounded-xl border text-xs flex items-center justify-between xq-elevated">
+                <div className="px-3 py-2.5 text-xs flex items-center justify-between">
                   <span className="xq-text-secondary">对方潜在威胁着法</span>
                   <span className="font-serif-sc font-semibold" style={{ color: 'var(--xq-eval-red)' }}>
                     {evaluation.threatMoveNotation}
@@ -295,7 +271,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               )}
             </div>
           ) : (
-            <div className="p-4 rounded-xl border text-xs xq-text-muted text-center xq-elevated">
+            <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
               当前局面已无合法着法
             </div>
           )}
@@ -305,14 +281,14 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       {subTab === 'review' && (
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="text-xs xq-text-secondary">逐手诊断阶段精准度、高光抓拍与复盘导出</div>
+            <div className="text-xs xq-text-secondary">逐手诊断阶段精准度、高光抓拍与导出</div>
             <div className="flex items-center gap-1.5 flex-wrap">
               {onExportGif && (
                 <button
                   type="button"
                   disabled={moves.length === 0 || isExportingGif}
                   onClick={onExportGif}
-                  className="px-2.5 py-2 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <Film className="w-3.5 h-3.5" />
                   <span className="tabular-nums">{isExportingGif ? `GIF ${gifProgress}%` : '动态 GIF'}</span>
@@ -323,7 +299,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   type="button"
                   disabled={moves.length === 0 || isExportingReport}
                   onClick={onExportReport}
-                  className="px-2.5 py-2 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <ImageDown className="w-3.5 h-3.5" />
                   <span>{isExportingReport ? '生成中…' : '战报长图'}</span>
@@ -333,7 +309,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 type="button"
                 disabled={moves.length === 0 || isReviewing}
                 onClick={onRunReview}
-                className="px-3 py-2 rounded-lg text-xs font-medium xq-btn-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="min-h-[36px] px-3 rounded-lg text-xs font-medium xq-btn-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
@@ -350,7 +326,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           <EvalGraph moves={moves} activePly={activePly} onSelectPly={onSelectPly} />
 
           {highlights.length > 0 && (
-            <div className="rounded-xl border divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+            <div className="rounded-xl overflow-hidden divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
                 <span>对局高光时刻抓拍（点选直达关键手）</span>
@@ -360,7 +336,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   key={h.id}
                   type="button"
                   onClick={() => onSelectPly(h.ply)}
-                  className="w-full px-3 py-2 text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  className="w-full px-3 py-2.5 text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-serif-sc font-bold xq-text-primary truncate">{h.title}</div>
@@ -373,49 +349,51 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           )}
 
           {reviewStats ? (
-            <div className="flex flex-col gap-2">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="p-2.5 rounded-xl border xq-elevated">
-                  <div className="text-[11px] xq-text-muted">红方整局精准度</div>
-                  <div className="text-lg font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
-                    {reviewStats.redAccuracy}%
+            <div className="flex flex-col gap-2.5">
+              {/* 合并精准度数据面板，消除零碎小框嵌套 */}
+              <div className="rounded-xl xq-elevated overflow-hidden">
+                <div className="grid grid-cols-2 divide-x" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  <div className="p-3">
+                    <div className="text-[11px] xq-text-muted">红方整局精准度</div>
+                    <div className="text-lg font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
+                      {reviewStats.redAccuracy}%
+                    </div>
+                  </div>
+                  <div className="p-3">
+                    <div className="text-[11px] xq-text-muted">黑方整局精准度</div>
+                    <div className="text-lg font-bold font-mono-tabular mt-0.5 xq-text-primary">
+                      {reviewStats.blackAccuracy}%
+                    </div>
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl border xq-elevated">
-                  <div className="text-[11px] xq-text-muted">黑方整局精准度</div>
-                  <div className="text-lg font-bold font-mono-tabular mt-0.5 xq-text-primary">
-                    {reviewStats.blackAccuracy}%
-                  </div>
-                </div>
-              </div>
 
-              {/* 开局 · 中局 · 残局 三阶段精准度 */}
-              <div
-                className="grid grid-cols-3 gap-2 p-2.5 rounded-xl border xq-elevated text-center"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div>
-                  <div className="text-[10px] xq-text-muted">开局精准度</div>
-                  <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
-                    {reviewStats.phases.opening !== null ? `${reviewStats.phases.opening}%` : '--'}
+                <div
+                  className="grid grid-cols-3 gap-2 p-2.5 border-t text-center"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div>
+                    <div className="text-[10px] xq-text-muted">开局精准度</div>
+                    <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
+                      {reviewStats.phases.opening !== null ? `${reviewStats.phases.opening}%` : '--'}
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[10px] xq-text-muted">中局精准度</div>
-                  <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
-                    {reviewStats.phases.middlegame !== null ? `${reviewStats.phases.middlegame}%` : '--'}
+                  <div>
+                    <div className="text-[10px] xq-text-muted">中局精准度</div>
+                    <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
+                      {reviewStats.phases.middlegame !== null ? `${reviewStats.phases.middlegame}%` : '--'}
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[10px] xq-text-muted">残局精准度</div>
-                  <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
-                    {reviewStats.phases.endgame !== null ? `${reviewStats.phases.endgame}%` : '--'}
+                  <div>
+                    <div className="text-[10px] xq-text-muted">残局精准度</div>
+                    <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
+                      {reviewStats.phases.endgame !== null ? `${reviewStats.phases.endgame}%` : '--'}
+                    </div>
                   </div>
                 </div>
               </div>
 
               {reviewStats.mistakes.length > 0 ? (
-                <div className="rounded-xl border divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                <div className="rounded-xl divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                       <BarChart3 className="w-3.5 h-3.5" />
@@ -425,7 +403,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                       <button
                         type="button"
                         onClick={onCollectAllMistakes}
-                        className="px-2 py-1 rounded-md xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        className="min-h-[30px] px-2.5 rounded-md xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <BookMarked className="w-3 h-3" />
                         <span>收入错题本</span>
@@ -433,7 +411,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                     )}
                   </div>
                   {reviewStats.mistakes.slice(0, 6).map((m) => (
-                    <div key={m.id} className="px-3 py-2 flex items-start justify-between gap-2">
+                    <div key={m.id} className="px-3 py-2.5 flex items-start justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
@@ -462,7 +440,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                               disabled={isSaved}
                               onClick={() => onCollectSingleMistake(m)}
                               title={isSaved ? '已在错题本中' : '加入我的错题本'}
-                              className="p-1.5 rounded-lg xq-btn-secondary cursor-pointer disabled:opacity-60"
+                              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-60"
                             >
                               <BookMarked
                                 className="w-3.5 h-3.5"
@@ -475,7 +453,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                           type="button"
                           onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
                           aria-label={`跳至第 ${m.ply} 手`}
-                          className="p-1 xq-text-muted cursor-pointer"
+                          className="min-w-[32px] min-h-[34px] flex items-center justify-center xq-text-muted cursor-pointer"
                         >
                           <ChevronRight className="w-4 h-4" />
                         </button>
@@ -484,13 +462,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="p-3 rounded-xl border text-xs xq-text-secondary xq-elevated text-center">
+                <div className="p-3 rounded-xl text-xs xq-text-secondary xq-elevated text-center">
                   本局双方着法稳健，未发现明显大漏
                 </div>
               )}
             </div>
           ) : (
-            <div className="p-3 rounded-xl border text-xs xq-text-muted text-center xq-elevated">
+            <div className="p-3 rounded-xl text-xs xq-text-muted text-center xq-elevated">
               点击上方“全盘复盘”，本地引擎将逐手评测精准度、阶段表现与 AI 教练评语
             </div>
           )}

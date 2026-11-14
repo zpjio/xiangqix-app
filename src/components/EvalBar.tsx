@@ -31,22 +31,22 @@ export const EvalBar: React.FC<EvalBarProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[540px] mx-auto flex flex-col gap-0.5 sm:gap-1">
+    <div className="xq-board-stage flex flex-col gap-0.5">
       <div className="flex items-center justify-between text-[11px] sm:text-xs px-0.5 leading-tight">
-        <div className="flex items-center gap-1.5 sm:gap-2 font-medium">
+        <div className="flex items-center gap-1.5 font-medium">
           <span style={{ color: 'var(--xq-eval-red)' }} className="font-mono-tabular font-semibold">
             红 {clampedRed}%
           </span>
           <span className="xq-text-muted" aria-hidden="true">·</span>
           <span className="font-mono-tabular font-semibold xq-text-primary">{formatScore()}</span>
         </div>
-        <div className="flex items-center gap-1.5 sm:gap-2 xq-text-muted text-[11px] font-mono-tabular">
+        <div className="flex items-center gap-1.5 xq-text-muted text-[11px] font-mono-tabular">
           {isEvaluating ? (
             <span>算路中…</span>
           ) : depth ? (
-            <span>深度 {depth} 层</span>
+            <span>深度 {depth}</span>
           ) : (
-            <span>本地引擎就绪</span>
+            <span>引擎就绪</span>
           )}
           <span aria-hidden="true">·</span>
           <span>黑 {100 - clampedRed}%</span>
@@ -54,8 +54,8 @@ export const EvalBar: React.FC<EvalBarProps> = ({
       </div>
 
       <div
-        className="relative h-2 sm:h-2.5 w-full rounded-full overflow-hidden flex border"
-        style={{ borderColor: 'var(--xq-border-strong)', backgroundColor: 'var(--xq-eval-black)' }}
+        className="relative h-1.5 sm:h-2 w-full rounded-full overflow-hidden flex border"
+        style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-eval-black)' }}
         role="progressbar"
         aria-valuenow={clampedRed}
         aria-valuemin={0}

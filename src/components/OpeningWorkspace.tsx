@@ -26,6 +26,7 @@ import {
   STANDARD_FEN,
 } from '../utils/xiangqiRules';
 import { OnboardingStage } from './OnboardingStage';
+import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, XiangqiBoard } from './XiangqiBoard';
 
 interface OpeningWorkspaceProps {
@@ -394,14 +395,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     ];
 
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 max-w-5xl mx-auto">
         {/* 零基础「棋道破冰」互动入口卡 */}
         <section
           className="rounded-2xl border p-4 sm:p-5 xq-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-4"
           style={{ borderColor: 'var(--xq-accent-gold)' }}
         >
           <div className="min-w-0">
-            <div className="text-xs xq-text-muted">
+            <div className="text-xs xq-text-muted font-mono-tabular">
               零基础破冰 · 3 分钟上手 · 已通关 {onboardingDoneCount}/{ONBOARDING_LESSONS.length} 关
             </div>
             <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-0.5">
@@ -422,42 +423,26 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           </button>
         </section>
 
-        <section
-          className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
+        {/* 谱库标题与过滤栏 */}
+        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
           <div>
             <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">开局定式谱库</h1>
-            <p className="text-xs xq-text-secondary mt-1">
+            <p className="text-xs xq-text-secondary mt-0.5">
               覆盖中炮、顺逆列炮、仙人指路与飞相局等主流变例 · 支持逐步演示与盲走背谱
             </p>
           </div>
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="text-right">
-              <div className="text-[11px] xq-text-muted">已掌握定式</div>
-              <div className="text-lg font-bold tabular-nums font-mono-tech xq-text-primary">
-                {completedCount} / {OPENING_REPERTOIRES.length}
-              </div>
-            </div>
-            <div className="w-11 h-11 rounded-xl xq-elevated flex items-center justify-center border" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <BookOpen className="w-5 h-5" style={{ color: 'var(--xq-accent-gold)' }} />
-            </div>
+          <div className="text-xs xq-text-muted font-mono-tabular shrink-0">
+            已掌握 <span className="font-bold xq-text-primary">{completedCount}</span> / {OPENING_REPERTOIRES.length} 套定式
           </div>
         </section>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setCategoryFilter(c.id)}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer border ${
-                categoryFilter === c.id ? 'xq-btn-primary' : 'xq-btn-secondary'
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
+        <div className="overflow-x-auto pb-0.5">
+          <SegmentedTabs
+            items={categories}
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            ariaLabel="定式体系筛选"
+          />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -466,7 +451,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             return (
               <div
                 key={op.id}
-                className="rounded-2xl border p-4 xq-surface flex flex-col justify-between gap-3 transition-colors hover:border-[var(--xq-border-strong)]"
+                className="rounded-2xl border p-4 xq-surface flex flex-col justify-between gap-3.5 transition-colors hover:border-[var(--xq-border-strong)]"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
                 <div>
@@ -474,28 +459,28 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     <h2 className="text-sm font-bold font-serif-sc xq-text-primary leading-snug">{op.name}</h2>
                     {record && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-jade)' }} />}
                   </div>
-                  <div className="text-[11px] xq-text-muted mt-1">
+                  <div className="text-[11px] xq-text-muted mt-1 font-mono-tabular">
                     {op.category} · {op.difficulty} · {op.moves.length} 步主线
                     {record ? ` · 最佳 ${record.bestAccuracy}%` : ''}
                   </div>
                   <p className="text-xs xq-text-secondary mt-2 line-clamp-2 leading-relaxed">{op.summary}</p>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex items-center gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   <button
                     type="button"
                     onClick={() => openRepertoire(op, 'demo')}
-                    className="flex-1 min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
                     <span>演示研习</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => openRepertoire(op, 'drill')}
-                    className="flex-1 min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
-                    <GraduationCap className="w-3.5 h-3.5" />
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                     <span>背谱闯关</span>
                   </button>
                 </div>
@@ -512,8 +497,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
 
   return (
     <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
-      <div className="w-full lg:col-span-7 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="w-full lg:col-span-7 flex flex-col gap-2.5 sm:gap-3">
+        <div className="xq-board-stage flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => {
@@ -526,33 +511,22 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             <span>返回定式库</span>
           </button>
 
-          <div className="inline-flex rounded-xl p-0.5 border xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-            <button
-              type="button"
-              onClick={() => {
-                setAutoPlaying(false);
-                setStudyMode('demo');
-              }}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
-                studyMode === 'demo' ? 'xq-btn-primary' : 'xq-text-secondary'
-              }`}
-            >
-              演示研习
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAutoPlaying(false);
-                setStudyMode('drill');
+          <SegmentedTabs
+            size="sm"
+            ariaLabel="研习模式切换"
+            value={studyMode}
+            onChange={(mode) => {
+              setAutoPlaying(false);
+              setStudyMode(mode);
+              if (mode === 'drill') {
                 resetDrill(drillSide);
-              }}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
-                studyMode === 'drill' ? 'xq-btn-primary' : 'xq-text-secondary'
-              }`}
-            >
-              背谱闯关
-            </button>
-          </div>
+              }
+            }}
+            items={[
+              { id: 'demo', label: '演示研习' },
+              { id: 'drill', label: '背谱闯关' },
+            ]}
+          />
         </div>
 
         <XiangqiBoard
@@ -575,27 +549,26 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       </div>
 
       <aside className="w-full lg:col-span-5 flex flex-col gap-3">
-        <div className="rounded-2xl border p-4 xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-          <h2 className="text-base font-bold font-serif-sc xq-text-primary">{selectedOpening.name}</h2>
-          <div className="text-xs xq-text-muted mt-0.5">
-            {selectedOpening.category} · {selectedOpening.difficulty} · 进度 {activeStep}/{selectedOpening.moves.length}
+        <div className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3.5" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          <div>
+            <h2 className="text-base font-bold font-serif-sc xq-text-primary">{selectedOpening.name}</h2>
+            <div className="text-xs xq-text-muted mt-0.5 font-mono-tabular">
+              {selectedOpening.category} · {selectedOpening.difficulty} · 进度 {activeStep}/{selectedOpening.moves.length}
+            </div>
           </div>
 
-          <div
-            className="mt-3 p-3 rounded-xl border text-xs leading-relaxed xq-elevated xq-text-primary"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          >
+          <div className="p-3 rounded-xl text-xs leading-relaxed xq-elevated xq-text-primary">
             {currentComment}
           </div>
 
           {studyMode === 'demo' ? (
-            <div className="mt-3 flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => stepDemo(0)}
                   disabled={demoStep === 0}
-                  className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary disabled:opacity-40 cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   首着
                 </button>
@@ -604,7 +577,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   onClick={() => stepDemo(demoStep - 1)}
                   disabled={demoStep === 0}
                   aria-label="上一步"
-                  className="min-w-[44px] min-h-[42px] rounded-xl xq-btn-secondary flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -614,9 +587,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     if (demoStep >= selectedOpening.moves.length) setDemoStep(0);
                     setAutoPlaying((v) => !v);
                   }}
-                  className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                  {autoPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                  {autoPlaying ? <Pause className="w-4 h-4 shrink-0" /> : <Play className="w-4 h-4 shrink-0" />}
                   <span>{autoPlaying ? '暂停演播' : demoStep >= selectedOpening.moves.length ? '重头播放' : '自动演播'}</span>
                 </button>
                 <button
@@ -624,7 +597,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   onClick={() => stepDemo(demoStep + 1)}
                   disabled={demoStep >= selectedOpening.moves.length}
                   aria-label="下一步"
-                  className="min-w-[44px] min-h-[42px] rounded-xl xq-btn-secondary flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -639,58 +612,46 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       key={`${m.iccs}-${idx}`}
                       type="button"
                       onClick={() => stepDemo(idx + 1)}
-                      className={`px-2.5 py-2 rounded-lg text-left text-xs flex items-center gap-1.5 cursor-pointer border ${
-                        isCur ? 'xq-btn-primary' : 'xq-elevated xq-text-primary'
+                      className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                        isCur ? 'xq-btn-primary' : 'xq-elevated xq-text-primary hover:opacity-90'
                       }`}
-                      style={!isCur ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
                     >
                       <span className="font-mono-tech text-[11px] opacity-70 tabular-nums">
                         {Math.floor(idx / 2) + 1}.{isRed ? '红' : '黑'}
                       </span>
-                      <span className="font-semibold">{m.notation}</span>
+                      <span className="font-semibold truncate">{m.notation}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
           ) : (
-            <div className="mt-3 flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs xq-text-secondary">执棋方位</span>
-                <div className="inline-flex rounded-xl p-0.5 border xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  <button
-                    type="button"
-                    onClick={() => resetDrill('red')}
-                    className={`min-h-[34px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                      drillSide === 'red' ? 'xq-btn-primary' : 'xq-text-secondary'
-                    }`}
-                  >
-                    执红先手
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => resetDrill('black')}
-                    className={`min-h-[34px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                      drillSide === 'black' ? 'xq-btn-primary' : 'xq-text-secondary'
-                    }`}
-                  >
-                    执黑后手
-                  </button>
-                </div>
+                <SegmentedTabs
+                  size="sm"
+                  ariaLabel="背谱执棋方"
+                  value={drillSide}
+                  onChange={resetDrill}
+                  items={[
+                    { id: 'red', label: '执红先手' },
+                    { id: 'black', label: '执黑后手' },
+                  ]}
+                />
               </div>
 
               {feedback && (
                 <div
-                  className="p-3 rounded-xl border text-xs font-medium"
+                  className="p-3 rounded-xl text-xs font-medium"
                   style={{
-                    borderColor:
+                    backgroundColor: feedback.type === 'err' ? 'var(--xq-radar-warn-bg)' : 'var(--xq-bg-elevated)',
+                    color:
                       feedback.type === 'err'
                         ? 'var(--xq-eval-red)'
                         : feedback.type === 'done'
                         ? 'var(--xq-accent-jade)'
-                        : 'var(--xq-border-strong)',
-                    backgroundColor: 'var(--xq-bg-elevated)',
-                    color: 'var(--xq-text-primary)',
+                        : 'var(--xq-text-primary)',
                   }}
                 >
                   {feedback.text}
@@ -702,75 +663,77 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   type="button"
                   onClick={() => setShowHintArrow(true)}
                   disabled={drillFinished || turn !== drillSide}
-                  className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                  className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
-                  <Lightbulb className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                   <span>提示正着</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => resetDrill(drillSide)}
-                  className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>重练本谱</span>
                 </button>
               </div>
             </div>
           )}
 
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                onSendToPlay({
-                  baseFen: STANDARD_FEN,
-                  movesIccs: selectedOpening.moves.slice(0, activeStep > 0 ? activeStep : selectedOpening.moves.length).map((m) => m.iccs),
-                  redName: `${selectedOpening.name}·红`,
-                  blackName: `${selectedOpening.name}·黑`,
-                  opponentMode: 'local-pvp',
-                  enableAnalysis: true,
-                })
-              }
-              className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <span>携带定式分析</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onSendToPlay({
-                  baseFen: STANDARD_FEN,
-                  movesIccs: selectedOpening.moves.slice(0, activeStep > 0 ? activeStep : selectedOpening.moves.length).map((m) => m.iccs),
-                  redName: '我方（红）',
-                  blackName: '象棋X 引擎',
-                  opponentMode: 'ai',
-                  enableAnalysis: false,
-                })
-              }
-              className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <span>接续此局战 AI</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          {(() => {
-            const idx = OPENING_REPERTOIRES.findIndex((o) => o.id === selectedOpening.id);
-            const nextOp = idx >= 0 && idx + 1 < OPENING_REPERTOIRES.length ? OPENING_REPERTOIRES[idx + 1] : null;
-            if (!nextOp) return null;
-            return (
+          <div className="pt-3 border-t flex flex-col gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => openRepertoire(nextOp, studyMode)}
-                className="mt-2 w-full min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() =>
+                  onSendToPlay({
+                    baseFen: STANDARD_FEN,
+                    movesIccs: selectedOpening.moves.slice(0, activeStep > 0 ? activeStep : selectedOpening.moves.length).map((m) => m.iccs),
+                    redName: `${selectedOpening.name}·红`,
+                    blackName: `${selectedOpening.name}·黑`,
+                    opponentMode: 'local-pvp',
+                    enableAnalysis: true,
+                  })
+                }
+                className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <span>下一课：{nextOp.name}</span>
-                <ChevronRight className="w-4 h-4" />
+                <span>携带定式分析</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
-            );
-          })()}
+              <button
+                type="button"
+                onClick={() =>
+                  onSendToPlay({
+                    baseFen: STANDARD_FEN,
+                    movesIccs: selectedOpening.moves.slice(0, activeStep > 0 ? activeStep : selectedOpening.moves.length).map((m) => m.iccs),
+                    redName: '我方（红）',
+                    blackName: '象棋X 引擎',
+                    opponentMode: 'ai',
+                    enableAnalysis: false,
+                  })
+                }
+                className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <span>接续此局战 AI</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            </div>
+
+            {(() => {
+              const idx = OPENING_REPERTOIRES.findIndex((o) => o.id === selectedOpening.id);
+              const nextOp = idx >= 0 && idx + 1 < OPENING_REPERTOIRES.length ? OPENING_REPERTOIRES[idx + 1] : null;
+              if (!nextOp) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => openRepertoire(nextOp, studyMode)}
+                  className="w-full min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <span className="truncate">下一课：{nextOp.name}</span>
+                  <ChevronRight className="w-4 h-4 shrink-0" />
+                </button>
+              );
+            })()}
+          </div>
         </div>
       </aside>
     </div>

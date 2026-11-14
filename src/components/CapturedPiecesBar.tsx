@@ -58,8 +58,7 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
 
   return (
     <div
-      className="w-full max-w-[540px] mx-auto px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 text-[11px] xq-surface"
-      style={{ borderColor: 'var(--xq-border-subtle)' }}
+      className="xq-board-stage px-1 py-0.5 flex items-center justify-between gap-2 text-[11px]"
     >
       <div className="flex items-center gap-2 min-w-0 truncate">
         {openingName ? (

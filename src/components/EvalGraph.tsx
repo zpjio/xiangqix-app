@@ -10,7 +10,9 @@ interface EvalGraphProps {
 export const EvalGraph: React.FC<EvalGraphProps> = ({ moves, activePly, onSelectPly }) => {
   if (moves.length === 0) {
     return (
-      <div className="h-24 flex items-center justify-center text-xs xq-text-muted border rounded-xl" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+      <div
+        className="h-24 flex items-center justify-center text-xs xq-text-muted rounded-xl xq-elevated"
+      >
         尚无着法记录，落子或载入棋谱后即可查看胜率走势
       </div>
     );
@@ -45,8 +47,8 @@ export const EvalGraph: React.FC<EvalGraphProps> = ({ moves, activePly, onSelect
   const activePt = points[activeIdx];
 
   return (
-    <div className="w-full rounded-xl border p-2 xq-elevated">
-      <div className="flex items-center justify-between text-[11px] xq-text-muted mb-1 px-1">
+    <div className="w-full rounded-xl p-2.5 xq-elevated">
+      <div className="flex items-center justify-between text-[11px] xq-text-muted mb-1 px-0.5">
         <span>局势胜率走势（点击节点跳转）</span>
         <span className="font-mono-tabular">第 {activePt.ply} 手 · 红 {activePt.winRateRed}%</span>
       </div>

@@ -236,8 +236,8 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
 
   return (
     <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
-      <div className="w-full lg:col-span-7 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="w-full lg:col-span-7 flex flex-col gap-2.5 sm:gap-3">
+        <div className="xq-board-stage flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onExitToLibrary}
@@ -247,13 +247,13 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
             <span>返回开局库</span>
           </button>
 
-          <div className="text-xs xq-text-muted tabular-nums">
+          <div className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
             零基础破冰 · 已通关 {completedTotal}/{ONBOARDING_LESSONS.length} 关
           </div>
         </div>
 
         {/* 关卡横向点选条 */}
-        <div className="grid grid-cols-9 gap-1.5 w-full max-w-[540px] mx-auto">
+        <div className="grid grid-cols-9 gap-1 sm:gap-1.5 xq-board-stage">
           {ONBOARDING_LESSONS.map((item, idx) => {
             const done = !!progress.onboardingCompleted[item.id];
             const active = idx === lessonIndex;
@@ -264,7 +264,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                 onClick={() => setLessonIndex(idx)}
                 title={item.title}
                 aria-label={`${item.title}${done ? '（已通关）' : ''}`}
-                className={`relative min-h-[40px] rounded-xl text-xs font-serif-sc font-bold border flex items-center justify-center cursor-pointer transition-colors ${
+                className={`relative min-h-[40px] sm:min-h-[42px] rounded-xl text-xs font-serif-sc font-bold border flex items-center justify-center cursor-pointer transition-colors ${
                   active
                     ? 'xq-btn-primary'
                     : done
@@ -283,8 +283,8 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                 {done && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full"
-                    style={{ backgroundColor: active ? '#FAF6EE' : 'var(--xq-accent-jade)' }}
+                    className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: active ? 'var(--xq-text-on-accent)' : 'var(--xq-accent-jade)' }}
                   />
                 )}
               </button>
@@ -326,16 +326,15 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
       </div>
 
       <aside className="w-full lg:col-span-5 flex flex-col gap-3">
-        <div className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-          <div className="text-xs xq-text-muted">
-            第 {lesson.stepNumber} / {ONBOARDING_LESSONS.length} 关 · {lesson.durationHint}
+        <div className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3.5" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          <div>
+            <div className="text-xs xq-text-muted font-mono-tabular">
+              第 {lesson.stepNumber} / {ONBOARDING_LESSONS.length} 关 · {lesson.durationHint}
+            </div>
+            <h1 className="text-lg font-bold font-serif-sc xq-text-primary leading-snug mt-0.5">{lesson.title}</h1>
           </div>
-          <h1 className="text-lg font-bold font-serif-sc xq-text-primary leading-snug">{lesson.title}</h1>
 
-          <div
-            className="p-3 rounded-xl border xq-elevated"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          >
+          <div className="p-3 rounded-xl xq-elevated">
             <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
               走法口诀
             </div>
@@ -347,15 +346,12 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           </div>
 
           <div
-            className="p-3.5 rounded-xl border text-xs leading-relaxed"
+            className="p-3.5 rounded-xl text-xs leading-relaxed"
             style={{
-              borderColor:
+              backgroundColor:
                 coachMessage.type === 'error'
-                  ? 'var(--xq-eval-red)'
-                  : coachMessage.type === 'success'
-                  ? 'var(--xq-accent-jade)'
-                  : 'var(--xq-border-subtle)',
-              backgroundColor: 'var(--xq-bg-elevated)',
+                  ? 'var(--xq-radar-warn-bg)'
+                  : 'var(--xq-bg-elevated)',
               color: 'var(--xq-text-primary)',
             }}
           >
@@ -367,7 +363,16 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
               ) : (
                 <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               )}
-              <span>
+              <span
+                style={{
+                  color:
+                    coachMessage.type === 'success'
+                      ? 'var(--xq-accent-jade)'
+                      : coachMessage.type === 'error'
+                      ? 'var(--xq-eval-red)'
+                      : 'var(--xq-text-primary)',
+                }}
+              >
                 {coachMessage.type === 'success'
                   ? '通关点评'
                   : coachMessage.type === 'error'
@@ -379,57 +384,57 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           </div>
 
           {!completedNow ? (
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => setShowHintArrow(true)}
-                className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                <HelpCircle className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                <HelpCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                 <span>指一下怎么走</span>
               </button>
               <button
                 type="button"
                 onClick={() => loadLesson(lesson)}
-                className="min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>重置</span>
               </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-2 pt-1">
+            <div className="flex flex-col gap-2 pt-0.5">
               {!isLastLesson ? (
                 <button
                   type="button"
                   onClick={() => setLessonIndex(lessonIndex + 1)}
-                  className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                  <span>进入下一关：{ONBOARDING_LESSONS[lessonIndex + 1].title}</span>
-                  <ChevronRight className="w-4 h-4" />
+                  <span className="truncate">进入下一关：{ONBOARDING_LESSONS[lessonIndex + 1].title}</span>
+                  <ChevronRight className="w-4 h-4 shrink-0" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={onGoToPlay}
-                  className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <span>{allCompleted ? '毕业实战！开启带雷达的人机对弈' : '去对弈实战'}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               )}
             </div>
           )}
 
           <div
-            className="pt-2 border-t flex items-center justify-between gap-2"
+            className="pt-3 border-t flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <button
               type="button"
               disabled={lessonIndex === 0}
               onClick={() => setLessonIndex((i) => Math.max(0, i - 1))}
-              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>上一关</span>
@@ -438,7 +443,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
               type="button"
               disabled={isLastLesson}
               onClick={() => setLessonIndex((i) => Math.min(ONBOARDING_LESSONS.length - 1, i + 1))}
-              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
             >
               <span>下一关</span>
               <ChevronRight className="w-3.5 h-3.5" />
