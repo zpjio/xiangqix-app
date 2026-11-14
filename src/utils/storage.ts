@@ -1,8 +1,20 @@
-import { DifficultyLevel, UserPreferences, UserProgress } from '../types/xiangqi';
+import { ChessStyleProfile, DifficultyLevel, UserPreferences, UserProgress } from '../types/xiangqi';
 import { DEFAULT_RANK_PROFILE } from '../data/rankSystem';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
 const PROGRESS_KEY = 'xiangqix_mobile_progress_v1';
+
+export const DEFAULT_STYLE_PROFILE: ChessStyleProfile = {
+  axes: {
+    aggression: 54,
+    tactical: 56,
+    risk: 48,
+    pace: 55,
+  },
+  gamesSampled: 0,
+  quizCompleted: false,
+  updatedAt: 0,
+};
 
 export const DEFAULT_PREFS: UserPreferences = {
   theme: 'eyecare',
@@ -16,6 +28,8 @@ export const DEFAULT_PREFS: UserPreferences = {
   showCoordinates: true,
   analysisEnabled: true,
   showThreatArrow: true,
+  radarEnabled: true,
+  coachPersona: 'sharp',
   difficulty: 'casual',
   clockPreset: 'rapid-10-5',
 };
@@ -23,6 +37,7 @@ export const DEFAULT_PREFS: UserPreferences = {
 export const DEFAULT_PROGRESS: UserProgress = {
   solvedPuzzles: {},
   openingDrills: {},
+  onboardingCompleted: {},
   savedGames: [],
   mistakeBook: [],
   rankProfile: DEFAULT_RANK_PROFILE,
@@ -31,6 +46,8 @@ export const DEFAULT_PROGRESS: UserProgress = {
     currentStreak: 0,
     bestStreak: 0,
   },
+  styleProfile: DEFAULT_STYLE_PROFILE,
+  firstRunBannerDismissed: false,
 };
 
 function migrateDifficulty(raw: unknown): DifficultyLevel {
@@ -80,6 +97,7 @@ export function loadProgress(): UserProgress {
     return {
       solvedPuzzles: parsed.solvedPuzzles || {},
       openingDrills: parsed.openingDrills || {},
+      onboardingCompleted: parsed.onboardingCompleted || {},
       savedGames: Array.isArray(parsed.savedGames) ? parsed.savedGames : [],
       mistakeBook: Array.isArray(parsed.mistakeBook) ? parsed.mistakeBook : [],
       rankProfile: parsed.rankProfile
@@ -92,6 +110,17 @@ export function loadProgress(): UserProgress {
             bestStreak: parsed.dailyChallenge.bestStreak || 0,
           }
         : DEFAULT_PROGRESS.dailyChallenge,
+      styleProfile: parsed.styleProfile
+        ? {
+            ...DEFAULT_STYLE_PROFILE,
+            ...parsed.styleProfile,
+            axes: {
+              ...DEFAULT_STYLE_PROFILE.axes,
+              ...(parsed.styleProfile.axes || {}),
+            },
+          }
+        : DEFAULT_STYLE_PROFILE,
+      firstRunBannerDismissed: !!parsed.firstRunBannerDismissed,
     };
   } catch {
     return DEFAULT_PROGRESS;

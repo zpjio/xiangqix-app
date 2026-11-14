@@ -15,6 +15,7 @@ import { applyRankedMatchOutcome } from './data/rankSystem';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
   AppTheme,
+  ChessStyleProfile,
   DifficultyLevel,
   MistakePuzzleItem,
   MobileTab,
@@ -41,6 +42,7 @@ export default function App() {
   progressRef.current = progress;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
+  const [autoOpenOnboardingToken, setAutoOpenOnboardingToken] = useState(0);
   const isOnline = useOnlineStatus();
 
   // 同步三态主题到 <html> data-theme、Tailwind dark class 与浏览器 theme-color
@@ -222,6 +224,39 @@ export default function App() {
     return res.percentile;
   }, []);
 
+  const handleCompleteOnboarding = useCallback((lessonId: string, attempts: number) => {
+    setProgress((prev) => {
+      const existing = prev.onboardingCompleted?.[lessonId];
+      const bestAttempts = existing ? Math.min(existing.attempts, attempts) : attempts;
+      return {
+        ...prev,
+        onboardingCompleted: {
+          ...prev.onboardingCompleted,
+          [lessonId]: { attempts: bestAttempts, completedAt: Date.now() },
+        },
+      };
+    });
+  }, []);
+
+  const handleUpdateStyleProfile = useCallback((nextStyle: ChessStyleProfile) => {
+    setProgress((prev) => ({
+      ...prev,
+      styleProfile: nextStyle,
+    }));
+  }, []);
+
+  const handleDismissFirstRunBanner = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      firstRunBannerDismissed: true,
+    }));
+  }, []);
+
+  const handleOpenOnboarding = useCallback(() => {
+    setAutoOpenOnboardingToken((t) => t + 1);
+    setActiveTab('opening');
+  }, []);
+
   return (
     <NavigationShell
       activeTab={activeTab}
@@ -238,11 +273,17 @@ export default function App() {
           isActive={activeTab === 'play'}
           prefs={prefs}
           rankProfile={progress.rankProfile}
+          styleProfile={progress.styleProfile}
+          onboardingCompletedCount={Object.keys(progress.onboardingCompleted || {}).length}
+          firstRunBannerDismissed={progress.firstRunBannerDismissed}
           externalLoad={externalLoad}
           savedMistakeBook={progress.mistakeBook}
           onAddMistakes={handleAddMistakes}
           onRecordRankedResult={handleRecordRankedResult}
           onUpdatePrefs={handleUpdatePrefs}
+          onUpdateStyleProfile={handleUpdateStyleProfile}
+          onDismissFirstRunBanner={handleDismissFirstRunBanner}
+          onOpenOnboarding={handleOpenOnboarding}
           onSaveGame={(p) => handleSaveGame({ ...p, source: 'play' })}
         />
       </div>
@@ -269,7 +310,10 @@ export default function App() {
         <OpeningWorkspace
           prefs={prefs}
           progress={progress}
+          autoOpenOnboardingToken={autoOpenOnboardingToken}
+          onCompleteOnboarding={handleCompleteOnboarding}
           onCompleteDrill={handleCompleteOpeningDrill}
+          onGoToPlay={() => setActiveTab('play')}
           onSendToPlay={(p) =>
             handleRouteToPlay({
               enableAnalysis: true,

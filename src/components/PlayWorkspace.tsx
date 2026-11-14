@@ -6,28 +6,35 @@ import {
   BookmarkPlus,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Film,
   Flag,
   GitBranch,
+  GraduationCap,
   Handshake,
   ImageDown,
   Lightbulb,
   ListOrdered,
+  MessageSquareQuote,
   MoreHorizontal,
   Pause,
   Play,
   QrCode,
+  Radar,
   RefreshCw,
   RotateCcw,
   Sliders,
   Trophy,
   X,
 } from 'lucide-react';
+import { getChessMbtiArchetype, updateStyleProfileFromGame } from '../data/chessMbti';
 import { identifyOpeningName } from '../data/openingBook';
 import { AI_DIFFICULTY_PROFILES, AI_PROFILE_MAP, getRankForElo } from '../data/rankSystem';
 import {
   Camp,
+  ChessStyleProfile,
   ClockPresetId,
+  CoachPersona,
   DifficultyLevel,
   EngineEvaluation,
   GameEndState,
@@ -74,8 +81,16 @@ import {
   serializeFen,
   STANDARD_FEN,
 } from '../utils/xiangqiRules';
+import {
+  analyzeBoardTactics,
+  BlockedSquareFeedback,
+  CoachCommentary,
+  diagnoseBlockedMove,
+  generateCoachComment,
+} from '../utils/tacticalRadar';
 import { AnalysisPanel } from './AnalysisPanel';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
+import { ChessStyleModal } from './ChessStyleModal';
 import { EvalBar } from './EvalBar';
 import { ShareChallengeModal } from './ShareChallengeModal';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
@@ -94,6 +109,9 @@ interface PlayWorkspaceProps {
   isActive?: boolean;
   prefs: UserPreferences;
   rankProfile: RankProfile;
+  styleProfile: ChessStyleProfile;
+  onboardingCompletedCount?: number;
+  firstRunBannerDismissed?: boolean;
   externalLoad: ExternalLoadPayload | null;
   savedMistakeBook?: MistakePuzzleItem[];
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
@@ -103,6 +121,9 @@ interface PlayWorkspaceProps {
     isPromotionTrial: boolean
   ) => { delta: number; promotedTo: RankTier | null };
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
+  onUpdateStyleProfile?: (next: ChessStyleProfile) => void;
+  onDismissFirstRunBanner?: () => void;
+  onOpenOnboarding?: () => void;
   onSaveGame: (payload: {
     title: string;
     baseFen: string;
@@ -130,14 +151,21 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   isActive = true,
   prefs,
   rankProfile,
+  styleProfile,
+  onboardingCompletedCount = 0,
+  firstRunBannerDismissed = false,
   externalLoad,
   savedMistakeBook = [],
   onAddMistakes,
   onRecordRankedResult,
   onUpdatePrefs,
+  onUpdateStyleProfile,
+  onDismissFirstRunBanner,
+  onOpenOnboarding,
   onSaveGame,
 }) => {
   const currentRankInfo = useMemo(() => getRankForElo(rankProfile.elo), [rankProfile.elo]);
+  const mbtiArchetype = useMemo(() => getChessMbtiArchetype(styleProfile), [styleProfile]);
   const [opponentMode, setOpponentMode] = useState<PlayOpponentMode>('ai');
   const [humanCamp, setHumanCamp] = useState<Camp>('red');
   const [handicap, setHandicap] = useState<HandicapMode>('none');
@@ -157,6 +185,30 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [sealDismissed, setSealDismissed] = useState(false);
   const [isBotThinking, setIsBotThinking] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // 危险雷达、白话教练与棋风 MBTI 状态
+  const [coachComment, setCoachComment] = useState<CoachCommentary | null>(null);
+  const [blockedHint, setBlockedHint] = useState<BlockedSquareFeedback | null>(null);
+  const [styleModalOpen, setStyleModalOpen] = useState(false);
+  const turnStartTimeRef = useRef<number>(Date.now());
+  const humanThinkMsRef = useRef<number[]>([]);
+  const styleRecordedRef = useRef<boolean>(false);
+  const evalScoreByPlyRef = useRef<Map<number, number>>(new Map());
+  const lastHumanMoveForEvalRef = useRef<{
+    ply: number;
+    fen: string;
+    boardBefore: BoardMatrix;
+    boardAfter: BoardMatrix;
+    move: MoveRecord;
+    immediateTag?: string;
+    isMate: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (isActive) {
+      turnStartTimeRef.current = Date.now();
+    }
+  }, [isActive]);
 
   // 段位晋级与战绩反馈
   const [isPromotionTrial, setIsPromotionTrial] = useState(false);
@@ -316,6 +368,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
     const extEnd = evaluateBoardEndState(b, t, hm);
     rankedRecordedRef.current = !!extEnd;
+    styleRecordedRef.current = !!extEnd;
+    humanThinkMsRef.current = [];
+    evalScoreByPlyRef.current.clear();
+    lastHumanMoveForEvalRef.current = null;
+    turnStartTimeRef.current = Date.now();
+    setCoachComment(null);
+    setBlockedHint(null);
     setBaseFen(externalLoad.baseFen);
     setMoves(builtMoves);
     setActivePly(builtMoves.length);
@@ -356,6 +415,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       const { board, turn } = createInitialBoardForHandicap(nextHandicap, concededBy);
       const nextFen = serializeFen(board, turn, 0, 1);
       rankedRecordedRef.current = false;
+      styleRecordedRef.current = false;
+      humanThinkMsRef.current = [];
+      evalScoreByPlyRef.current.clear();
+      lastHumanMoveForEvalRef.current = null;
+      turnStartTimeRef.current = Date.now();
+      setCoachComment(null);
+      setBlockedHint(null);
       setBaseFen(nextFen);
       setMoves([]);
       setActivePly(0);
@@ -401,6 +467,24 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     if (!p || p.camp !== currentPosition.turn) return [];
     return getLegalMovesForSquare(currentPosition.board, selectedSquare.row, selectedSquare.col);
   }, [selectedSquare, currentPosition, endState, isExploringVariation, isBotThinking]);
+
+  // 危险雷达计算（受攻子力、送子陷阱、白吃/赚子高亮）
+  const tacticalOverlay = useMemo(() => {
+    if (prefs.radarEnabled === false || (endState && !isExploringVariation) || isBotThinking) return null;
+    if (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation) return null;
+    return analyzeBoardTactics(currentPosition.board, currentPosition.turn, selectedSquare, legalTargets);
+  }, [
+    prefs.radarEnabled,
+    endState,
+    isExploringVariation,
+    isBotThinking,
+    opponentMode,
+    currentPosition.board,
+    currentPosition.turn,
+    humanCamp,
+    selectedSquare,
+    legalTargets,
+  ]);
 
   // 违例事前预警（选中棋子各合法落点若触犯长将/长捉，标红框警示）
   const foulWarningTargets = useMemo(() => {
@@ -533,6 +617,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
       setSelectedSquare(null);
       setPendingTapTarget(null);
+      setBlockedHint(null);
       setMoveEffect({
         id: Date.now(),
         row: toRow,
@@ -560,6 +645,42 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         isMate ? 'mate' : inChk ? 'check' : captured ? 'capture' : 'move',
         prefs.hapticsEnabled
       );
+
+      // 记录人类思考耗时与触发本地双语态教练点评
+      if (!enteringSandbox) {
+        const isHumanTurnMove = opponentMode !== 'ai' || moving.camp === humanCamp;
+        if (isHumanTurnMove) {
+          const thinkMs = Math.min(60000, Math.max(500, Date.now() - turnStartTimeRef.current));
+          humanThinkMsRef.current.push(thinkMs);
+        }
+        turnStartTimeRef.current = Date.now();
+
+        const commentary = generateCoachComment({
+          boardBefore: board,
+          boardAfter: nextBoard,
+          move: newRecord,
+          humanCamp,
+          isAiMode: opponentMode === 'ai',
+          persona: prefs.coachPersona || 'sharp',
+          isMate,
+        });
+        if (commentary) {
+          setCoachComment(commentary);
+        }
+        if (isHumanTurnMove) {
+          lastHumanMoveForEvalRef.current = {
+            ply: plyNumber,
+            fen: nextFen,
+            boardBefore: board,
+            boardAfter: nextBoard,
+            move: newRecord,
+            immediateTag: commentary?.tag,
+            isMate,
+          };
+        } else {
+          lastHumanMoveForEvalRef.current = null;
+        }
+      }
 
       if (enteringSandbox) {
         const baseStartPly = sandboxBranch ? sandboxBranch.branchStartPly : activePly;
@@ -602,6 +723,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       sandboxBranch,
       activePly,
       moves,
+      opponentMode,
+      humanCamp,
+      prefs.coachPersona,
       prefs.soundEnabled,
       prefs.voiceEnabled,
       prefs.hapticsEnabled,
@@ -609,12 +733,18 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     ]
   );
 
-  // 自动清理水墨瞬时特效，避免状态切换时重复播放
+  // 自动清理水墨瞬时特效与阻挡解释气泡
   useEffect(() => {
     if (!moveEffect) return;
     const t = window.setTimeout(() => setMoveEffect(null), 920);
     return () => window.clearTimeout(t);
   }, [moveEffect]);
+
+  useEffect(() => {
+    if (!blockedHint) return;
+    const t = window.setTimeout(() => setBlockedHint(null), 2200);
+    return () => window.clearTimeout(t);
+  }, [blockedHint]);
 
   // 终局后结算段位 ELO 与晋级赛
   useEffect(() => {
@@ -646,7 +776,22 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     showToast,
   ]);
 
-  // 点击棋盘交点（支持可选落子二次确认）
+  // 终局后同步更新棋风 MBTI 画像（仅人机对局，避免双人同屏混杂统计）
+  useEffect(() => {
+    if (!endState || styleRecordedRef.current || !onUpdateStyleProfile) return;
+    if (opponentMode !== 'ai' || moves.length < 4) return;
+    styleRecordedRef.current = true;
+    const samples = humanThinkMsRef.current;
+    const avgMs = samples.length > 0 ? samples.reduce((a, b) => a + b, 0) / samples.length : 5500;
+    const nextProfile = updateStyleProfileFromGame(styleProfile, {
+      moves,
+      humanCamp,
+      avgMoveMs: avgMs,
+    });
+    onUpdateStyleProfile(nextProfile);
+  }, [endState, moves, opponentMode, humanCamp, styleProfile, onUpdateStyleProfile]);
+
+  // 点击棋盘交点（支持可选落子二次确认 + 新手阻挡原因提示）
   const handleSquareClick = useCallback(
     (row: number, col: number) => {
       if (endState && !isExploringVariation) {
@@ -683,7 +828,21 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       if (clickedPiece && clickedPiece.camp === currentPosition.turn) {
         setSelectedSquare({ row, col });
         setPendingTapTarget(null);
+        setBlockedHint(null);
       } else if (selectedSquare) {
+        if (prefs.radarEnabled !== false) {
+          const diag = diagnoseBlockedMove(
+            currentPosition.board,
+            selectedSquare.row,
+            selectedSquare.col,
+            row,
+            col
+          );
+          if (diag) {
+            setBlockedHint(diag);
+            showToast(`${diag.label}：${diag.detail}`);
+          }
+        }
         playInvalidTapSound(prefs.soundEnabled);
         triggerHapticFeedback('invalid', prefs.hapticsEnabled);
         setSelectedSquare(null);
@@ -699,6 +858,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       selectedSquare,
       legalTargets,
       prefs.confirmMove,
+      prefs.radarEnabled,
       prefs.soundEnabled,
       prefs.hapticsEnabled,
       pendingTapTarget,
@@ -715,6 +875,35 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       commitMove(fromRow, fromCol, toRow, toCol);
     },
     [endState, isExploringVariation, isBotThinking, opponentMode, currentPosition.turn, humanCamp, commitMove]
+  );
+
+  const handleIllegalDrop = useCallback(
+    (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
+      if ((endState && !isExploringVariation) || isBotThinking) return;
+      if (!isExploringVariation && opponentMode === 'ai' && currentPosition.turn !== humanCamp) return;
+      if (prefs.radarEnabled !== false) {
+        const diag = diagnoseBlockedMove(currentPosition.board, fromRow, fromCol, toRow, toCol);
+        if (diag) {
+          setBlockedHint(diag);
+          showToast(`${diag.label}：${diag.detail}`);
+        }
+      }
+      playInvalidTapSound(prefs.soundEnabled);
+      triggerHapticFeedback('invalid', prefs.hapticsEnabled);
+    },
+    [
+      endState,
+      isExploringVariation,
+      isBotThinking,
+      opponentMode,
+      currentPosition.board,
+      currentPosition.turn,
+      humanCamp,
+      prefs.radarEnabled,
+      prefs.soundEnabled,
+      prefs.hapticsEnabled,
+      showToast,
+    ]
   );
 
   // 人机对弈 AI 自动应手（沙盒与历史回看期间锁定）
@@ -812,19 +1001,58 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     return () => clearInterval(interval);
   }, [prefs.clockPreset, prefs.soundEnabled, clockRunning, clockPaused, endState, setupSheetOpen, sandboxBranch, currentPosition.turn]);
 
-  // 实时本地引擎分析
+  // 实时本地引擎分析（顺便为白话教练提供局面胜率波动 deltaCp）
+  const coachPersonaRef = useRef(prefs.coachPersona);
+  coachPersonaRef.current = prefs.coachPersona;
+  const humanCampRef = useRef(humanCamp);
+  humanCampRef.current = humanCamp;
+  const isAiModeRef = useRef(opponentMode === 'ai');
+  isAiModeRef.current = opponentMode === 'ai';
+
   useEffect(() => {
     if (!prefs.analysisEnabled) {
       return;
     }
     let cancelled = false;
+    const snapFen = currentPosition.fen;
+    const snapPly = activePly;
+    const inVariation = isExploringVariation;
+    const isEnded = !!endState;
+
     setIsEvaluating(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await engineClient.analyze(currentPosition.fen, { maxDepth: 4, timeLimitMs: 380, multiPv: 3 });
-        if (!cancelled) {
-          setEvaluation(res);
-          setIsEvaluating(false);
+        const res = await engineClient.analyze(snapFen, { maxDepth: 4, timeLimitMs: 380, multiPv: 3 });
+        if (cancelled) return;
+        setEvaluation(res);
+        setIsEvaluating(false);
+
+        if (!inVariation && !isEnded) {
+          evalScoreByPlyRef.current.set(snapPly, res.scoreCp);
+          const pending = lastHumanMoveForEvalRef.current;
+          if (pending && pending.ply === snapPly && pending.fen === snapFen) {
+            const prevCp = evalScoreByPlyRef.current.get(snapPly - 1);
+            if (prevCp !== undefined) {
+              const campSign = pending.move.camp === 'red' ? 1 : -1;
+              const deltaCp = (res.scoreCp - prevCp) * campSign;
+              if (deltaCp < -220 && (!pending.immediateTag || pending.immediateTag === '开局布阵')) {
+                const evalCoach = generateCoachComment({
+                  boardBefore: pending.boardBefore,
+                  boardAfter: pending.boardAfter,
+                  move: pending.move,
+                  humanCamp: humanCampRef.current,
+                  isAiMode: isAiModeRef.current,
+                  persona: coachPersonaRef.current || 'sharp',
+                  deltaCp,
+                  isMate: pending.isMate,
+                });
+                if (evalCoach) {
+                  setCoachComment(evalCoach);
+                }
+              }
+            }
+            lastHumanMoveForEvalRef.current = null;
+          }
         }
       } catch {
         if (!cancelled) setIsEvaluating(false);
@@ -835,7 +1063,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [prefs.analysisEnabled, currentPosition.fen]);
+  }, [prefs.analysisEnabled, currentPosition.fen, activePly, isExploringVariation, endState]);
 
   // 一键全盘复盘
   const handleRunReview = async () => {
@@ -871,6 +1099,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     if (activePly === 0) return;
     const step = opponentMode === 'ai' && currentPosition.turn === humanCamp && activePly >= 2 ? 2 : 1;
     const targetPly = Math.max(0, activePly - step);
+    lastHumanMoveForEvalRef.current = null;
+    setCoachComment(null);
+    setBlockedHint(null);
     setMoves((prev) => prev.slice(0, targetPly));
     setActivePly(targetPly);
     setEndState(null);
@@ -1303,6 +1534,96 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </div>
         </div>
 
+        {/* 零基础破冰引导条（仅新手首次进入且未关闭时展示） */}
+        {rankProfile.rankedGames === 0 &&
+          onboardingCompletedCount < 3 &&
+          !firstRunBannerDismissed &&
+          moves.length === 0 &&
+          onOpenOnboarding && (
+            <div
+              className="w-full max-w-[540px] mx-auto px-3 py-2 rounded-xl border flex items-center justify-between gap-2 xq-elevated"
+              style={{ borderColor: 'var(--xq-accent-gold)' }}
+            >
+              <button
+                type="button"
+                onClick={onOpenOnboarding}
+                className="flex items-center gap-2 min-w-0 text-left cursor-pointer flex-1"
+              >
+                <GraduationCap className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span className="text-xs font-medium xq-text-primary truncate">
+                  完全不会下棋？点这里 3 分钟闯关「棋道破冰」
+                </span>
+              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={onOpenOnboarding}
+                  className="px-2.5 py-1 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  去学棋
+                </button>
+                {onDismissFirstRunBanner && (
+                  <button
+                    type="button"
+                    onClick={onDismissFirstRunBanner}
+                    aria-label="隐藏入门提示"
+                    className="min-w-[28px] min-h-[28px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+        {/* 危险雷达 · 教练语态 · 棋风 MBTI 快捷伴读条 */}
+        <div className="w-full max-w-[540px] mx-auto flex items-center justify-between gap-1.5 text-xs">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => onUpdatePrefs({ radarEnabled: prefs.radarEnabled === false })}
+              className={`min-h-[32px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                prefs.radarEnabled !== false ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+              }`}
+              title="高亮白送威胁、可白吃目标与高危落点"
+            >
+              <Radar className="w-3.5 h-3.5" />
+              <span>{prefs.radarEnabled !== false ? '雷达开' : '雷达关'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const cycle: CoachPersona[] = ['sharp', 'classic', 'off'];
+                const cur = prefs.coachPersona || 'sharp';
+                const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+                onUpdatePrefs({ coachPersona: next });
+                showToast(
+                  next === 'sharp' ? '已切换：毒舌锐评教练' : next === 'classic' ? '已切换：国风温雅教练' : '白话教练已静音'
+                );
+              }}
+              className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <MessageSquareQuote className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span>
+                {prefs.coachPersona === 'classic' ? '国风教练' : prefs.coachPersona === 'off' ? '教练关' : '毒舌教练'}
+              </span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setStyleModalOpen(true)}
+            className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Compass className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-crimson)' }} />
+            <span>棋风 · </span>
+            <span className="font-mono-tabular font-bold" style={{ color: 'var(--xq-accent-gold)' }}>
+              {mbtiArchetype.code}
+            </span>
+          </button>
+        </div>
+
         {/* 实时胜率条 */}
         {prefs.analysisEnabled && (
           <EvalBar
@@ -1342,12 +1663,26 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             inCheckCamp={currentPosition.inCheckCamp}
             sandboxActive={sandboxBranch !== null}
             foulWarningTargets={foulWarningTargets}
+            radarThreatSquares={tacticalOverlay?.threatenedSquares}
+            radarUnsafeTargets={tacticalOverlay?.unsafeDropTargets}
+            radarCaptureTargets={tacticalOverlay?.captureTargets}
+            blockedHintSquare={
+              blockedHint
+                ? {
+                    row: blockedHint.row,
+                    col: blockedHint.col,
+                    blockerPos: blockedHint.blockerPos,
+                    label: blockedHint.label,
+                  }
+                : null
+            }
             pendingConfirmTarget={pendingTapTarget}
             sealStamp={sealStamp}
             onDismissSeal={() => setSealDismissed(true)}
             canDragPiece={canDragPiece}
             getLegalTargetsForDrag={getLegalTargetsForDrag}
             onDropMove={handleDropMove}
+            onIllegalDrop={handleIllegalDrop}
             onSquareClick={handleSquareClick}
           />
 
@@ -1363,6 +1698,83 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         </div>
 
         {renderSeatBar(bottomCamp)}
+
+        {/* 白话教练点评 & 危险雷达实时警报条 */}
+        {(() => {
+          const threats = prefs.radarEnabled !== false && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
+          const hasThreatAlert = threats.length > 0;
+          const visibleCoach = prefs.coachPersona !== 'off' ? coachComment : null;
+          if (!hasThreatAlert && !visibleCoach) return null;
+
+          return (
+            <div
+              className="w-full max-w-[540px] mx-auto px-3 py-2 rounded-xl border xq-elevated flex items-start gap-2.5 text-xs"
+              style={{
+                borderColor: hasThreatAlert
+                  ? '#B85A24'
+                  : visibleCoach?.tone === 'blunder'
+                  ? 'var(--xq-eval-red)'
+                  : visibleCoach?.tone === 'praise'
+                  ? 'var(--xq-accent-jade)'
+                  : 'var(--xq-border-subtle)',
+              }}
+            >
+              {hasThreatAlert ? (
+                <Radar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-eval-red)' }} />
+              ) : (
+                <MessageSquareQuote
+                  className="w-4 h-4 shrink-0 mt-0.5"
+                  style={{
+                    color:
+                      visibleCoach?.tone === 'blunder'
+                        ? 'var(--xq-eval-red)'
+                        : visibleCoach?.tone === 'praise'
+                        ? 'var(--xq-accent-jade)'
+                        : 'var(--xq-accent-gold)',
+                  }}
+                />
+              )}
+              <div className="min-w-0 flex-1 leading-relaxed">
+                {hasThreatAlert ? (
+                  <>
+                    <span className="font-semibold" style={{ color: 'var(--xq-eval-red)' }}>
+                      雷达警报
+                    </span>
+                    <span className="mx-1.5 xq-text-muted">·</span>
+                    <span className="font-medium xq-text-primary">{threats[0].reason}</span>
+                    {threats.length > 1 && (
+                      <span className="ml-1.5 text-[11px] font-mono-tabular xq-text-muted">
+                        （另有 {threats.length - 1} 处子力受攻）
+                      </span>
+                    )}
+                    {visibleCoach && (
+                      <div className="text-[11px] xq-text-secondary mt-0.5">{visibleCoach.headline}</div>
+                    )}
+                  </>
+                ) : visibleCoach ? (
+                  <>
+                    <span
+                      className="font-semibold"
+                      style={{
+                        color:
+                          visibleCoach.tone === 'blunder'
+                            ? 'var(--xq-eval-red)'
+                            : visibleCoach.tone === 'praise'
+                            ? 'var(--xq-accent-jade)'
+                            : 'var(--xq-accent-gold)',
+                      }}
+                    >
+                      {visibleCoach.tag}
+                    </span>
+                    <span className="mx-1.5 xq-text-muted">·</span>
+                    <span className="font-medium xq-text-primary">{visibleCoach.headline}</span>
+                    <div className="text-[11px] xq-text-secondary mt-0.5">{visibleCoach.detail}</div>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* 棋规违例事前预警 */}
         {turnFoulRisk && (
@@ -1495,6 +1907,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               )}
             </div>
             <div className="flex items-center gap-1.5">
+              {moves.length >= 4 && (
+                <button
+                  type="button"
+                  onClick={() => setStyleModalOpen(true)}
+                  className="px-2.5 py-1.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <Compass className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>棋风名片</span>
+                </button>
+              )}
               {moves.length > 0 && (
                 <>
                   <button
@@ -2169,6 +2591,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         boardMaterial={prefs.boardMaterial}
         rankLabel={`${currentRankInfo.current.name} · ${rankProfile.elo} ELO`}
         onClose={() => setShareModalOpen(false)}
+      />
+
+      <ChessStyleModal
+        open={styleModalOpen}
+        styleProfile={styleProfile}
+        rankProfile={rankProfile}
+        onUpdateStyleProfile={(next) => onUpdateStyleProfile?.(next)}
+        onClose={() => setStyleModalOpen(false)}
       />
     </div>
   );

@@ -62,7 +62,12 @@ interface XiangqiBoardProps {
   canDragPiece?: (piece: Piece) => boolean;
   getLegalTargetsForDrag?: (row: number, col: number) => { toRow: number; toCol: number }[];
   onDropMove?: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
+  onIllegalDrop?: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
   onSquareClick: (row: number, col: number) => void;
+  radarThreatSquares?: { row: number; col: number; reason: string; severity: 'high' | 'medium' }[];
+  radarUnsafeTargets?: Map<string, { reason: string }>;
+  radarCaptureTargets?: Map<string, 'free' | 'good' | 'trade' | 'risky'>;
+  blockedHintSquare?: { row: number; col: number; blockerPos?: { row: number; col: number }; label: string } | null;
 }
 
 // 900x1000 SVG 坐标体系：左右留白 50，每格 100x100，共 8 列宽(800)、9 行高(900)
@@ -104,7 +109,12 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   canDragPiece,
   getLegalTargetsForDrag,
   onDropMove,
+  onIllegalDrop,
   onSquareClick,
+  radarThreatSquares,
+  radarUnsafeTargets,
+  radarCaptureTargets,
+  blockedHintSquare,
 }) => {
   const boardInnerRef = useRef<HTMLDivElement | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -148,8 +158,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     dragLegalTargets: { toRow: number; toCol: number }[];
   } | null>(null);
 
-  const dragCallbacksRef = useRef({ flipped, onDropMove, onSquareClick });
-  dragCallbacksRef.current = { flipped, onDropMove, onSquareClick };
+  const dragCallbacksRef = useRef({ flipped, onDropMove, onIllegalDrop, onSquareClick });
+  dragCallbacksRef.current = { flipped, onDropMove, onIllegalDrop, onSquareClick };
 
   useEffect(() => {
     const computePos = (clientX: number, clientY: number, isFlipped: boolean) => {
@@ -222,6 +232,10 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
         }
         if (row === cand.fromRow && col === cand.fromCol) {
           dragCallbacksRef.current.onSquareClick(row, col);
+          return;
+        }
+        if (dragCallbacksRef.current.onIllegalDrop) {
+          dragCallbacksRef.current.onIllegalDrop(cand.fromRow, cand.fromCol, row, col);
         }
       }
     };
@@ -242,6 +256,16 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     for (const t of activeTargets) s.add(`${t.toRow},${t.toCol}`);
     return s;
   }, [legalTargets, dragState]);
+
+  const threatSet = useMemo(() => {
+    const map = new Map<string, { reason: string; severity: 'high' | 'medium' }>();
+    if (radarThreatSquares) {
+      for (const t of radarThreatSquares) {
+        map.set(`${t.row},${t.col}`, { reason: t.reason, severity: t.severity });
+      }
+    }
+    return map;
+  }, [radarThreatSquares]);
 
   const pieces = useMemo(() => {
     const list: Piece[] = [];
@@ -539,6 +563,11 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
               const isLastTo = lastMove?.toRow === r && lastMove?.toCol === c;
               const isSetupAllowed = setupMode && setupAllowedTargets?.has(`${r},${c}`);
               const foulWarn = foulWarningTargets?.get(`${r},${c}`);
+              const radarUnsafe = radarUnsafeTargets?.get(`${r},${c}`);
+              const radarCapture = radarCaptureTargets?.get(`${r},${c}`);
+              const isBlockedTarget = blockedHintSquare?.row === r && blockedHintSquare?.col === c;
+              const isBlockerPiece =
+                blockedHintSquare?.blockerPos?.row === r && blockedHintSquare?.blockerPos?.col === c;
               const isConfirmTarget = pendingConfirmTarget?.row === r && pendingConfirmTarget?.col === c;
 
               const isDragHover =
@@ -598,6 +627,27 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     </span>
                   )}
 
+                  {/* 危险雷达：送子预警（落下去会白吃/亏子） */}
+                  {radarUnsafe && isLegal && !foulWarn && !isConfirmTarget && (
+                    <span
+                      title={radarUnsafe.reason}
+                      className={`absolute rounded-full border-dashed pointer-events-none z-24 flex items-start justify-end ${
+                        hasPiece ? 'inset-[4%] border-[3px]' : 'inset-[8%] border-2'
+                      }`}
+                      style={{
+                        borderColor: '#B85A24',
+                        backgroundColor: 'rgba(184, 90, 36, 0.14)',
+                      }}
+                    >
+                      <span
+                        className="text-[9px] font-bold leading-none px-1 py-0.5 rounded-sm text-white -mt-1 -mr-1"
+                        style={{ backgroundColor: '#B85A24' }}
+                      >
+                        险
+                      </span>
+                    </span>
+                  )}
+
                   {/* 落子二次确认锚环 */}
                   {isConfirmTarget && isLegal && (
                     <span
@@ -618,7 +668,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                   )}
 
                   {/* 合法落点：青白玉珠点 / 朱砂吃子锁定环 */}
-                  {isLegal && !hasPiece && !foulWarn && !isConfirmTarget && (
+                  {isLegal && !hasPiece && !foulWarn && !radarUnsafe && !isConfirmTarget && (
                     <span
                       className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full shadow-xs transition-transform"
                       style={{
@@ -627,12 +677,48 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                       }}
                     />
                   )}
-                  {isLegal && hasPiece && !foulWarn && !isConfirmTarget && (
+                  {isLegal && hasPiece && !foulWarn && !radarUnsafe && !isConfirmTarget && (
                     <span
-                      className="absolute inset-[4%] rounded-full border-[3px] pointer-events-none z-20"
+                      className="absolute inset-[4%] rounded-full border-[3px] pointer-events-none z-20 flex items-start justify-start"
+                      style={{
+                        borderColor: radarCapture === 'free' || radarCapture === 'good' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                        boxShadow: '0 0 0 2px rgba(255,255,255,0.45)',
+                      }}
+                    >
+                      {(radarCapture === 'free' || radarCapture === 'good') && (
+                        <span
+                          className="text-[9px] font-bold leading-none px-1 py-0.5 rounded-sm text-white -mt-1 -ml-1"
+                          style={{ backgroundColor: 'var(--xq-accent-jade)' }}
+                        >
+                          {radarCapture === 'free' ? '白吃' : '赚'}
+                        </span>
+                      )}
+                    </span>
+                  )}
+
+                  {/* 零基础阻挡解释微标（如蹩马腿 / 塞象眼） */}
+                  {isBlockedTarget && blockedHintSquare && (
+                    <span
+                      className="absolute inset-[8%] rounded-full border-2 border-dashed pointer-events-none z-35 flex items-center justify-center"
                       style={{
                         borderColor: 'var(--xq-eval-red)',
-                        boxShadow: '0 0 0 2px rgba(255,255,255,0.45)',
+                        backgroundColor: 'rgba(163, 51, 44, 0.16)',
+                      }}
+                    >
+                      <span
+                        className="text-[9px] font-bold px-1 py-0.5 rounded-sm text-white whitespace-nowrap shadow-xs"
+                        style={{ backgroundColor: 'var(--xq-eval-red)' }}
+                      >
+                        {blockedHintSquare.label}
+                      </span>
+                    </span>
+                  )}
+                  {isBlockerPiece && (
+                    <span
+                      className="absolute inset-[2%] rounded-full border-[2.5px] pointer-events-none z-30"
+                      style={{
+                        borderColor: '#D9923B',
+                        boxShadow: '0 0 0 3px rgba(217, 146, 59, 0.28)',
                       }}
                     />
                   )}
@@ -657,6 +743,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             const isLast = lastMove?.toRow === p.row && lastMove?.toCol === p.col;
             const isHinted = hintSquare?.row === p.row && hintSquare?.col === p.col;
             const isKingChecked = p.type === 'general' && inCheckCamp === p.camp;
+            const pieceThreat = threatSet.get(`${p.row},${p.col}`);
             const isDraggingThis = dragState?.fromRow === p.row && dragState?.fromCol === p.col;
 
             return (
@@ -697,6 +784,22 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                       boxShadow: '0 0 12px rgba(163, 51, 44, 0.78)',
                     }}
                   />
+                )}
+                {!isKingChecked && pieceThreat && (
+                  <span
+                    title={pieceThreat.reason}
+                    className="absolute -inset-1 rounded-full border-2 border-dashed pointer-events-none flex items-start justify-end"
+                    style={{
+                      borderColor: pieceThreat.severity === 'high' ? 'var(--xq-eval-red)' : '#B85A24',
+                    }}
+                  >
+                    <span
+                      className="text-[9px] font-bold leading-none px-1 py-0.5 rounded-sm text-white -mt-1 -mr-1 shadow-xs"
+                      style={{ backgroundColor: pieceThreat.severity === 'high' ? 'var(--xq-eval-red)' : '#B85A24' }}
+                    >
+                      危
+                    </span>
+                  </span>
                 )}
                 <XiangqiPiece
                   piece={p}

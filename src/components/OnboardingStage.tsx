@@ -1,0 +1,451 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, RotateCcw, Sparkles } from 'lucide-react';
+import { ONBOARDING_LESSONS, OnboardingLesson } from '../data/onboardingLessons';
+import { Camp, Piece, UserPreferences, UserProgress } from '../types/xiangqi';
+import {
+  playCheckmateFanfareSound,
+  playInvalidTapSound,
+  playWoodClackSound,
+  triggerHapticFeedback,
+} from '../utils/soundEffects';
+import { BlockedSquareFeedback, diagnoseBlockedMove } from '../utils/tacticalRadar';
+import {
+  applyMoveOnBoard,
+  BoardMatrix,
+  coordsToIccs,
+  evaluateBoardEndState,
+  getLegalMovesForSquare,
+  isCampInCheck,
+  parseFen,
+} from '../utils/xiangqiRules';
+import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
+
+interface OnboardingStageProps {
+  prefs: UserPreferences;
+  progress: UserProgress;
+  onCompleteLesson: (lessonId: string, attempts: number) => void;
+  onExitToLibrary: () => void;
+  onGoToPlay: () => void;
+}
+
+export const OnboardingStage: React.FC<OnboardingStageProps> = ({
+  prefs,
+  progress,
+  onCompleteLesson,
+  onExitToLibrary,
+  onGoToPlay,
+}) => {
+  const firstPendingIndex = useMemo(() => {
+    const idx = ONBOARDING_LESSONS.findIndex((l) => !progress.onboardingCompleted[l.id]);
+    return idx >= 0 ? idx : 0;
+  }, [progress.onboardingCompleted]);
+
+  const [lessonIndex, setLessonIndex] = useState(firstPendingIndex);
+  const lesson: OnboardingLesson = ONBOARDING_LESSONS[lessonIndex] || ONBOARDING_LESSONS[0];
+
+  const [board, setBoard] = useState<BoardMatrix>(() => parseFen(lesson.fen).board);
+  const [selectedSq, setSelectedSq] = useState<{ row: number; col: number } | null>(null);
+  const [lastMove, setLastMove] = useState<{ fromRow: number; fromCol: number; toRow: number; toCol: number } | null>(
+    null
+  );
+  const [attempts, setAttempts] = useState(0);
+  const [showHintArrow, setShowHintArrow] = useState(false);
+  const [completedNow, setCompletedNow] = useState(false);
+  const [sealDismissed, setSealDismissed] = useState(false);
+  const [blockedFeedback, setBlockedFeedback] = useState<BlockedSquareFeedback | null>(null);
+  const [coachMessage, setCoachMessage] = useState<{ type: 'guide' | 'error' | 'success'; text: string }>({
+    type: 'guide',
+    text: lesson.tipText,
+  });
+  const [moveEffect, setMoveEffect] = useState<BoardMoveEffect | null>(null);
+
+  const loadLesson = useCallback((target: OnboardingLesson) => {
+    const parsed = parseFen(target.fen);
+    setBoard(parsed.board);
+    setSelectedSq(null);
+    setLastMove(null);
+    setAttempts(0);
+    setShowHintArrow(false);
+    setCompletedNow(false);
+    setSealDismissed(false);
+    setBlockedFeedback(null);
+    setMoveEffect(null);
+    setCoachMessage({ type: 'guide', text: target.tipText });
+  }, []);
+
+  useEffect(() => {
+    loadLesson(lesson);
+  }, [lesson, loadLesson]);
+
+  useEffect(() => {
+    if (!blockedFeedback) return;
+    const t = window.setTimeout(() => setBlockedFeedback(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [blockedFeedback]);
+
+  useEffect(() => {
+    if (!moveEffect) return;
+    const t = window.setTimeout(() => setMoveEffect(null), 920);
+    return () => window.clearTimeout(t);
+  }, [moveEffect]);
+
+  const legalTargets = useMemo(() => {
+    if (completedNow || !selectedSq) return [];
+    const p = board[selectedSq.row][selectedSq.col];
+    if (!p || p.camp !== 'red') return [];
+    return getLegalMovesForSquare(board, selectedSq.row, selectedSq.col);
+  }, [board, selectedSq, completedNow]);
+
+  const attemptMove = useCallback(
+    (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
+      if (completedNow) return;
+      const legal = getLegalMovesForSquare(board, fromRow, fromCol);
+      const isLegal = legal.some((t) => t.toRow === toRow && t.toCol === toCol);
+
+      if (!isLegal) {
+        const diag = diagnoseBlockedMove(board, fromRow, fromCol, toRow, toCol);
+        playInvalidTapSound(prefs.soundEnabled);
+        triggerHapticFeedback('invalid', prefs.hapticsEnabled);
+        setAttempts((a) => a + 1);
+        if (diag) {
+          setBlockedFeedback(diag);
+          setCoachMessage({ type: 'error', text: `${diag.label}：${diag.detail}` });
+        } else {
+          setCoachMessage({ type: 'error', text: '这个位置不符合该棋子的走法规则，跟着绿色圆点走吧！' });
+        }
+        return;
+      }
+
+      const { nextBoard, captured } = applyMoveOnBoard(board, fromRow, fromCol, toRow, toCol);
+      const chk = isCampInCheck(nextBoard, 'black');
+      const end = evaluateBoardEndState(nextBoard, 'black', 0);
+
+      const nextAttempts = attempts + 1;
+      setAttempts(nextAttempts);
+
+      let isGoalAchieved = false;
+      if (lesson.objective.type === 'capture-target') {
+        isGoalAchieved = toRow === lesson.objective.row && toCol === lesson.objective.col;
+      } else {
+        isGoalAchieved = end?.reason === 'checkmate' && end.winner === 'red';
+      }
+
+      if (isGoalAchieved) {
+        setBoard(nextBoard);
+        setLastMove({ fromRow, fromCol, toRow, toCol });
+        setSelectedSq(null);
+        setBlockedFeedback(null);
+        setCompletedNow(true);
+        setSealDismissed(false);
+        setMoveEffect({
+          id: Date.now(),
+          row: toRow,
+          col: toCol,
+          isCapture: !!captured,
+          isCheck: chk,
+          capturedPiece: captured,
+          calloutText: lesson.objective.type === 'checkmate' ? '绝杀' : '漂亮',
+        });
+        playWoodClackSound(toRow, toCol, {
+          isCapture: !!captured,
+          isCheck: chk,
+          enabled: prefs.soundEnabled,
+        });
+        playCheckmateFanfareSound(prefs.soundEnabled);
+        triggerHapticFeedback('mate', prefs.hapticsEnabled);
+        setCoachMessage({ type: 'success', text: lesson.successNote });
+        onCompleteLesson(lesson.id, nextAttempts);
+      } else {
+        playInvalidTapSound(prefs.soundEnabled);
+        triggerHapticFeedback('invalid', prefs.hapticsEnabled);
+        setCoachMessage({
+          type: 'error',
+          text:
+            lesson.objective.type === 'capture-target'
+              ? `这步虽然合法，但没吃掉目标「${lesson.objective.targetName}」，再瞄准一次！`
+              : '这步还没把黑将逼进绝路，再试试能否一击绝杀！',
+        });
+      }
+    },
+    [board, completedNow, attempts, lesson, prefs.soundEnabled, prefs.hapticsEnabled, onCompleteLesson]
+  );
+
+  const handleSquareClick = useCallback(
+    (row: number, col: number) => {
+      if (completedNow) return;
+      const clicked = board[row][col];
+
+      if (selectedSq) {
+        if (selectedSq.row === row && selectedSq.col === col) {
+          setSelectedSq(null);
+          return;
+        }
+        if (clicked && clicked.camp === 'red') {
+          setSelectedSq({ row, col });
+          setBlockedFeedback(null);
+          return;
+        }
+        attemptMove(selectedSq.row, selectedSq.col, row, col);
+        return;
+      }
+
+      if (clicked && clicked.camp === 'red') {
+        setSelectedSq({ row, col });
+        setBlockedFeedback(null);
+      } else if (clicked && clicked.camp === 'black') {
+        setCoachMessage({ type: 'guide', text: '这是对方的黑色棋子，请先点选你的红色棋子！' });
+      }
+    },
+    [board, completedNow, selectedSq, attemptMove]
+  );
+
+  const canDragPiece = useCallback(
+    (piece: Piece) => !completedNow && piece.camp === 'red',
+    [completedNow]
+  );
+
+  const getLegalTargetsForDrag = useCallback(
+    (row: number, col: number) => getLegalMovesForSquare(board, row, col),
+    [board]
+  );
+
+  const arrows: BoardArrow[] = useMemo(() => {
+    if (!showHintArrow || completedNow) return [];
+    const iccs = coordsToIccs(
+      lesson.suggestedFrom.row,
+      lesson.suggestedFrom.col,
+      lesson.suggestedTo.row,
+      lesson.suggestedTo.col
+    );
+    return [{ iccs, color: 'var(--xq-accent-gold)', label: '试试这步' }];
+  }, [showHintArrow, completedNow, lesson]);
+
+  const sealStamp: SealStampInfo | null = useMemo(() => {
+    if (!completedNow || sealDismissed) return null;
+    return {
+      text: '通关',
+      tone: 'red',
+      variant: lesson.objective.type === 'checkmate' ? 'mate' : 'standard',
+      subtitle: lesson.title,
+    };
+  }, [completedNow, sealDismissed, lesson]);
+
+  const completedTotal = Object.keys(progress.onboardingCompleted).length;
+  const isLastLesson = lessonIndex === ONBOARDING_LESSONS.length - 1;
+  const allCompleted = completedTotal >= ONBOARDING_LESSONS.length;
+
+  return (
+    <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
+      <div className="w-full lg:col-span-7 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onExitToLibrary}
+            className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>返回开局库</span>
+          </button>
+
+          <div className="text-xs xq-text-muted tabular-nums">
+            零基础破冰 · 已通关 {completedTotal}/{ONBOARDING_LESSONS.length} 关
+          </div>
+        </div>
+
+        {/* 关卡横向点选条 */}
+        <div className="grid grid-cols-9 gap-1.5 w-full max-w-[540px] mx-auto">
+          {ONBOARDING_LESSONS.map((item, idx) => {
+            const done = !!progress.onboardingCompleted[item.id];
+            const active = idx === lessonIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setLessonIndex(idx)}
+                title={item.title}
+                aria-label={`${item.title}${done ? '（已通关）' : ''}`}
+                className={`relative min-h-[40px] rounded-xl text-xs font-serif-sc font-bold border flex items-center justify-center cursor-pointer transition-colors ${
+                  active
+                    ? 'xq-btn-primary'
+                    : done
+                    ? 'xq-surface xq-text-primary'
+                    : 'xq-elevated xq-text-muted'
+                }`}
+                style={
+                  !active && done
+                    ? { borderColor: 'var(--xq-accent-jade)', color: 'var(--xq-accent-jade)' }
+                    : !active
+                    ? { borderColor: 'var(--xq-border-subtle)' }
+                    : undefined
+                }
+              >
+                <span>{item.pieceBadge}</span>
+                {done && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full"
+                    style={{ backgroundColor: active ? '#FAF6EE' : 'var(--xq-accent-jade)' }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <XiangqiBoard
+          board={board}
+          flipped={false}
+          craftStyle={prefs.pieceCraft}
+          boardMaterial={prefs.boardMaterial}
+          showCoordinates={prefs.showCoordinates}
+          selectedSquare={selectedSq}
+          legalTargets={legalTargets}
+          lastMove={lastMove}
+          arrows={arrows}
+          moveEffect={moveEffect}
+          inkEffectsEnabled={prefs.inkEffectsEnabled !== false}
+          inCheckCamp={isCampInCheck(board, 'black') ? 'black' : null}
+          sealStamp={sealStamp}
+          onDismissSeal={() => setSealDismissed(true)}
+          blockedHintSquare={
+            blockedFeedback
+              ? {
+                  row: blockedFeedback.row,
+                  col: blockedFeedback.col,
+                  blockerPos: blockedFeedback.blockerPos,
+                  label: blockedFeedback.label,
+                }
+              : null
+          }
+          canDragPiece={canDragPiece}
+          getLegalTargetsForDrag={getLegalTargetsForDrag}
+          onDropMove={attemptMove}
+          onIllegalDrop={attemptMove}
+          onSquareClick={handleSquareClick}
+        />
+      </div>
+
+      <aside className="w-full lg:col-span-5 flex flex-col gap-3">
+        <div className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          <div className="text-xs xq-text-muted">
+            第 {lesson.stepNumber} / {ONBOARDING_LESSONS.length} 关 · {lesson.durationHint}
+          </div>
+          <h1 className="text-lg font-bold font-serif-sc xq-text-primary leading-snug">{lesson.title}</h1>
+
+          <div
+            className="p-3 rounded-xl border xq-elevated"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+              走法口诀
+            </div>
+            <div className="text-sm font-serif-sc font-bold xq-text-primary mt-0.5">{lesson.mantra}</div>
+          </div>
+
+          <div className="text-xs xq-text-primary leading-relaxed font-medium">
+            本关任务：{lesson.goalText}
+          </div>
+
+          <div
+            className="p-3.5 rounded-xl border text-xs leading-relaxed"
+            style={{
+              borderColor:
+                coachMessage.type === 'error'
+                  ? 'var(--xq-eval-red)'
+                  : coachMessage.type === 'success'
+                  ? 'var(--xq-accent-jade)'
+                  : 'var(--xq-border-subtle)',
+              backgroundColor: 'var(--xq-bg-elevated)',
+              color: 'var(--xq-text-primary)',
+            }}
+          >
+            <div className="font-semibold mb-1 flex items-center gap-1.5">
+              {coachMessage.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+              ) : coachMessage.type === 'error' ? (
+                <HelpCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+              ) : (
+                <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              )}
+              <span>
+                {coachMessage.type === 'success'
+                  ? '通关点评'
+                  : coachMessage.type === 'error'
+                  ? '规则小贴士'
+                  : '教练提示'}
+              </span>
+            </div>
+            <div>{coachMessage.text}</div>
+          </div>
+
+          {!completedNow ? (
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowHintArrow(true)}
+                className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>指一下怎么走</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => loadLesson(lesson)}
+                className="min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>重置</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2 pt-1">
+              {!isLastLesson ? (
+                <button
+                  type="button"
+                  onClick={() => setLessonIndex(lessonIndex + 1)}
+                  className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>进入下一关：{ONBOARDING_LESSONS[lessonIndex + 1].title}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onGoToPlay}
+                  className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>{allCompleted ? '毕业实战！开启带雷达的人机对弈' : '去对弈实战'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div
+            className="pt-2 border-t flex items-center justify-between gap-2"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <button
+              type="button"
+              disabled={lessonIndex === 0}
+              onClick={() => setLessonIndex((i) => Math.max(0, i - 1))}
+              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>上一关</span>
+            </button>
+            <button
+              type="button"
+              disabled={isLastLesson}
+              onClick={() => setLessonIndex((i) => Math.min(ONBOARDING_LESSONS.length - 1, i + 1))}
+              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+            >
+              <span>下一关</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+};

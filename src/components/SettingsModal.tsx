@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { AppTheme, BoardMaterial, PieceCraftStyle, UserPreferences } from '../types/xiangqi';
+import { AppTheme, BoardMaterial, CoachPersona, PieceCraftStyle, UserPreferences } from '../types/xiangqi';
 
 interface SettingsModalProps {
   open: boolean;
@@ -192,6 +192,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, prefs, onUpd
                 className="w-5 h-5 accent-[var(--xq-accent-primary)]"
               />
             </label>
+            <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
+              <div>
+                <div className="text-sm xq-text-primary">危险雷达与防送子预警</div>
+                <div className="text-[11px] xq-text-muted">高亮白送警告、可白吃目标与高危落点「险」提示</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.radarEnabled !== false}
+                onChange={(e) => onUpdatePrefs({ radarEnabled: e.target.checked })}
+                className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0"
+              />
+            </label>
+            <div className="px-3.5 py-3 flex flex-col gap-2">
+              <div className="text-sm xq-text-primary">白话教练点评语态</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['sharp', '毒舌锐评'],
+                    ['classic', '国风温雅'],
+                    ['off', '关闭点评'],
+                  ] as [CoachPersona, string][]
+                ).map(([pid, plabel]) => {
+                  const active = (prefs.coachPersona || 'sharp') === pid;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => onUpdatePrefs({ coachPersona: pid })}
+                      className={`py-2 px-2 rounded-lg text-xs font-medium cursor-pointer ${
+                        active ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                      }`}
+                    >
+                      {plabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px]">
               <span className="text-sm xq-text-primary">盘面绘制威胁着法虚线箭头</span>
               <input

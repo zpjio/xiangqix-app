@@ -224,13 +224,32 @@ export interface HighlightMoment {
   fenAfter: string;
 }
 
+export type CoachPersona = 'sharp' | 'classic' | 'off';
+
+export interface ChessStyleAxes {
+  aggression: number; // 0 (D 稳守) .. 100 (A 猛攻)
+  tactical: number; // 0 (S 阵地) .. 100 (T 杀伐)
+  risk: number; // 0 (C 精密) .. 100 (R 冒险)
+  pace: number; // 0 (M 深思) .. 100 (F 闪电)
+}
+
+export interface ChessStyleProfile {
+  axes: ChessStyleAxes;
+  gamesSampled: number;
+  quizCompleted: boolean;
+  updatedAt: number;
+}
+
 export interface UserProgress {
   solvedPuzzles: Record<string, { bestMoves: number; solvedAt: number }>;
   openingDrills: Record<string, { bestAccuracy: number; completedAt: number }>;
+  onboardingCompleted: Record<string, { attempts: number; completedAt: number }>;
   savedGames: SavedGameItem[];
   mistakeBook: MistakePuzzleItem[];
   rankProfile: RankProfile;
   dailyChallenge: DailyChallengeState;
+  styleProfile: ChessStyleProfile;
+  firstRunBannerDismissed?: boolean;
 }
 
 export interface UserPreferences {
@@ -245,6 +264,8 @@ export interface UserPreferences {
   showCoordinates: boolean;
   analysisEnabled: boolean;
   showThreatArrow: boolean;
+  radarEnabled: boolean;
+  coachPersona: CoachPersona;
   difficulty: DifficultyLevel;
   clockPreset: ClockPresetId;
 }

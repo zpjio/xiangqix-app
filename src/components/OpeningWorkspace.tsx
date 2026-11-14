@@ -11,6 +11,7 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react';
+import { ONBOARDING_LESSONS } from '../data/onboardingLessons';
 import { OPENING_REPERTOIRES } from '../data/openings';
 import { Camp, OpeningRepertoire, Piece, UserPreferences, UserProgress } from '../types/xiangqi';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '../utils/soundEffects';
@@ -24,11 +25,14 @@ import {
   parseFen,
   STANDARD_FEN,
 } from '../utils/xiangqiRules';
+import { OnboardingStage } from './OnboardingStage';
 import { BoardArrow, XiangqiBoard } from './XiangqiBoard';
 
 interface OpeningWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  autoOpenOnboardingToken?: number;
+  onCompleteOnboarding: (lessonId: string, attempts: number) => void;
   onCompleteDrill: (openingId: string, accuracy: number) => void;
   onSendToPlay: (payload: {
     baseFen: string;
@@ -38,6 +42,7 @@ interface OpeningWorkspaceProps {
     opponentMode?: 'ai' | 'local-pvp';
     enableAnalysis?: boolean;
   }) => void;
+  onGoToPlay?: () => void;
 }
 
 type CategoryFilter = 'all' | '中炮体系' | '顺逆列炮' | '柔缓布局';
@@ -46,13 +51,24 @@ type StudyMode = 'demo' | 'drill';
 export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   prefs,
   progress,
+  autoOpenOnboardingToken = 0,
+  onCompleteOnboarding,
   onCompleteDrill,
   onSendToPlay,
+  onGoToPlay,
 }) => {
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [selectedOpening, setSelectedOpening] = useState<OpeningRepertoire | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [studyMode, setStudyMode] = useState<StudyMode>('demo');
   const [drillSide, setDrillSide] = useState<Camp>('red');
+
+  useEffect(() => {
+    if (autoOpenOnboardingToken > 0) {
+      setSelectedOpening(null);
+      setOnboardingOpen(true);
+    }
+  }, [autoOpenOnboardingToken]);
 
   // Demo mode state
   const [demoStep, setDemoStep] = useState(0);
@@ -340,6 +356,34 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
 
   const inCheckCamp: Camp | null = isCampInCheck(board, turn) ? turn : null;
 
+  const onboardingDoneCount = Object.keys(progress.onboardingCompleted || {}).length;
+
+  if (onboardingOpen) {
+    return (
+      <OnboardingStage
+        prefs={prefs}
+        progress={progress}
+        onCompleteLesson={onCompleteOnboarding}
+        onExitToLibrary={() => setOnboardingOpen(false)}
+        onGoToPlay={() => {
+          setOnboardingOpen(false);
+          if (onGoToPlay) {
+            onGoToPlay();
+          } else {
+            onSendToPlay({
+              baseFen: STANDARD_FEN,
+              movesIccs: [],
+              redName: '我方（红）',
+              blackName: '象棋X 陪练',
+              opponentMode: 'ai',
+              enableAnalysis: true,
+            });
+          }
+        }}
+      />
+    );
+  }
+
   // 目录视图
   if (!selectedOpening) {
     const categories: { id: CategoryFilter; label: string }[] = [
@@ -351,6 +395,33 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
 
     return (
       <div className="flex flex-col gap-4">
+        {/* 零基础「棋道破冰」互动入口卡 */}
+        <section
+          className="rounded-2xl border p-4 sm:p-5 xq-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          style={{ borderColor: 'var(--xq-accent-gold)' }}
+        >
+          <div className="min-w-0">
+            <div className="text-xs xq-text-muted">
+              零基础破冰 · 3 分钟上手 · 已通关 {onboardingDoneCount}/{ONBOARDING_LESSONS.length} 关
+            </div>
+            <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-0.5">
+              棋道破冰：从零看懂走法与三大绝杀
+            </h2>
+            <p className="text-xs xq-text-secondary mt-1 leading-relaxed">
+              无需背规则，在简化棋盘上通过“蹩马腿 / 隔山打牛 / 重炮绝杀”9 个互动微关卡秒速入门。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnboardingOpen(true)}
+            className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <GraduationCap className="w-4 h-4" />
+            <span>{onboardingDoneCount > 0 && onboardingDoneCount < ONBOARDING_LESSONS.length ? '继续破冰闯关' : onboardingDoneCount >= ONBOARDING_LESSONS.length ? '重温破冰微课' : '开始零基础破冰'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </section>
+
         <section
           className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4"
           style={{ borderColor: 'var(--xq-border-subtle)' }}

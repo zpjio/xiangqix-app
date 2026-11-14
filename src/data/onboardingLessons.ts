@@ -1,0 +1,156 @@
+export interface OnboardingLesson {
+  id: string;
+  stepNumber: number;
+  pieceBadge: string;
+  title: string;
+  mantra: string;
+  durationHint: string;
+  goalText: string;
+  tipText: string;
+  fen: string;
+  /** 'capture-target' 吃掉指定坐标敌子 | 'checkmate' 一步将死黑将 */
+  objective:
+    | { type: 'capture-target'; row: number; col: number; targetName: string }
+    | { type: 'checkmate' };
+  suggestedFrom: { row: number; col: number };
+  suggestedTo: { row: number; col: number };
+  successNote: string;
+}
+
+export const ONBOARDING_LESSONS: OnboardingLesson[] = [
+  {
+    id: 'lesson-1-rook',
+    stepNumber: 1,
+    pieceBadge: '俥',
+    title: '第一课 · 大车横冲直撞',
+    mantra: '车走直线无阻拦，横竖吃子威力大',
+    durationHint: '约 20 秒',
+    goalText: '点选红「俥」，沿直线一口气吃掉正前方的黑「砲」',
+    tipText: '车是象棋里最强的主力，只要前方没有其他棋子挡路，整条直线想走多远都行。',
+    fen: '4k4/9/4c4/9/9/9/9/9/4R4/4K4 w - - 0 1',
+    objective: { type: 'capture-target', row: 2, col: 4, targetName: '黑砲' },
+    suggestedFrom: { row: 8, col: 4 },
+    suggestedTo: { row: 2, col: 4 },
+    successNote: '干得漂亮！你已经掌握了象棋第一大杀器「车」的直线冲锋。',
+  },
+  {
+    id: 'lesson-2-cannon',
+    stepNumber: 2,
+    pieceBadge: '炮',
+    title: '第二课 · 炮隔山打牛',
+    mantra: '炮走直线和车同，吃子必须隔一子',
+    durationHint: '约 30 秒',
+    goalText: '借用中路红「兵」作炮架，让红「炮」隔山吃掉黑「車」',
+    tipText: '炮不吃子时和车一样走直线；想吃子时，中间必须恰好隔着 1 颗棋子（自己人或敌人都行）！',
+    fen: '4k4/4r4/9/4P4/9/9/4C4/9/9/4K4 w - - 0 1',
+    objective: { type: 'capture-target', row: 1, col: 4, targetName: '黑車' },
+    suggestedFrom: { row: 6, col: 4 },
+    suggestedTo: { row: 1, col: 4 },
+    successNote: '太帅了！隔着一颗子就能远程狙击，这就是象棋独有的浪漫「炮打隔子」。',
+  },
+  {
+    id: 'lesson-3-horse',
+    stepNumber: 3,
+    pieceBadge: '傌',
+    title: '第三课 · 马走日与蹩马腿',
+    mantra: '马走日字对角线，贴身有子跳不过',
+    durationHint: '约 40 秒',
+    goalText: '前方被红兵别住了马腿！试试往左路飞「傌」吃掉黑「車」',
+    tipText: '试着点一下前方的“日”字落点看看提示——紧贴马身前进方向有棋子时会被“蹩马腿”，只能绕路！',
+    fen: '4k4/9/9/9/2r1P4/4N4/9/9/9/4K4 w - - 0 1',
+    objective: { type: 'capture-target', row: 4, col: 2, targetName: '黑車' },
+    suggestedFrom: { row: 5, col: 4 },
+    suggestedTo: { row: 4, col: 2 },
+    successNote: '秒懂！以后看见棋子贴在马旁边，就知道它那条腿被绊住啦。',
+  },
+  {
+    id: 'lesson-4-elephant',
+    stepNumber: 4,
+    pieceBadge: '相',
+    title: '第四课 · 相飞田与塞象眼',
+    mantra: '相走田字守自家，田心有子飞不过',
+    durationHint: '约 30 秒',
+    goalText: '右翼象眼被红兵塞住了，请飞红「相」向左吃掉过河黑「卒」',
+    tipText: '相/象只能留在自己半场（不能过楚河汉界），每次斜着跨一个“田”字。',
+    fen: '4k4/9/9/9/9/9/9/p8/3P5/2B1K4 w - - 0 1',
+    objective: { type: 'capture-target', row: 7, col: 0, targetName: '黑卒' },
+    suggestedFrom: { row: 9, col: 2 },
+    suggestedTo: { row: 7, col: 0 },
+    successNote: '稳如泰山！相/象虽然不能过河进攻，却是防线最靠谱的守门员。',
+  },
+  {
+    id: 'lesson-5-advisor',
+    stepNumber: 5,
+    pieceBadge: '仕',
+    title: '第五课 · 仕守九宫贴身护驾',
+    mantra: '仕走九宫斜一步，寸步不离保老帅',
+    durationHint: '约 20 秒',
+    goalText: '黑「卒」摸到了家门口，用九宫里的红「仕」斜走一步拿下它',
+    tipText: '仕/士只能在带有“米”字斜线的九宫格内斜着走一格，是老帅最后的贴身侍卫。',
+    fen: '5k3/9/9/9/9/9/9/3p5/4A4/4K4 w - - 0 1',
+    objective: { type: 'capture-target', row: 7, col: 3, targetName: '黑卒' },
+    suggestedFrom: { row: 8, col: 4 },
+    suggestedTo: { row: 7, col: 3 },
+    successNote: '完美护驾！老帅和双仕双相组成的“士象全”，能挡住绝大多数偷袭。',
+  },
+  {
+    id: 'lesson-6-pawn',
+    stepNumber: 6,
+    pieceBadge: '兵',
+    title: '第六课 · 小兵过河顶大车',
+    mantra: '未过河前只往前，过了河界能横走',
+    durationHint: '约 25 秒',
+    goalText: '已经跨过楚河汉界的小「兵」，横走一步吃掉身旁的黑「車」',
+    tipText: '小兵永远不能往后退！没过河前只能往前拱，一旦过河就能“左右横走+前进”，战斗力翻倍。',
+    fen: '5k3/9/9/9/3Pr4/9/1P7/9/9/4K4 w - - 0 1',
+    objective: { type: 'capture-target', row: 4, col: 4, targetName: '黑車' },
+    suggestedFrom: { row: 4, col: 3 },
+    suggestedTo: { row: 4, col: 4 },
+    successNote: '小兵立大功！过河兵常常能顶住对面最贵的大车，千万别小看它。',
+  },
+  {
+    id: 'lesson-7-double-cannon',
+    stepNumber: 7,
+    pieceBadge: '杀',
+    title: '第七课 · 初试锋芒：重炮绝杀',
+    mantra: '双炮排成一条线，一门当架一门轰',
+    durationHint: '约 35 秒',
+    goalText: '把右边的红「炮」平到中路排成一列，完成人生第一记“重炮绝杀”',
+    tipText: '黑将左边被红俥封死，右边被黑砲堵住！只要双炮在纵线重叠，后炮隔前炮直接轰将！',
+    fen: '3kc4/8R/3C5/9/5C3/9/9/9/9/4K4 w - - 0 1',
+    objective: { type: 'checkmate' },
+    suggestedFrom: { row: 4, col: 5 },
+    suggestedTo: { row: 4, col: 3 },
+    successNote: '绝杀达成！你刚打出了象棋实战最爽的经典杀招之一——重炮绝杀！',
+  },
+  {
+    id: 'lesson-8-horse-cannon',
+    stepNumber: 8,
+    pieceBadge: '殺',
+    title: '第八课 · 黄金搭档：马后炮',
+    mantra: '马控退路当炮架，炮在马后一击毙命',
+    durationHint: '约 35 秒',
+    goalText: '红「傌」已经封死了黑将左移的路线，平移红「炮」到马后直接绝杀',
+    tipText: '把红炮移动到与红马、黑将同一条竖线上，红马既当炮架又封锁了黑将唯一的侧逃路线！',
+    fen: '5k3/9/5N3/9/2C6/9/9/9/9/4K4 w - - 0 1',
+    objective: { type: 'checkmate' },
+    suggestedFrom: { row: 4, col: 2 },
+    suggestedTo: { row: 4, col: 5 },
+    successNote: '大师雏形！“马后炮”是业余和职业棋手都在用的万金油绝杀阵型。',
+  },
+  {
+    id: 'lesson-9-facing-kings',
+    stepNumber: 9,
+    pieceBadge: '帥',
+    title: '第九课 · 隐藏规则：白脸将绝杀',
+    mantra: '将帅不能直照面，老帅也能远程助攻',
+    durationHint: '约 40 秒',
+    goalText: '利用红「帥」守住中路让黑将不敢右移，用红「俥」直杀黑将！',
+    tipText: '象棋有个特殊铁律：红帅和黑将绝对不能在一条直线上直接碰面（白脸将）。因此黑将根本不敢往红帅所在的那一列逃！',
+    fen: '3k5/9/9/9/9/2R6/7p1/9/9/4K4 w - - 0 1',
+    objective: { type: 'checkmate' },
+    suggestedFrom: { row: 5, col: 2 },
+    suggestedTo: { row: 5, col: 3 },
+    successNote: '恭喜毕业！9 关全破！你已掌握全部棋子走法、特殊禁例与三大杀招，快去实战「对弈」大显身手吧！',
+  },
+];
