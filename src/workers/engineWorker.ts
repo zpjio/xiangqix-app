@@ -1,0 +1,960 @@
+// 本地中国象棋 Web Worker 引擎
+// Alpha-Beta + 迭代加深 + Zobrist 置换表 + 静态吃子搜索 (Quiescence) + 棋子位置价值表 (PST)
+
+const EMPTY = 0;
+const R_KING = 1;
+const R_ADVISOR = 2;
+const R_ELEPHANT = 3;
+const R_HORSE = 4;
+const R_ROOK = 5;
+const R_CANNON = 6;
+const R_PAWN = 7;
+
+const B_KING = -1;
+const B_ADVISOR = -2;
+const B_ELEPHANT = -3;
+const B_HORSE = -4;
+const B_ROOK = -5;
+const B_CANNON = -6;
+const B_PAWN = -7;
+
+const PIECE_VALUES = [0, 10000, 130, 130, 420, 920, 460, 75];
+
+// 红方视角 PST (10行 x 9列，row 0 为黑方底线，row 9 为红方底线)
+const PST_PAWN_RED = [
+  [ 9,  9,  9, 11, 13, 11,  9,  9,  9],
+  [19, 24, 34, 42, 44, 42, 34, 24, 19],
+  [19, 24, 32, 37, 37, 37, 32, 24, 19],
+  [19, 23, 27, 29, 30, 29, 27, 23, 19],
+  [14, 18, 20, 27, 29, 27, 20, 18, 14],
+  [ 7,  0, 13,  0, 16,  0, 13,  0,  7],
+  [ 7,  0,  7,  0, 15,  0,  7,  0,  7],
+  [ 0,  0,  0,  0,  0,  0,  0,  0,  0],
+  [ 0,  0,  0,  0,  0,  0,  0,  0,  0],
+  [ 0,  0,  0,  0,  0,  0,  0,  0,  0],
+];
+
+const PST_HORSE_RED = [
+  [ 4,  8, 16, 12,  4, 12, 16,  8,  4],
+  [ 4, 10, 28, 16,  8, 16, 28, 10,  4],
+  [12, 14, 16, 20, 18, 20, 16, 14, 12],
+  [ 8, 24, 18, 24, 20, 24, 18, 24,  8],
+  [12, 16, 14, 26, 24, 26, 14, 16, 12],
+  [ 8, 12, 18, 16, 20, 16, 18, 12,  8],
+  [ 4, 10, 16, 14, 12, 14, 16, 10,  4],
+  [ 4,  8, 16, 12, 14, 12, 16,  8,  4],
+  [ 0,  4,  8,  8,  4,  8,  8,  4,  0],
+  [ 0, -4,  0,  0,  0,  0,  0, -4,  0],
+];
+
+const PST_ROOK_RED = [
+  [14, 14, 12, 18, 16, 18, 12, 14, 14],
+  [16, 20, 18, 24, 26, 24, 18, 20, 16],
+  [12, 12, 12, 18, 18, 18, 12, 12, 12],
+  [12, 18, 16, 22, 22, 22, 16, 18, 12],
+  [12, 14, 12, 18, 18, 18, 12, 14, 12],
+  [12, 16, 14, 20, 20, 20, 14, 16, 12],
+  [ 6, 10,  8, 14, 14, 14,  8, 10,  6],
+  [ 4,  8,  6, 14, 12, 14,  6,  8,  4],
+  [ 8,  4,  8, 16,  8, 16,  8,  4,  8],
+  [-2, 10,  6, 14, 12, 14,  6, 10, -2],
+];
+
+const PST_CANNON_RED = [
+  [ 6,  4,  0,-10,-12,-10,  0,  4,  6],
+  [ 2,  2,  0, -4,-14, -4,  0,  2,  2],
+  [ 2,  2,  0,-10, -8,-10,  0,  2,  2],
+  [ 0,  0, -2,  4, 10,  4, -2,  0,  0],
+  [ 0,  0,  0,  2,  8,  2,  0,  0,  0],
+  [-2,  0,  4,  2,  6,  2,  4,  0, -2],
+  [ 0,  0,  0,  2,  4,  2,  0,  0,  0],
+  [ 4,  0,  8,  6, 14,  6,  8,  0,  4],
+  [ 0,  2,  4,  6,  6,  6,  4,  2,  0],
+  [ 0,  0,  2,  6,  6,  6,  2,  0,  0],
+];
+
+// Deterministic PRNG for Zobrist keys
+let seed = 0x9e3779b9;
+function nextRand32(): number {
+  seed ^= seed << 13;
+  seed ^= seed >>> 17;
+  seed ^= seed << 5;
+  return seed >>> 0;
+}
+
+const ZOBRIST_HI = new Uint32Array(15 * 90);
+const ZOBRIST_LO = new Uint32Array(15 * 90);
+for (let i = 0; i < ZOBRIST_HI.length; i++) {
+  ZOBRIST_HI[i] = nextRand32();
+  ZOBRIST_LO[i] = nextRand32();
+}
+const ZOBRIST_TURN_HI = nextRand32();
+const ZOBRIST_TURN_LO = nextRand32();
+
+const TT_SIZE = 1 << 17; // 131072 entries
+const TT_MASK = TT_SIZE - 1;
+const ttKeyHi = new Uint32Array(TT_SIZE);
+const ttKeyLo = new Uint32Array(TT_SIZE);
+const ttScore = new Int32Array(TT_SIZE);
+const ttDepth = new Int8Array(TT_SIZE);
+const ttFlag = new Uint8Array(TT_SIZE); // 0 empty, 1 exact, 2 lower, 3 upper
+const ttBestMove = new Int32Array(TT_SIZE);
+
+const KILLER1 = new Int32Array(64);
+const KILLER2 = new Int32Array(64);
+const HISTORY = new Int32Array(90 * 90);
+
+const FEN_CODE: Record<string, number> = {
+  K: R_KING, A: R_ADVISOR, B: R_ELEPHANT, E: R_ELEPHANT, N: R_HORSE, H: R_HORSE, R: R_ROOK, C: R_CANNON, P: R_PAWN,
+  k: B_KING, a: B_ADVISOR, b: B_ELEPHANT, e: B_ELEPHANT, n: B_HORSE, h: B_HORSE, r: B_ROOK, c: B_CANNON, p: B_PAWN,
+};
+
+function parseFenFast(fen: string): { board: Int8Array; side: number } {
+  const board = new Int8Array(90);
+  const parts = fen.trim().split(/\s+/);
+  const rows = (parts[0] || '').split('/');
+  for (let r = 0; r < Math.min(10, rows.length); r++) {
+    let c = 0;
+    for (const ch of rows[r]) {
+      if (ch >= '1' && ch <= '9') {
+        c += Number(ch);
+      } else {
+        const code = FEN_CODE[ch];
+        if (code !== undefined && c < 9) {
+          board[r * 9 + c] = code;
+          c++;
+        }
+      }
+    }
+  }
+  const side = (parts[1] || 'w').toLowerCase() === 'b' ? -1 : 1;
+  return { board, side };
+}
+
+function encodeMove(from: number, to: number): number {
+  return (from << 8) | to;
+}
+
+function moveToIccs(move: number): string {
+  const from = move >> 8;
+  const to = move & 0xff;
+  const fc = from % 9;
+  const fr = (from / 9) | 0;
+  const tc = to % 9;
+  const tr = (to / 9) | 0;
+  const files = 'abcdefghi';
+  return `${files[fc]}${9 - fr}${files[tc]}${9 - tr}`;
+}
+
+function computeHash(board: Int8Array, side: number): [number, number] {
+  let hi = 0;
+  let lo = 0;
+  for (let i = 0; i < 90; i++) {
+    const p = board[i];
+    if (p !== 0) {
+      const idx = (p + 7) * 90 + i;
+      hi = (hi ^ ZOBRIST_HI[idx]) >>> 0;
+      lo = (lo ^ ZOBRIST_LO[idx]) >>> 0;
+    }
+  }
+  if (side === -1) {
+    hi = (hi ^ ZOBRIST_TURN_HI) >>> 0;
+    lo = (lo ^ ZOBRIST_TURN_LO) >>> 0;
+  }
+  return [hi, lo];
+}
+
+function isRed(p: number): boolean {
+  return p > 0;
+}
+
+function sameSide(p: number, side: number): boolean {
+  return side === 1 ? p > 0 : p < 0;
+}
+
+function findKingIdx(board: Int8Array, side: number): number {
+  const target = side === 1 ? R_KING : B_KING;
+  const rStart = side === 1 ? 7 : 0;
+  const rEnd = side === 1 ? 9 : 2;
+  for (let r = rStart; r <= rEnd; r++) {
+    for (let c = 3; c <= 5; c++) {
+      if (board[r * 9 + c] === target) return r * 9 + c;
+    }
+  }
+  for (let i = 0; i < 90; i++) {
+    if (board[i] === target) return i;
+  }
+  return -1;
+}
+
+function isInCheck(board: Int8Array, side: number): boolean {
+  const kIdx = findKingIdx(board, side);
+  if (kIdx < 0) return true;
+  const kr = (kIdx / 9) | 0;
+  const kc = kIdx % 9;
+  const enemyKing = side === 1 ? B_KING : R_KING;
+  const enemyRook = side === 1 ? B_ROOK : R_ROOK;
+  const enemyCannon = side === 1 ? B_CANNON : R_CANNON;
+  const enemyHorse = side === 1 ? B_HORSE : R_HORSE;
+  const enemyPawn = side === 1 ? B_PAWN : R_PAWN;
+
+  // Orthogonal rays (rook, cannon, facing king)
+  const dirs = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ];
+  for (const [dr, dc] of dirs) {
+    let r = kr + dr;
+    let c = kc + dc;
+    let jumped = false;
+    while (r >= 0 && r < 10 && c >= 0 && c < 9) {
+      const p = board[r * 9 + c];
+      if (p !== 0) {
+        if (!jumped) {
+          if (p === enemyRook || p === enemyKing) return true;
+          jumped = true;
+        } else {
+          if (p === enemyCannon) return true;
+          break;
+        }
+      }
+      r += dr;
+      c += dc;
+    }
+  }
+
+  // Horse attacks (reverse check: horse at (kr+dr, kc+dc), leg at (kr+lr, kc+lc))
+  const horseChecks = [
+    [-2, -1, -1, -1],
+    [-2, 1, -1, 1],
+    [2, -1, 1, -1],
+    [2, 1, 1, 1],
+    [-1, -2, -1, -1],
+    [1, -2, 1, -1],
+    [-1, 2, -1, 1],
+    [1, 2, 1, 1],
+  ];
+  for (const [dr, dc, lr, lc] of horseChecks) {
+    const hr = kr + dr;
+    const hc = kc + dc;
+    if (hr >= 0 && hr < 10 && hc >= 0 && hc < 9 && board[hr * 9 + hc] === enemyHorse) {
+      if (board[(kr + lr) * 9 + (kc + lc)] === 0) return true;
+    }
+  }
+
+  // Pawn attacks
+  const forwardEnemyFromKing = side === 1 ? -1 : 1; // Black pawn attacks downward (+1), so from Red king look upward (-1)
+  const pr = kr + forwardEnemyFromKing;
+  if (pr >= 0 && pr < 10 && board[pr * 9 + kc] === enemyPawn) return true;
+  if (kc > 0 && board[kr * 9 + kc - 1] === enemyPawn) return true;
+  if (kc < 8 && board[kr * 9 + kc + 1] === enemyPawn) return true;
+
+  return false;
+}
+
+function generatePseudoMoves(board: Int8Array, side: number, capturesOnly: boolean): number[] {
+  const moves: number[] = [];
+  for (let idx = 0; idx < 90; idx++) {
+    const p = board[idx];
+    if (p === 0 || !sameSide(p, side)) continue;
+    const absP = p < 0 ? -p : p;
+    const r = (idx / 9) | 0;
+    const c = idx % 9;
+
+    const pushIfValid = (nr: number, nc: number) => {
+      const target = board[nr * 9 + nc];
+      if (target !== 0 && sameSide(target, side)) return;
+      if (capturesOnly && target === 0) return;
+      moves.push(encodeMove(idx, nr * 9 + nc));
+    };
+
+    if (absP === 1) {
+      // King
+      const rMin = side === 1 ? 7 : 0;
+      const rMax = side === 1 ? 9 : 2;
+      if (r > rMin) pushIfValid(r - 1, c);
+      if (r < rMax) pushIfValid(r + 1, c);
+      if (c > 3) pushIfValid(r, c - 1);
+      if (c < 5) pushIfValid(r, c + 1);
+    } else if (absP === 2) {
+      // Advisor
+      const rMin = side === 1 ? 7 : 0;
+      const rMax = side === 1 ? 9 : 2;
+      if (r > rMin && c > 3) pushIfValid(r - 1, c - 1);
+      if (r > rMin && c < 5) pushIfValid(r - 1, c + 1);
+      if (r < rMax && c > 3) pushIfValid(r + 1, c - 1);
+      if (r < rMax && c < 5) pushIfValid(r + 1, c + 1);
+    } else if (absP === 3) {
+      // Elephant
+      const rMin = side === 1 ? 5 : 0;
+      const rMax = side === 1 ? 9 : 4;
+      const dirs = [
+        [-2, -2, -1, -1],
+        [-2, 2, -1, 1],
+        [2, -2, 1, -1],
+        [2, 2, 1, 1],
+      ];
+      for (const [dr, dc, er, ec] of dirs) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= rMin && nr <= rMax && nc >= 0 && nc < 9 && board[(r + er) * 9 + (c + ec)] === 0) {
+          pushIfValid(nr, nc);
+        }
+      }
+    } else if (absP === 4) {
+      // Horse
+      const jumps = [
+        [-2, -1, -1, 0],
+        [-2, 1, -1, 0],
+        [2, -1, 1, 0],
+        [2, 1, 1, 0],
+        [-1, -2, 0, -1],
+        [1, -2, 0, -1],
+        [-1, 2, 0, 1],
+        [1, 2, 0, 1],
+      ];
+      for (const [dr, dc, lr, lc] of jumps) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < 10 && nc >= 0 && nc < 9 && board[(r + lr) * 9 + (c + lc)] === 0) {
+          pushIfValid(nr, nc);
+        }
+      }
+    } else if (absP === 5) {
+      // Rook
+      const dirs = [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ];
+      for (const [dr, dc] of dirs) {
+        let nr = r + dr;
+        let nc = c + dc;
+        while (nr >= 0 && nr < 10 && nc >= 0 && nc < 9) {
+          const t = board[nr * 9 + nc];
+          if (t === 0) {
+            if (!capturesOnly) moves.push(encodeMove(idx, nr * 9 + nc));
+          } else {
+            if (!sameSide(t, side)) moves.push(encodeMove(idx, nr * 9 + nc));
+            break;
+          }
+          nr += dr;
+          nc += dc;
+        }
+      }
+    } else if (absP === 6) {
+      // Cannon
+      const dirs = [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ];
+      for (const [dr, dc] of dirs) {
+        let nr = r + dr;
+        let nc = c + dc;
+        let jumped = false;
+        while (nr >= 0 && nr < 10 && nc >= 0 && nc < 9) {
+          const t = board[nr * 9 + nc];
+          if (!jumped) {
+            if (t === 0) {
+              if (!capturesOnly) moves.push(encodeMove(idx, nr * 9 + nc));
+            } else {
+              jumped = true;
+            }
+          } else {
+            if (t !== 0) {
+              if (!sameSide(t, side)) moves.push(encodeMove(idx, nr * 9 + nc));
+              break;
+            }
+          }
+          nr += dr;
+          nc += dc;
+        }
+      }
+    } else if (absP === 7) {
+      // Pawn
+      const fwd = side === 1 ? -1 : 1;
+      const crossed = side === 1 ? r <= 4 : r >= 5;
+      const nr = r + fwd;
+      if (nr >= 0 && nr < 10) pushIfValid(nr, c);
+      if (crossed) {
+        if (c > 0) pushIfValid(r, c - 1);
+        if (c < 8) pushIfValid(r, c + 1);
+      }
+    }
+  }
+  return moves;
+}
+
+function evaluateBoard(board: Int8Array, side: number): number {
+  let redScore = 0;
+  let blackScore = 0;
+  let redAdvisors = 0;
+  let blackAdvisors = 0;
+  let redElephants = 0;
+  let blackElephants = 0;
+
+  for (let i = 0; i < 90; i++) {
+    const p = board[i];
+    if (p === 0) continue;
+    const r = (i / 9) | 0;
+    const c = i % 9;
+    const absP = p < 0 ? -p : p;
+    const pstRow = p > 0 ? r : 9 - r;
+
+    let val = PIECE_VALUES[absP];
+    if (absP === 2) {
+      if (p > 0) redAdvisors++;
+      else blackAdvisors++;
+    } else if (absP === 3) {
+      if (p > 0) redElephants++;
+      else blackElephants++;
+    } else if (absP === 4) {
+      val += PST_HORSE_RED[pstRow][c];
+    } else if (absP === 5) {
+      val += PST_ROOK_RED[pstRow][c];
+    } else if (absP === 6) {
+      val += PST_CANNON_RED[pstRow][c];
+    } else if (absP === 7) {
+      val += PST_PAWN_RED[pstRow][c];
+    }
+
+    if (p > 0) redScore += val;
+    else blackScore += val;
+  }
+
+  // Linked defense bonus
+  if (redAdvisors === 2 && redElephants === 2) redScore += 28;
+  if (blackAdvisors === 2 && blackElephants === 2) blackScore += 28;
+
+  // Center cannon bonus
+  if (board[7 * 9 + 4] === R_CANNON) redScore += 18;
+  if (board[2 * 9 + 4] === B_CANNON) blackScore += 18;
+
+  const raw = redScore - blackScore;
+  return side === 1 ? raw : -raw;
+}
+
+let searchDeadline = 0;
+let searchAborted = false;
+let nodeCount = 0;
+
+function scoreMoveOrder(board: Int8Array, move: number, ttMove: number, ply: number): number {
+  if (move === ttMove) return 2_000_000;
+  const from = move >> 8;
+  const to = move & 0xff;
+  const captured = board[to];
+  if (captured !== 0) {
+    const attacker = board[from];
+    const capVal = PIECE_VALUES[captured < 0 ? -captured : captured];
+    const attVal = PIECE_VALUES[attacker < 0 ? -attacker : attacker];
+    return 1_000_000 + capVal * 10 - attVal;
+  }
+  if (ply < 64) {
+    if (move === KILLER1[ply]) return 900_000;
+    if (move === KILLER2[ply]) return 800_000;
+  }
+  return HISTORY[from * 90 + to];
+}
+
+function orderMoves(board: Int8Array, moves: number[], ttMove: number, ply: number) {
+  const scores = moves.map((m) => scoreMoveOrder(board, m, ttMove, ply));
+  for (let i = 1; i < moves.length; i++) {
+    const m = moves[i];
+    const s = scores[i];
+    let j = i - 1;
+    while (j >= 0 && scores[j] < s) {
+      moves[j + 1] = moves[j];
+      scores[j + 1] = scores[j];
+      j--;
+    }
+    moves[j + 1] = m;
+    scores[j + 1] = s;
+  }
+}
+
+function quiescence(board: Int8Array, side: number, alpha: number, beta: number, qDepth: number): number {
+  nodeCount++;
+  if ((nodeCount & 1023) === 0 && performance.now() > searchDeadline) {
+    searchAborted = true;
+    return 0;
+  }
+
+  const standPat = evaluateBoard(board, side);
+  if (standPat >= beta) return beta;
+  if (alpha < standPat) alpha = standPat;
+  if (qDepth >= 4) return alpha;
+
+  const captures = generatePseudoMoves(board, side, true);
+  orderMoves(board, captures, 0, 63);
+
+  for (const m of captures) {
+    const from = m >> 8;
+    const to = m & 0xff;
+    const cap = board[to];
+    if ((cap < 0 ? -cap : cap) === 1) return 29000; // King captured
+
+    const moving = board[from];
+    board[to] = moving;
+    board[from] = EMPTY;
+
+    if (!isInCheck(board, side)) {
+      const score = -quiescence(board, -side, -beta, -alpha, qDepth + 1);
+      board[from] = moving;
+      board[to] = cap;
+      if (searchAborted) return 0;
+      if (score >= beta) return beta;
+      if (score > alpha) alpha = score;
+    } else {
+      board[from] = moving;
+      board[to] = cap;
+    }
+  }
+  return alpha;
+}
+
+function alphaBeta(
+  board: Int8Array,
+  side: number,
+  depth: number,
+  alpha: number,
+  beta: number,
+  ply: number,
+  hashHi: number,
+  hashLo: number
+): number {
+  nodeCount++;
+  if ((nodeCount & 1023) === 0 && performance.now() > searchDeadline) {
+    searchAborted = true;
+    return 0;
+  }
+
+  const ttIdx = (hashLo ^ hashHi) & TT_MASK;
+  let ttMove = 0;
+  if (ttFlag[ttIdx] !== 0 && ttKeyHi[ttIdx] === hashHi && ttKeyLo[ttIdx] === hashLo) {
+    ttMove = ttBestMove[ttIdx];
+    if (ttDepth[ttIdx] >= depth) {
+      const cached = ttScore[ttIdx];
+      if (ttFlag[ttIdx] === 1) return cached;
+      if (ttFlag[ttIdx] === 2 && cached >= beta) return cached;
+      if (ttFlag[ttIdx] === 3 && cached <= alpha) return cached;
+    }
+  }
+
+  if (depth <= 0) {
+    return quiescence(board, side, alpha, beta, 0);
+  }
+
+  const inCheck = isInCheck(board, side);
+  const effectiveDepth = inCheck && ply < 10 ? depth + 1 : depth;
+
+  const moves = generatePseudoMoves(board, side, false);
+  orderMoves(board, moves, ttMove, ply);
+
+  let legalCount = 0;
+  let bestMove = 0;
+  let bestScore = -30000;
+  const origAlpha = alpha;
+
+  for (const m of moves) {
+    const from = m >> 8;
+    const to = m & 0xff;
+    const moving = board[from];
+    const cap = board[to];
+
+    board[to] = moving;
+    board[from] = EMPTY;
+
+    if (isInCheck(board, side)) {
+      board[from] = moving;
+      board[to] = cap;
+      continue;
+    }
+    legalCount++;
+
+    // Update incremental hash
+    const movIdx = (moving + 7) * 90;
+    let nextHi = (hashHi ^ ZOBRIST_HI[movIdx + from] ^ ZOBRIST_HI[movIdx + to] ^ ZOBRIST_TURN_HI) >>> 0;
+    let nextLo = (hashLo ^ ZOBRIST_LO[movIdx + from] ^ ZOBRIST_LO[movIdx + to] ^ ZOBRIST_TURN_LO) >>> 0;
+    if (cap !== 0) {
+      const capIdx = (cap + 7) * 90 + to;
+      nextHi = (nextHi ^ ZOBRIST_HI[capIdx]) >>> 0;
+      nextLo = (nextLo ^ ZOBRIST_LO[capIdx]) >>> 0;
+    }
+
+    const score = -alphaBeta(board, -side, effectiveDepth - 1, -beta, -alpha, ply + 1, nextHi, nextLo);
+
+    board[from] = moving;
+    board[to] = cap;
+
+    if (searchAborted) return 0;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMove = m;
+      if (score > alpha) {
+        alpha = score;
+        if (alpha >= beta) {
+          if (cap === 0 && ply < 64) {
+            KILLER2[ply] = KILLER1[ply];
+            KILLER1[ply] = m;
+            HISTORY[from * 90 + to] += depth * depth;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  if (legalCount === 0) {
+    // Checkmate or stalemate: both lose in Xiangqi!
+    return -29000 + ply;
+  }
+
+  ttKeyHi[ttIdx] = hashHi;
+  ttKeyLo[ttIdx] = hashLo;
+  ttScore[ttIdx] = bestScore;
+  ttDepth[ttIdx] = depth;
+  ttBestMove[ttIdx] = bestMove;
+  ttFlag[ttIdx] = bestScore <= origAlpha ? 3 : bestScore >= beta ? 2 : 1;
+
+  return bestScore;
+}
+
+function getLegalMovesFast(board: Int8Array, side: number): number[] {
+  const pseudo = generatePseudoMoves(board, side, false);
+  const legal: number[] = [];
+  for (const m of pseudo) {
+    const from = m >> 8;
+    const to = m & 0xff;
+    const moving = board[from];
+    const cap = board[to];
+    board[to] = moving;
+    board[from] = EMPTY;
+    if (!isInCheck(board, side)) {
+      legal.push(m);
+    }
+    board[from] = moving;
+    board[to] = cap;
+  }
+  return legal;
+}
+
+function extractPv(board: Int8Array, side: number, firstMove: number, maxLen = 5): string[] {
+  const clone = new Int8Array(board);
+  let curSide = side;
+  const pv: string[] = [];
+  let curMove = firstMove;
+
+  for (let i = 0; i < maxLen && curMove !== 0; i++) {
+    const from = curMove >> 8;
+    const to = curMove & 0xff;
+    const moving = clone[from];
+    if (moving === 0 || !sameSide(moving, curSide)) break;
+    pv.push(moveToIccs(curMove));
+    clone[to] = moving;
+    clone[from] = EMPTY;
+    curSide = -curSide;
+
+    const [hi, lo] = computeHash(clone, curSide);
+    const idx = (lo ^ hi) & TT_MASK;
+    if (ttFlag[idx] !== 0 && ttKeyHi[idx] === hi && ttKeyLo[idx] === lo) {
+      curMove = ttBestMove[idx];
+    } else {
+      break;
+    }
+  }
+  return pv;
+}
+
+function scoreToWinRateRed(scoreCpRed: number): number {
+  if (scoreCpRed > 20000) return 100;
+  if (scoreCpRed < -20000) return 0;
+  const pct = 100 / (1 + Math.exp(-scoreCpRed / 330));
+  return Math.max(1, Math.min(99, Math.round(pct)));
+}
+
+function searchPosition(
+  fen: string,
+  options: { maxDepth: number; timeLimitMs: number; multiPv?: number }
+) {
+  const t0 = performance.now();
+  const { board, side } = parseFenFast(fen);
+  const legalMoves = getLegalMovesFast(board, side);
+
+  if (legalMoves.length === 0) {
+    const redScore = side === 1 ? -29000 : 29000;
+    return {
+      fen,
+      depth: 0,
+      nodes: 1,
+      timeMs: Math.round(performance.now() - t0),
+      scoreCp: redScore,
+      winRateRed: scoreToWinRateRed(redScore),
+      bestMoveIccs: null,
+      threatMoveIccs: null,
+      pvs: [],
+      mateIn: 0,
+    };
+  }
+
+  HISTORY.fill(0);
+  KILLER1.fill(0);
+  KILLER2.fill(0);
+
+  nodeCount = 0;
+  searchDeadline = t0 + options.timeLimitMs;
+  searchAborted = false;
+
+  const multiPv = Math.min(options.multiPv || 1, legalMoves.length);
+  let completedDepth = 1;
+  let rootResults: { move: number; scoreSide: number }[] = legalMoves.map((m) => ({
+    move: m,
+    scoreSide: 0,
+  }));
+
+  const [rootHi, rootLo] = computeHash(board, side);
+
+  for (let depth = 1; depth <= options.maxDepth; depth++) {
+    const iterResults: { move: number; scoreSide: number }[] = [];
+    let abortedThisDepth = false;
+
+    // Order root moves by previous iteration score
+    const ordered = rootResults.map((r) => r.move);
+    if (depth === 1) {
+      orderMoves(board, ordered, 0, 0);
+    }
+
+    for (let i = 0; i < ordered.length; i++) {
+      const m = ordered[i];
+      const from = m >> 8;
+      const to = m & 0xff;
+      const moving = board[from];
+      const cap = board[to];
+
+      board[to] = moving;
+      board[from] = EMPTY;
+
+      const movIdx = (moving + 7) * 90;
+      let nextHi = (rootHi ^ ZOBRIST_HI[movIdx + from] ^ ZOBRIST_HI[movIdx + to] ^ ZOBRIST_TURN_HI) >>> 0;
+      let nextLo = (rootLo ^ ZOBRIST_LO[movIdx + from] ^ ZOBRIST_LO[movIdx + to] ^ ZOBRIST_TURN_LO) >>> 0;
+      if (cap !== 0) {
+        const capIdx = (cap + 7) * 90 + to;
+        nextHi = (nextHi ^ ZOBRIST_HI[capIdx]) >>> 0;
+        nextLo = (nextLo ^ ZOBRIST_LO[capIdx]) >>> 0;
+      }
+
+      const score = -alphaBeta(board, -side, depth - 1, -30000, 30000, 1, nextHi, nextLo);
+
+      board[from] = moving;
+      board[to] = cap;
+
+      if (searchAborted) {
+        abortedThisDepth = true;
+        break;
+      }
+      iterResults.push({ move: m, scoreSide: score });
+    }
+
+    if (abortedThisDepth) break;
+    iterResults.sort((a, b) => b.scoreSide - a.scoreSide);
+    rootResults = iterResults;
+    completedDepth = depth;
+
+    if (Math.abs(rootResults[0].scoreSide) > 25000) break;
+  }
+
+  const topScoreSide = rootResults[0].scoreSide;
+  const topScoreRed = side === 1 ? topScoreSide : -topScoreSide;
+
+  // Estimate opponent's immediate threat (null-move 2-ply look)
+  let threatMoveIccs: string | null = null;
+  if (!isInCheck(board, side)) {
+    const oppMoves = getLegalMovesFast(board, -side);
+    if (oppMoves.length > 0) {
+      let bestThreat = 0;
+      let bestThreatGain = -1;
+      for (const om of oppMoves) {
+        const to = om & 0xff;
+        const cap = board[to];
+        const capVal = cap !== 0 ? PIECE_VALUES[cap < 0 ? -cap : cap] : 0;
+        const moving = board[om >> 8];
+        board[to] = moving;
+        board[om >> 8] = EMPTY;
+        const givesCheck = isInCheck(board, side) ? 200 : 0;
+        board[om >> 8] = moving;
+        board[to] = cap;
+        const gain = capVal + givesCheck;
+        if (gain > bestThreatGain && gain >= 200) {
+          bestThreatGain = gain;
+          bestThreat = om;
+        }
+      }
+      if (bestThreat !== 0) {
+        threatMoveIccs = moveToIccs(bestThreat);
+      }
+    }
+  }
+
+  const pvs = rootResults.slice(0, multiPv).map((r, idx) => {
+    const cpRed = side === 1 ? r.scoreSide : -r.scoreSide;
+    return {
+      rank: idx + 1,
+      scoreCp: cpRed,
+      winRateRed: scoreToWinRateRed(cpRed),
+      movesIccs: extractPv(board, side, r.move, 5),
+    };
+  });
+
+  const mateIn =
+    Math.abs(topScoreSide) > 25000 ? Math.max(1, Math.ceil((29000 - Math.abs(topScoreSide)) / 2)) : null;
+
+  return {
+    fen,
+    depth: completedDepth,
+    nodes: nodeCount,
+    timeMs: Math.round(performance.now() - t0),
+    scoreCp: topScoreRed,
+    winRateRed: scoreToWinRateRed(topScoreRed),
+    bestMoveIccs: moveToIccs(rootResults[0].move),
+    threatMoveIccs,
+    pvs,
+    mateIn,
+    rankedMoves: rootResults.slice(0, 6).map((r) => ({
+      iccs: moveToIccs(r.move),
+      scoreSide: r.scoreSide,
+    })),
+  };
+}
+
+self.onmessage = (e: MessageEvent) => {
+  const msg = e.data;
+  if (!msg || !msg.type) return;
+
+  if (msg.type === 'analyze') {
+    const res = searchPosition(msg.fen, {
+      maxDepth: msg.maxDepth ?? 4,
+      timeLimitMs: msg.timeLimitMs ?? 450,
+      multiPv: msg.multiPv ?? 3,
+    });
+    self.postMessage({ type: 'analyzeResult', requestId: msg.requestId, result: res });
+  } else if (msg.type === 'playMove') {
+    const diff = msg.difficulty as string;
+    const recentFens: string[] = Array.isArray(msg.recentFens) ? msg.recentFens : [];
+    const cfg =
+      diff === 'novice' || diff === 'beginner'
+        ? { maxDepth: 2, timeLimitMs: 100 }
+        : diff === 'casual' || diff === 'amateur'
+        ? { maxDepth: 3, timeLimitMs: 190 }
+        : diff === 'club'
+        ? { maxDepth: 3, timeLimitMs: 300 }
+        : diff === 'provincial'
+        ? { maxDepth: 4, timeLimitMs: 430 }
+        : diff === 'master'
+        ? { maxDepth: 5, timeLimitMs: 620 }
+        : { maxDepth: 6, timeLimitMs: 950 };
+
+    const res = searchPosition(msg.fen, { ...cfg, multiPv: 1 });
+    let ranked = res.rankedMoves || [];
+
+    // 若近期存在重复局面，评估每个候选着法是否会触发长将/循环判负或丢优势和棋
+    if (recentFens.length >= 2 && ranked.length > 1) {
+      const repCountMap = new Map<string, number>();
+      for (const rf of recentFens) {
+        const parsedRf = parseFenFast(rf);
+        const [rHi, rLo] = computeHash(parsedRf.board, parsedRf.side);
+        const key = `${rHi}:${rLo}`;
+        repCountMap.set(key, (repCountMap.get(key) || 0) + 1);
+      }
+
+      const { board: rootBoard, side: rootSide } = parseFenFast(msg.fen);
+      ranked = ranked
+        .map((r) => {
+          const files = 'abcdefghi';
+          const fc = files.indexOf(r.iccs[0]);
+          const fr = 9 - Number(r.iccs[1]);
+          const tc = files.indexOf(r.iccs[2]);
+          const tr = 9 - Number(r.iccs[3]);
+          const fromIdx = fr * 9 + fc;
+          const toIdx = tr * 9 + tc;
+          const moving = rootBoard[fromIdx];
+          const cap = rootBoard[toIdx];
+          rootBoard[toIdx] = moving;
+          rootBoard[fromIdx] = EMPTY;
+
+          const givesCheck = isInCheck(rootBoard, -rootSide);
+          const [nHi, nLo] = computeHash(rootBoard, -rootSide);
+          const occ = repCountMap.get(`${nHi}:${nLo}`) || 0;
+
+          rootBoard[fromIdx] = moving;
+          rootBoard[toIdx] = cap;
+
+          let adjusted = r.scoreSide;
+          if (occ >= 2) {
+            if (givesCheck) adjusted -= 25000;
+            else if (r.scoreSide > 20) adjusted -= 420;
+          } else if (occ === 1 && givesCheck && r.scoreSide > -120) {
+            adjusted -= 95;
+          }
+          return { iccs: r.iccs, scoreSide: adjusted };
+        })
+        .sort((a, b) => b.scoreSide - a.scoreSide);
+    }
+
+    let chosenIccs = ranked[0]?.iccs || res.bestMoveIccs;
+
+    if (ranked.length > 1) {
+      const best = ranked[0].scoreSide;
+      if (diff === 'novice' || diff === 'beginner') {
+        const pool = ranked.slice(0, Math.min(5, ranked.length));
+        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
+      } else if (diff === 'casual' || diff === 'amateur') {
+        const pool = ranked.filter((r) => best - r.scoreSide <= 95);
+        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
+      } else if (diff === 'club') {
+        const pool = ranked.filter((r) => best - r.scoreSide <= 48);
+        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
+      } else if (diff === 'provincial') {
+        const pool = ranked.filter((r) => best - r.scoreSide <= 22);
+        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
+      } else if (diff === 'master') {
+        const pool = ranked.filter((r) => best - r.scoreSide <= 10);
+        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
+      }
+    }
+
+    self.postMessage({
+      type: 'playMoveResult',
+      requestId: msg.requestId,
+      iccs: chosenIccs,
+      scoreCp: res.scoreCp,
+    });
+  } else if (msg.type === 'reviewGame') {
+    const fens: string[] = msg.fens || [];
+    const results: { plyIndex: number; scoreCp: number; winRateRed: number; bestMoveIccs: string | null }[] = [];
+    for (let i = 0; i < fens.length; i++) {
+      const res = searchPosition(fens[i], { maxDepth: 3, timeLimitMs: 95, multiPv: 1 });
+      results.push({
+        plyIndex: i,
+        scoreCp: res.scoreCp,
+        winRateRed: res.winRateRed,
+        bestMoveIccs: res.bestMoveIccs,
+      });
+      self.postMessage({
+        type: 'reviewProgress',
+        requestId: msg.requestId,
+        completed: i + 1,
+        total: fens.length,
+      });
+    }
+    self.postMessage({
+      type: 'reviewResult',
+      requestId: msg.requestId,
+      results,
+    });
+  }
+};

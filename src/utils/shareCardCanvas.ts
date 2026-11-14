@@ -1,0 +1,637 @@
+import { BoardMaterial, GameEndState, MoveRecord } from '../types/xiangqi';
+import { computePhaseAccuracy } from './engineClient';
+import { BoardMatrix, PIECE_LABELS } from './xiangqiRules';
+
+export interface ShareCardPayload {
+  redName: string;
+  blackName: string;
+  openingName?: string | null;
+  board: BoardMatrix;
+  flipped: boolean;
+  boardMaterial: BoardMaterial;
+  moves: MoveRecord[];
+  endState: GameEndState | null;
+}
+
+const BOARD_PALETTES: Record<BoardMaterial, { paper1: string; paper2: string; line: string }> = {
+  xuanpaper: { paper1: '#E6D2AB', paper2: '#D5B988', line: '#3C2D20' },
+  nanmu: { paper1: '#DFB06E', paper2: '#C28A48', line: '#2F1D0E' },
+  qinghua: { paper1: '#E3EBE8', paper2: '#CBD9D6', line: '#1E3442' },
+};
+
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+export async function generateBattleReportPng(payload: ShareCardPayload): Promise<{ blob: Blob; filename: string }> {
+  const W = 900;
+  const H = 1320;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('浏览器不支持 Canvas 2D 导出');
+
+  // 1. 宣纸底色
+  ctx.fillStyle = '#EFE8D5';
+  ctx.fillRect(0, 0, W, H);
+
+  // 典雅双细线框
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.16)';
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, 24, 24, W - 48, H - 48, 24);
+  ctx.stroke();
+
+  // 2. 顶部印章 + 标题
+  ctx.fillStyle = '#9E2623';
+  roundRectPath(ctx, 52, 52, 56, 56, 12);
+  ctx.fill();
+  ctx.fillStyle = '#FAF6EE';
+  ctx.font = 'bold 34px "Noto Serif SC", "Songti SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('象', 80, 81);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 32px "Noto Serif SC", "Songti SC", serif';
+  ctx.fillText('象棋X · 对局战报', 124, 78);
+
+  const dateText = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+  ctx.fillStyle = '#6C6254';
+  ctx.font = '500 20px "Plus Jakarta Sans", "PingFang SC", sans-serif';
+  const subLine = `${payload.redName}（红） vs ${payload.blackName}（黑）  ·  ${payload.moves.length}手  ·  ${dateText}`;
+  ctx.fillText(subLine, 124, 108);
+
+  if (payload.openingName) {
+    ctx.fillStyle = '#9E681B';
+    ctx.font = '600 21px "Noto Serif SC", "PingFang SC", sans-serif';
+    ctx.fillText(`布局阵型：${payload.openingName}`, 52, 146);
+  }
+
+  // 3. 棋盘终局快照 (centered 580 x 644)
+  const palette = BOARD_PALETTES[payload.boardMaterial] || BOARD_PALETTES.xuanpaper;
+  const frameX = 152;
+  const frameY = 172;
+  const frameW = 596;
+  const frameH = 656;
+
+  // 紫檀框
+  const frameGrad = ctx.createLinearGradient(frameX, frameY, frameX + frameW, frameY + frameH);
+  frameGrad.addColorStop(0, '#4B3224');
+  frameGrad.addColorStop(1, '#261710');
+  ctx.fillStyle = frameGrad;
+  roundRectPath(ctx, frameX, frameY, frameW, frameH, 18);
+  ctx.fill();
+
+  const innerX = frameX + 18;
+  const innerY = frameY + 18;
+  const innerW = frameW - 36;
+  const innerH = frameH - 36;
+
+  const boardGrad = ctx.createRadialGradient(
+    innerX + innerW * 0.42,
+    innerY + innerH * 0.35,
+    30,
+    innerX + innerW * 0.5,
+    innerY + innerH * 0.5,
+    innerW * 0.8
+  );
+  boardGrad.addColorStop(0, palette.paper1);
+  boardGrad.addColorStop(1, palette.paper2);
+  ctx.fillStyle = boardGrad;
+  roundRectPath(ctx, innerX, innerY, innerW, innerH, 10);
+  ctx.fill();
+
+  const cellW = innerW / 9;
+  const cellH = innerH / 10;
+  const ox = innerX + cellW / 2;
+  const oy = innerY + cellH / 2;
+
+  ctx.strokeStyle = palette.line;
+  ctx.lineWidth = 1.6;
+
+  // 10 横线
+  for (let r = 0; r < 10; r++) {
+    ctx.beginPath();
+    ctx.moveTo(ox, oy + r * cellH);
+    ctx.lineTo(ox + 8 * cellW, oy + r * cellH);
+    ctx.stroke();
+  }
+  // 外框纵线 + 内纵线分段
+  for (let c = 0; c < 9; c++) {
+    const x = ox + c * cellW;
+    if (c === 0 || c === 8) {
+      ctx.beginPath();
+      ctx.moveTo(x, oy);
+      ctx.lineTo(x, oy + 9 * cellH);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x, oy);
+      ctx.lineTo(x, oy + 4 * cellH);
+      ctx.moveTo(x, oy + 5 * cellH);
+      ctx.lineTo(x, oy + 9 * cellH);
+      ctx.stroke();
+    }
+  }
+  // 九宫斜线
+  ctx.beginPath();
+  ctx.moveTo(ox + 3 * cellW, oy);
+  ctx.lineTo(ox + 5 * cellW, oy + 2 * cellH);
+  ctx.moveTo(ox + 5 * cellW, oy);
+  ctx.lineTo(ox + 3 * cellW, oy + 2 * cellH);
+  ctx.moveTo(ox + 3 * cellW, oy + 7 * cellH);
+  ctx.lineTo(ox + 5 * cellW, oy + 9 * cellH);
+  ctx.moveTo(ox + 5 * cellW, oy + 7 * cellH);
+  ctx.lineTo(ox + 3 * cellW, oy + 9 * cellH);
+  ctx.stroke();
+
+  // 楚河汉界
+  ctx.fillStyle = palette.line;
+  ctx.font = 'bold 26px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(payload.flipped ? '漢  界' : '楚  河', ox + 2 * cellW, oy + 4.5 * cellH);
+  ctx.fillText(payload.flipped ? '楚  河' : '漢  界', ox + 6 * cellW, oy + 4.5 * cellH);
+
+  // 绘制棋子
+  const pieceR = Math.min(cellW, cellH) * 0.42;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const p = payload.board[r][c];
+      if (!p) continue;
+      const drawCol = payload.flipped ? 8 - c : c;
+      const drawRow = payload.flipped ? 9 - r : r;
+      const px = ox + drawCol * cellW;
+      const py = oy + drawRow * cellH;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(20, 14, 8, 0.35)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, pieceR, 0, Math.PI * 2);
+      ctx.fillStyle = p.camp === 'red' ? '#EFE0C3' : '#2C2622';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(px, py, pieceR * 0.85, 0, Math.PI * 2);
+      ctx.strokeStyle = p.camp === 'red' ? '#9E2623' : '#CFA952';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = p.camp === 'red' ? '#9E2623' : '#D4AE54';
+      ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(PIECE_LABELS[p.camp][p.type], px, py + 1);
+    }
+  }
+
+  // 4. 胜率走势曲线 & 终局裁决
+  const panelY = 852;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 52, panelY, W - 104, 175, 16);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.1)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 22px "Noto Serif SC", serif';
+  const verdictStr = payload.endState ? `${payload.endState.label} · ${payload.endState.detail}` : '对局推演局面战报';
+  ctx.fillText(verdictStr, 76, panelY + 38);
+
+  // 胜率线
+  const gx = 76;
+  const gy = panelY + 56;
+  const gw = W - 152;
+  const gh = 92;
+  ctx.fillStyle = 'rgba(45, 40, 33, 0.04)';
+  roundRectPath(ctx, gx, gy, gw, gh, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.15)';
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(gx, gy + gh / 2);
+  ctx.lineTo(gx + gw, gy + gh / 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const ratedMoves = payload.moves.filter((m) => typeof m.winRateRed === 'number');
+  if (ratedMoves.length > 0) {
+    const pts = [50, ...ratedMoves.map((m) => m.winRateRed as number)];
+    ctx.strokeStyle = '#9E2623';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    pts.forEach((wr, idx) => {
+      const px = gx + (idx / Math.max(1, pts.length - 1)) * gw;
+      const py = gy + gh - (wr / 100) * gh;
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 18px "PingFang SC", sans-serif';
+    ctx.fillText('提示：运行「一键全盘复盘」后，战报长图将自动绘入完整胜率折线与三阶段精准度', gx + 18, gy + 54);
+  }
+
+  // 5. 精准度三阶段统计卡片
+  const accY = 1048;
+  const reviewed = payload.moves.filter((m) => m.quality !== undefined);
+  const calcOverall = (camp: 'red' | 'black') => {
+    const list = reviewed.filter((m) => m.camp === camp);
+    if (list.length === 0) return null;
+    const avgLoss = list.reduce((acc, m) => acc + Math.min(350, Math.max(0, -(m.deltaCp ?? 0))), 0) / list.length;
+    return Math.max(25, Math.min(99, Math.round(100 - avgLoss * 0.22)));
+  };
+  const redAcc = calcOverall('red');
+  const blackAcc = calcOverall('black');
+  const phases = computePhaseAccuracy(payload.moves);
+
+  const boxW = (W - 104 - 24) / 2;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 52, accY, boxW, 130, 16);
+  ctx.fill();
+  roundRectPath(ctx, 52 + boxW + 24, accY, boxW, 130, 16);
+  ctx.fill();
+
+  ctx.fillStyle = '#756A5A';
+  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.fillText('红方 / 黑方整局精准度', 76, accY + 38);
+  ctx.fillStyle = '#9E2623';
+  ctx.font = 'bold 34px "JetBrains Mono", monospace';
+  ctx.fillText(redAcc !== null ? `${redAcc}%` : '--', 76, accY + 86);
+  ctx.fillStyle = '#2D2821';
+  ctx.fillText(blackAcc !== null ? `/  ${blackAcc}%` : '/  --', 172, accY + 86);
+
+  const rightX = 52 + boxW + 24 + 24;
+  ctx.fillStyle = '#756A5A';
+  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.fillText('开局 · 中局 · 残局精准度', rightX, accY + 38);
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 26px "JetBrains Mono", monospace';
+  const pStr = `${phases.opening ?? '--'}%  ·  ${phases.middlegame ?? '--'}%  ·  ${phases.endgame ?? '--'}%`;
+  ctx.fillText(pStr, rightX, accY + 86);
+
+  // 底部落款
+  ctx.fillStyle = '#756A5A';
+  ctx.font = '500 18px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('象棋X · 亚象联专业棋规与本地引擎研盘战报', W / 2, H - 54);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => {
+      if (b) resolve(b);
+      else reject(new Error('战报图片生成失败'));
+    }, 'image/png');
+  });
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  return { blob, filename: `xiangqix-report-${stamp}.png` };
+}
+
+async function triggerShareOrDownloadBlob(blob: Blob, filename: string, title: string): Promise<'shared' | 'downloaded'> {
+  const file = new File([blob], filename, { type: 'image/png' });
+
+  if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ title, files: [file] });
+      return 'shared';
+    } catch {
+      // 回退至下载
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return 'downloaded';
+}
+
+export async function shareOrDownloadReport(payload: ShareCardPayload): Promise<'shared' | 'downloaded'> {
+  const { blob, filename } = await generateBattleReportPng(payload);
+  return triggerShareOrDownloadBlob(blob, filename, `${payload.redName} vs ${payload.blackName} · 象棋X战报`);
+}
+
+function drawMiniBoardForPoster(
+  ctx: CanvasRenderingContext2D,
+  board: BoardMatrix,
+  flipped: boolean,
+  boardMaterial: BoardMaterial,
+  frameX: number,
+  frameY: number,
+  frameW: number,
+  frameH: number
+) {
+  const palette = BOARD_PALETTES[boardMaterial] || BOARD_PALETTES.xuanpaper;
+  const frameGrad = ctx.createLinearGradient(frameX, frameY, frameX + frameW, frameY + frameH);
+  frameGrad.addColorStop(0, '#4B3224');
+  frameGrad.addColorStop(1, '#261710');
+  ctx.fillStyle = frameGrad;
+  roundRectPath(ctx, frameX, frameY, frameW, frameH, 18);
+  ctx.fill();
+
+  const innerX = frameX + 16;
+  const innerY = frameY + 16;
+  const innerW = frameW - 32;
+  const innerH = frameH - 32;
+
+  ctx.fillStyle = palette.paper1;
+  roundRectPath(ctx, innerX, innerY, innerW, innerH, 10);
+  ctx.fill();
+
+  const cellW = innerW / 9;
+  const cellH = innerH / 10;
+  const ox = innerX + cellW / 2;
+  const oy = innerY + cellH / 2;
+
+  ctx.strokeStyle = palette.line;
+  ctx.lineWidth = 1.5;
+  for (let r = 0; r < 10; r++) {
+    ctx.beginPath();
+    ctx.moveTo(ox, oy + r * cellH);
+    ctx.lineTo(ox + 8 * cellW, oy + r * cellH);
+    ctx.stroke();
+  }
+  for (let c = 0; c < 9; c++) {
+    const x = ox + c * cellW;
+    ctx.beginPath();
+    if (c === 0 || c === 8) {
+      ctx.moveTo(x, oy);
+      ctx.lineTo(x, oy + 9 * cellH);
+    } else {
+      ctx.moveTo(x, oy);
+      ctx.lineTo(x, oy + 4 * cellH);
+      ctx.moveTo(x, oy + 5 * cellH);
+      ctx.lineTo(x, oy + 9 * cellH);
+    }
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(ox + 3 * cellW, oy);
+  ctx.lineTo(ox + 5 * cellW, oy + 2 * cellH);
+  ctx.moveTo(ox + 5 * cellW, oy);
+  ctx.lineTo(ox + 3 * cellW, oy + 2 * cellH);
+  ctx.moveTo(ox + 3 * cellW, oy + 7 * cellH);
+  ctx.lineTo(ox + 5 * cellW, oy + 9 * cellH);
+  ctx.moveTo(ox + 5 * cellW, oy + 7 * cellH);
+  ctx.lineTo(ox + 3 * cellW, oy + 9 * cellH);
+  ctx.stroke();
+
+  ctx.fillStyle = palette.line;
+  ctx.font = 'bold 24px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(flipped ? '漢  界' : '楚  河', ox + 2 * cellW, oy + 4.5 * cellH);
+  ctx.fillText(flipped ? '楚  河' : '漢  界', ox + 6 * cellW, oy + 4.5 * cellH);
+
+  const pieceR = Math.min(cellW, cellH) * 0.42;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const p = board[r][c];
+      if (!p) continue;
+      const dc = flipped ? 8 - c : c;
+      const dr = flipped ? 9 - r : r;
+      const px = ox + dc * cellW;
+      const py = oy + dr * cellH;
+      ctx.beginPath();
+      ctx.arc(px, py, pieceR, 0, Math.PI * 2);
+      ctx.fillStyle = p.camp === 'red' ? '#EFE0C3' : '#2C2622';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px, py, pieceR * 0.85, 0, Math.PI * 2);
+      ctx.strokeStyle = p.camp === 'red' ? '#9E2623' : '#CFA952';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = p.camp === 'red' ? '#9E2623' : '#D4AE54';
+      ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(PIECE_LABELS[p.camp][p.type], px, py + 1);
+    }
+  }
+}
+
+export async function shareOrDownloadDuelPoster(params: {
+  title: string;
+  subtitle: string;
+  board: BoardMatrix;
+  flipped: boolean;
+  boardMaterial: BoardMaterial;
+  qrUrl: string;
+  rankLabel?: string;
+}): Promise<'shared' | 'downloaded'> {
+  const QRCode = (await import('qrcode')).default;
+  const W = 820;
+  const H = 1160;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('不支持海报导出');
+
+  ctx.fillStyle = '#EFE8D5';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.16)';
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, 22, 22, W - 44, H - 44, 24);
+  ctx.stroke();
+
+  // 朱砂章
+  ctx.fillStyle = '#9E2623';
+  roundRectPath(ctx, 50, 50, 52, 52, 12);
+  ctx.fill();
+  ctx.fillStyle = '#FAF6EE';
+  ctx.font = 'bold 30px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('象', 76, 77);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 30px "Noto Serif SC", serif';
+  ctx.fillText(params.title || '象棋X · 约战邀局', 118, 76);
+
+  ctx.fillStyle = '#6C6254';
+  ctx.font = '500 18px "PingFang SC", sans-serif';
+  ctx.fillText(params.subtitle, 118, 104);
+
+  drawMiniBoardForPoster(ctx, params.board, params.flipped, params.boardMaterial, 112, 138, 596, 656);
+
+  // 二维码区域
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, params.qrUrl, {
+    width: 210,
+    margin: 1,
+    color: { dark: '#2D2821', light: '#FAF6EE' },
+  });
+
+  const footY = 830;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 50, footY, W - 100, 260, 20);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.12)';
+  ctx.stroke();
+
+  ctx.drawImage(qrCanvas, 78, footY + 25, 210, 210);
+
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 26px "Noto Serif SC", serif';
+  ctx.fillText('微信 / 相机扫码直达摆盘拆招', 320, footY + 86);
+
+  ctx.fillStyle = '#584F42';
+  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.fillText('支持免登录直接入局演练、本地引擎算杀复盘', 320, footY + 128);
+
+  if (params.rankLabel) {
+    ctx.fillStyle = '#9E681B';
+    ctx.font = '600 20px "Noto Serif SC", serif';
+    ctx.fillText(`发起棋手段位：${params.rankLabel}`, 320, footY + 178);
+  }
+
+  ctx.fillStyle = '#756A5A';
+  ctx.font = '500 16px "PingFang SC", sans-serif';
+  ctx.fillText('象棋X · 新中式专业移动对弈研盘', 320, footY + 220);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('海报生成失败'))), 'image/png');
+  });
+  return triggerShareOrDownloadBlob(blob, `xiangqix-duel-${new Date().toISOString().slice(0, 10)}.png`, params.title);
+}
+
+export async function shareOrDownloadDailyStreakCard(params: {
+  dateKey: string;
+  dailyNumber: number;
+  puzzleTitle: string;
+  stepsUsed: number;
+  parSteps: number;
+  percentile: number;
+  streakDays: number;
+  rankName: string;
+  board: BoardMatrix;
+  boardMaterial: BoardMaterial;
+  qrUrl: string;
+}): Promise<'shared' | 'downloaded'> {
+  const QRCode = (await import('qrcode')).default;
+  const W = 820;
+  const H = 1180;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('不支持战绩卡导出');
+
+  ctx.fillStyle = '#EFE8D5';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.16)';
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, 22, 22, W - 44, H - 44, 24);
+  ctx.stroke();
+
+  ctx.fillStyle = '#9E2623';
+  roundRectPath(ctx, 50, 48, 54, 54, 12);
+  ctx.fill();
+  ctx.fillStyle = '#FAF6EE';
+  ctx.font = 'bold 30px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('象', 77, 76);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 28px "Noto Serif SC", serif';
+  ctx.fillText(`象棋X · 每日一局 #${params.dailyNumber}`, 120, 74);
+  ctx.fillStyle = '#6C6254';
+  ctx.font = '500 18px "JetBrains Mono", monospace';
+  ctx.fillText(`${params.dateKey}  ·  ${params.puzzleTitle}`, 120, 104);
+
+  // 关键战绩横幅
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 50, 132, W - 100, 120, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(158, 104, 27, 0.32)';
+  ctx.stroke();
+
+  const colW = (W - 100) / 3;
+  const metrics = [
+    { label: '破局步数', val: `${params.stepsUsed} 步`, sub: `标准 ${params.parSteps} 步` },
+    { label: '同日超越', val: `${params.percentile}%`, sub: '棋友破局效率' },
+    { label: '连续打卡', val: `${params.streakDays} 天`, sub: params.rankName },
+  ];
+  metrics.forEach((m, i) => {
+    const cx = 50 + colW * i + colW / 2;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 17px "PingFang SC", sans-serif';
+    ctx.fillText(m.label, cx, 166);
+    ctx.fillStyle = i === 1 ? '#9E2623' : '#2D2821';
+    ctx.font = 'bold 32px "JetBrains Mono", monospace';
+    ctx.fillText(m.val, cx, 206);
+    ctx.fillStyle = '#8E5D16';
+    ctx.font = '500 15px "PingFang SC", sans-serif';
+    ctx.fillText(m.sub, cx, 234);
+  });
+
+  drawMiniBoardForPoster(ctx, params.board, false, params.boardMaterial, 148, 276, 524, 578);
+
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, params.qrUrl, {
+    width: 180,
+    margin: 1,
+    color: { dark: '#2D2821', light: '#FAF6EE' },
+  });
+
+  const footY = 884;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 50, footY, W - 100, 232, 18);
+  ctx.fill();
+  ctx.drawImage(qrCanvas, 78, footY + 26, 180, 180);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 26px "Noto Serif SC", serif';
+  ctx.fillText('扫码同台迎战今日杀局', 290, footY + 90);
+  ctx.fillStyle = '#584F42';
+  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.fillText('全球日历同题残局，看看你能几步擒王', 290, footY + 132);
+  ctx.fillStyle = '#756A5A';
+  ctx.font = '500 16px "PingFang SC", sans-serif';
+  ctx.fillText('象棋X · 每天三分钟保持敏锐杀气', 290, footY + 182);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('战绩卡生成失败'))), 'image/png');
+  });
+  return triggerShareOrDownloadBlob(blob, `xiangqix-daily-${params.dateKey}.png`, `象棋X 每日一局 #${params.dailyNumber}`);
+}
+

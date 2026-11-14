@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B83B33"/>
+      <stop offset="100%" stop-color="#8F2620"/>
+    </linearGradient>
+    <linearGradient id="paperGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EDE7D6"/>
+      <stop offset="100%" stop-color="#E5DEC9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#paperGrad)"/>
+  <rect x="64" y="64" width="384" height="384" rx="72" fill="url(#sealGrad)"/>
+  <rect x="82" y="82" width="348" height="348" rx="56" fill="none" stroke="#F6F1E7" stroke-opacity="0.28" stroke-width="4"/>
+  <text x="256" y="348" text-anchor="middle" font-family="'Noto Serif SC', 'Songti SC', 'SimSun', serif" font-weight="900" font-size="250" fill="#F6F1E7">象</text>
+</svg>
