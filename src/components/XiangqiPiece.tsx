@@ -58,7 +58,7 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
 
     return (
       <div
-        className={`relative rounded-full select-none flex items-center justify-center transition-transform duration-150 ${surfaceClass} ${sizeClass} ${
+        className={`relative aspect-square rounded-full select-none flex items-center justify-center transition-transform duration-150 xq-piece-shell ${surfaceClass} ${sizeClass} ${
           isSelected ? '-translate-y-0.5 scale-[1.09]' : ''
         }`}
         style={{
@@ -123,10 +123,9 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
         </svg>
 
         <span
-          className="relative font-serif-sc font-black leading-none tracking-normal"
+          className="relative font-serif-sc font-black leading-none tracking-normal xq-piece-glyph"
           style={{
             color: textColor,
-            fontSize: 'clamp(0.92rem, 4.3vw, 1.48rem)',
             textShadow:
               craftStyle === 'ebony-gilt' || (!isRed && craftStyle === 'boxwood-ebony')
                 ? '0 1px 1px rgba(0,0,0,0.65)'

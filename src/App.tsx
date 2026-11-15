@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChallengeWorkspace } from './components/ChallengeWorkspace';
 import { NavigationShell } from './components/NavigationShell';
+import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
 import { OpeningWorkspace } from './components/OpeningWorkspace';
 import { ExternalLoadPayload, PlayWorkspace } from './components/PlayWorkspace';
 import { SettingsModal } from './components/SettingsModal';
@@ -24,8 +25,16 @@ import {
   UserPreferences,
   UserProgress,
 } from './types/xiangqi';
-import { extractDuelFromTextOrUrl } from './utils/shareProtocol';
-import { loadPreferences, loadProgress, savePreferences, saveProgress } from './utils/storage';
+import { DuelSharePayload, extractDuelFromTextOrUrl } from './utils/shareProtocol';
+import {
+  loadPreferences,
+  loadProgress,
+  mergeProgressBackup,
+  ParsedBackupPackage,
+  savePreferences,
+  saveProgress,
+} from './utils/storage';
+import { STANDARD_FEN } from './utils/xiangqiRules';
 
 const THEME_CYCLE: AppTheme[] = ['eyecare', 'light', 'dark'];
 const THEME_COLOR_MAP: Record<AppTheme, string> = {
@@ -42,7 +51,11 @@ export default function App() {
   progressRef.current = progress;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
+  const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
   const [autoOpenOnboardingToken, setAutoOpenOnboardingToken] = useState(0);
+  const [triageSuppressedForDuel] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? Boolean(extractDuelFromTextOrUrl(window.location.href)) : false
+  );
   const isOnline = useOnlineStatus();
 
   // 同步三态主题到 <html> data-theme、Tailwind dark class 与浏览器 theme-color
@@ -88,14 +101,19 @@ export default function App() {
     if (typeof window === 'undefined') return;
     const duel = extractDuelFromTextOrUrl(window.location.href);
     if (!duel) return;
-    handleRouteToPlay({
-      baseFen: duel.fen,
-      movesIccs: duel.movesIccs,
-      redName: duel.redName || '约战红方',
-      blackName: duel.blackName || '约战黑方',
-      enableAnalysis: true,
-      opponentMode: 'local-pvp',
-    });
+    if (duel.mode === 'mystery') {
+      setMysteryChallenge(duel);
+      setActiveTab('challenge');
+    } else {
+      handleRouteToPlay({
+        baseFen: duel.fen,
+        movesIccs: duel.movesIccs,
+        redName: duel.redName || '约战红方',
+        blackName: duel.blackName || '约战黑方',
+        enableAnalysis: true,
+        opponentMode: 'local-pvp',
+      });
+    }
     try {
       window.history.replaceState({}, '', window.location.pathname);
     } catch {
@@ -187,11 +205,52 @@ export default function App() {
     });
   }, []);
 
-  const handleMarkMistakeSolved = useCallback((id: string) => {
+  const handleReviewMistakeOutcome = useCallback((id: string, success: boolean) => {
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const intervals = [dayMs, 3 * dayMs, 7 * dayMs];
     setProgress((prev) => ({
       ...prev,
-      mistakeBook: prev.mistakeBook.map((m) => (m.id === id ? { ...m, solved: true } : m)),
+      reviewCompletedCount: success ? (prev.reviewCompletedCount || 0) + 1 : prev.reviewCompletedCount || 0,
+      mistakeBook: prev.mistakeBook.map((m) => {
+        if (m.id !== id) return m;
+        if (success) {
+          const nextBox = Math.min(3, (m.reviewBox ?? 0) + 1) as 0 | 1 | 2 | 3;
+          const intervalMs = intervals[Math.max(0, nextBox - 1)] ?? 7 * dayMs;
+          return {
+            ...m,
+            solved: true,
+            reviewBox: nextBox,
+            lastReviewedAt: now,
+            nextReviewAt: now + intervalMs,
+          };
+        }
+        return {
+          ...m,
+          solved: false,
+          reviewBox: 0,
+          lastReviewedAt: now,
+          nextReviewAt: 0,
+        };
+      }),
     }));
+  }, []);
+
+  const handleRecordStreakResult = useCallback((score: number) => {
+    setProgress((prev) => ({
+      ...prev,
+      lastStreakScore: score,
+      puzzleStreakBest: Math.max(prev.puzzleStreakBest || 0, score),
+    }));
+  }, []);
+
+  const handleImportBackup = useCallback((mode: 'merge' | 'overwrite', pkg: ParsedBackupPackage) => {
+    if (mode === 'overwrite') {
+      setPrefs(pkg.prefs);
+      setProgress(pkg.progress);
+      return;
+    }
+    setProgress((prev) => mergeProgressBackup(prev, pkg.progress));
   }, []);
 
   const handleDeleteMistake = useCallback((id: string) => {
@@ -257,6 +316,62 @@ export default function App() {
     setActiveTab('opening');
   }, []);
 
+  const handleStartEscortMatch = useCallback(() => {
+    handleRouteToPlay({
+      baseFen: STANDARD_FEN,
+      movesIccs: [],
+      opponentMode: 'ai',
+      handicap: 'double-horse',
+      difficulty: 'novice',
+      humanCamp: 'red',
+      escortMode: true,
+      enableRadar: true,
+      enableAnalysis: true,
+      enableBlunderGuard: true,
+      redName: '我方（红）',
+      blackName: '护航陪练 · 初学童子',
+    });
+  }, [handleRouteToPlay]);
+
+  const handleDismissTriage = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      onboardingTriageCompleted: true,
+    }));
+  }, []);
+
+  const handleTriageChoice = useCallback(
+    (choice: NewcomerTriageChoice) => {
+      if (choice === 'zero-base') {
+        setProgress((prev) => ({
+          ...prev,
+          onboardingTriageCompleted: true,
+        }));
+        handleOpenOnboarding();
+        return;
+      }
+
+      if (choice === 'escort-play') {
+        setProgress((prev) => ({
+          ...prev,
+          onboardingTriageCompleted: true,
+          firstRunBannerDismissed: true,
+        }));
+        handleStartEscortMatch();
+        return;
+      }
+
+      // 老棋手：静默跳过新手引导，直接停留在标准自由对弈
+      setProgress((prev) => ({
+        ...prev,
+        onboardingTriageCompleted: true,
+        firstRunBannerDismissed: true,
+      }));
+      setActiveTab('play');
+    },
+    [handleOpenOnboarding, handleStartEscortMatch]
+  );
+
   return (
     <NavigationShell
       activeTab={activeTab}
@@ -284,6 +399,7 @@ export default function App() {
           onUpdateStyleProfile={handleUpdateStyleProfile}
           onDismissFirstRunBanner={handleDismissFirstRunBanner}
           onOpenOnboarding={handleOpenOnboarding}
+          onStartEscortMatch={handleStartEscortMatch}
           onSaveGame={(p) => handleSaveGame({ ...p, source: 'play' })}
         />
       </div>
@@ -292,9 +408,12 @@ export default function App() {
         <ChallengeWorkspace
           prefs={prefs}
           progress={progress}
+          mysteryChallenge={mysteryChallenge}
+          onClearMysteryChallenge={() => setMysteryChallenge(null)}
           onMarkSolved={handleMarkPuzzleSolved}
           onRecordDailySolve={handleRecordDailySolve}
-          onMarkMistakeSolved={handleMarkMistakeSolved}
+          onReviewMistakeOutcome={handleReviewMistakeOutcome}
+          onRecordStreakResult={handleRecordStreakResult}
           onDeleteMistake={handleDeleteMistake}
           onSendToAnalysis={(p) =>
             handleRouteToPlay({
@@ -303,6 +422,7 @@ export default function App() {
               opponentMode: 'local-pvp',
             })
           }
+          onGoToPlay={() => setActiveTab('play')}
         />
       )}
 
@@ -314,6 +434,7 @@ export default function App() {
           onCompleteOnboarding={handleCompleteOnboarding}
           onCompleteDrill={handleCompleteOpeningDrill}
           onGoToPlay={() => setActiveTab('play')}
+          onStartGraduationMatch={handleStartEscortMatch}
           onSendToPlay={(p) =>
             handleRouteToPlay({
               enableAnalysis: true,
@@ -338,8 +459,16 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         prefs={prefs}
+        progress={progress}
         onUpdatePrefs={handleUpdatePrefs}
+        onImportBackup={handleImportBackup}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <NewcomerTriageModal
+        open={!progress.onboardingTriageCompleted && !triageSuppressedForDuel}
+        onSelect={handleTriageChoice}
+        onClose={handleDismissTriage}
       />
     </NavigationShell>
   );

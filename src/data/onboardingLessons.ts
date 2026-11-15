@@ -8,10 +8,13 @@ export interface OnboardingLesson {
   goalText: string;
   tipText: string;
   fen: string;
-  /** 'capture-target' 吃掉指定坐标敌子 | 'checkmate' 一步将死黑将 */
+  showRadar?: boolean;
+  /** 'capture-target' 吃掉指定坐标敌子 | 'checkmate' 一步将死黑将 | 'save-piece' 保大子脱险 | 'free-capture' 白吃无根敌子 */
   objective:
     | { type: 'capture-target'; row: number; col: number; targetName: string }
-    | { type: 'checkmate' };
+    | { type: 'checkmate' }
+    | { type: 'save-piece'; fromRow: number; fromCol: number; pieceName: string }
+    | { type: 'free-capture'; targetName: string };
   suggestedFrom: { row: number; col: number };
   suggestedTo: { row: number; col: number };
   successNote: string;
@@ -151,6 +154,53 @@ export const ONBOARDING_LESSONS: OnboardingLesson[] = [
     objective: { type: 'checkmate' },
     suggestedFrom: { row: 5, col: 2 },
     suggestedTo: { row: 5, col: 3 },
-    successNote: '恭喜毕业！9 关全破！你已掌握全部棋子走法、特殊禁例与三大杀招，快去实战「对弈」大显身手吧！',
+    successNote: '三大杀招全破！最后再闯过 3 关「实战救命术」，学会防白送与救大子即可正式出师！',
+  },
+  {
+    id: 'lesson-10-escape-check',
+    stepNumber: 10,
+    pieceBadge: '应',
+    title: '第十课 · 实战救命：应将解围',
+    mantra: '老帅被将先应将，能吃敌子最干脆',
+    durationHint: '约 30 秒',
+    goalText: '黑「車」直扑中路将军！速用红「傌」反吃正在将军的黑「車」解围',
+    tipText: '老帅正在发红光被将军，此时其他棋子不能乱动（试着点红兵看看提示）。能直接吃掉将军的敌子，往往是最痛快的解围！',
+    fen: '4k4/9/9/9/9/9/P3r4/9/5N3/3AKA3 w - - 0 1',
+    objective: { type: 'capture-target', row: 6, col: 4, targetName: '黑車' },
+    suggestedFrom: { row: 8, col: 5 },
+    suggestedTo: { row: 6, col: 4 },
+    successNote: '干净利落！一脚踢掉将军的黑车，既化解危机又净赚大子！',
+  },
+  {
+    id: 'lesson-11-save-piece',
+    stepNumber: 11,
+    pieceBadge: '逃',
+    title: '第十一课 · 实战救命：保大子逃命',
+    mantra: '大子标「危」赶紧跑，避开「险」格保平安',
+    durationHint: '约 35 秒',
+    showRadar: true,
+    goalText: '中路红「俥」标着「危」字正在被黑马偷瞄！快把它移到安全位置（避开「险」格）',
+    tipText: '开启“危险雷达”后，被敌人白瞄的大子会亮起「危」字红环；点选红「俥」后，标「险」的位置同样会亏子，请选绿点安全撤离！',
+    fen: '3k5/9/3n5/5p3/4R4/9/6P2/9/9/4K4 w - - 0 1',
+    objective: { type: 'save-piece', fromRow: 4, fromCol: 4, pieceName: '红俥' },
+    suggestedFrom: { row: 4, col: 4 },
+    suggestedTo: { row: 4, col: 3 },
+    successNote: '反应神速！看懂棋盘上的「危」和「险」，实战再也不怕莫名其妙丢大车。',
+  },
+  {
+    id: 'lesson-12-free-capture',
+    stepNumber: 12,
+    pieceBadge: '吃',
+    title: '第十二课 · 火眼金睛：白吃无根敌子',
+    mantra: '吃子先看有没保，专挑落单「白吃」赚',
+    durationHint: '约 35 秒',
+    showRadar: true,
+    goalText: '点选红「俥」，避开标着「险」的陷阱黑砲，一口气吃掉标「白吃」的无根黑「馬」',
+    tipText: '黑砲虽然离你近，但它背后有黑車保护（雷达标「险」）；右边黑「馬」孤立无援（雷达标「白吃」），这才是真正的大礼！',
+    fen: '3k5/1r7/9/9/1c2R2n1/9/9/9/9/4K4 w - - 0 1',
+    objective: { type: 'free-capture', targetName: '黑馬' },
+    suggestedFrom: { row: 4, col: 4 },
+    suggestedTo: { row: 4, col: 7 },
+    successNote: '恭喜 12 关全破正式毕业！已为你备好「让双马 + 防白送拦截」护航首战，去拿下人生第一胜吧！',
   },
 ];

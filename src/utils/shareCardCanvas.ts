@@ -73,18 +73,18 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 32px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText('象棋X · 对局战报', 124, 78);
+  ctx.fillText('象棋X · 对局战报', 124, 78, W - 176);
 
   const dateText = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
   ctx.fillStyle = '#6C6254';
   ctx.font = '500 20px "Plus Jakarta Sans", "PingFang SC", sans-serif';
   const subLine = `${payload.redName}（红） vs ${payload.blackName}（黑）  ·  ${payload.moves.length}手  ·  ${dateText}`;
-  ctx.fillText(subLine, 124, 108);
+  ctx.fillText(subLine, 124, 108, W - 176);
 
   if (payload.openingName) {
     ctx.fillStyle = '#9E681B';
     ctx.font = '600 21px "Noto Serif SC", "PingFang SC", sans-serif';
-    ctx.fillText(`布局阵型：${payload.openingName}`, 52, 146);
+    ctx.fillText(`布局阵型：${payload.openingName}`, 52, 146, W - 104);
   }
 
   // 3. 棋盘终局快照 (centered 580 x 644)
@@ -222,7 +222,7 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 22px "Noto Serif SC", serif';
   const verdictStr = payload.endState ? `${payload.endState.label} · ${payload.endState.detail}` : '对局推演局面战报';
-  ctx.fillText(verdictStr, 76, panelY + 38);
+  ctx.fillText(verdictStr, 76, panelY + 38, W - 152);
 
   // 胜率线
   const gx = 76;
@@ -449,6 +449,8 @@ export async function shareOrDownloadDuelPoster(params: {
   boardMaterial: BoardMaterial;
   qrUrl: string;
   rankLabel?: string;
+  mystery?: boolean;
+  hintIdea?: string;
 }): Promise<'shared' | 'downloaded'> {
   const QRCode = (await import('qrcode')).default;
   const W = 820;
@@ -461,7 +463,7 @@ export async function shareOrDownloadDuelPoster(params: {
 
   ctx.fillStyle = '#EFE8D5';
   ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(45, 40, 33, 0.16)';
+  ctx.strokeStyle = params.mystery ? 'rgba(158, 38, 35, 0.28)' : 'rgba(45, 40, 33, 0.16)';
   ctx.lineWidth = 2;
   roundRectPath(ctx, 22, 22, W - 44, H - 44, 24);
   ctx.stroke();
@@ -474,17 +476,18 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = 'bold 30px "Noto Serif SC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('象', 76, 77);
+  ctx.fillText(params.mystery ? '擂' : '象', 76, 77);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 30px "Noto Serif SC", serif';
-  ctx.fillText(params.title || '象棋X · 约战邀局', 118, 76);
+  const mainTitle = params.mystery ? `${params.title || '残局擂台'} · 红先几步绝杀？` : params.title || '象棋X · 约战邀局';
+  ctx.fillText(mainTitle, 118, 76, W - 168);
 
-  ctx.fillStyle = '#6C6254';
-  ctx.font = '500 18px "PingFang SC", sans-serif';
-  ctx.fillText(params.subtitle, 118, 104);
+  ctx.fillStyle = params.mystery ? '#9E2623' : '#6C6254';
+  ctx.font = '600 18px "PingFang SC", sans-serif';
+  ctx.fillText(params.mystery ? '答案已隐藏 · 扫码敢来破局吗' : params.subtitle, 118, 104, W - 168);
 
   drawMiniBoardForPoster(ctx, params.board, params.flipped, params.boardMaterial, 112, 138, 596, 656);
 
@@ -500,23 +503,28 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.fillStyle = '#F6F1E4';
   roundRectPath(ctx, 50, footY, W - 100, 260, 20);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(45, 40, 33, 0.12)';
+  ctx.strokeStyle = params.mystery ? 'rgba(158, 38, 35, 0.24)' : 'rgba(45, 40, 33, 0.12)';
   ctx.stroke();
 
   ctx.drawImage(qrCanvas, 78, footY + 25, 210, 210);
 
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
-  ctx.fillText('微信 / 相机扫码直达摆盘拆招', 320, footY + 86);
+  ctx.fillText(params.mystery ? '扫码进入悬念残局擂台' : '微信 / 相机扫码直达摆盘拆招', 320, footY + 78, W - 360);
 
   ctx.fillStyle = '#584F42';
-  ctx.font = '500 19px "PingFang SC", sans-serif';
-  ctx.fillText('支持免登录直接入局演练、本地引擎算杀复盘', 320, footY + 128);
+  ctx.font = '500 18px "PingFang SC", sans-serif';
+  if (params.mystery) {
+    const teaser = params.hintIdea ? `锦囊：${params.hintIdea.slice(0, 34)}${params.hintIdea.length > 34 ? '…' : ''}` : '不露招法提示 · 全凭真实杀力独立破阵';
+    ctx.fillText(teaser, 320, footY + 122, W - 360);
+  } else {
+    ctx.fillText('支持免登录直接入局演练、本地引擎算杀复盘', 320, footY + 122, W - 360);
+  }
 
   if (params.rankLabel) {
     ctx.fillStyle = '#9E681B';
     ctx.font = '600 20px "Noto Serif SC", serif';
-    ctx.fillText(`发起棋手段位：${params.rankLabel}`, 320, footY + 178);
+    ctx.fillText(`${params.mystery ? '设擂棋手段位' : '发起棋手段位'}：${params.rankLabel}`, 320, footY + 174);
   }
 
   ctx.fillStyle = '#756A5A';
@@ -526,7 +534,11 @@ export async function shareOrDownloadDuelPoster(params: {
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('海报生成失败'))), 'image/png');
   });
-  return triggerShareOrDownloadBlob(blob, `xiangqix-duel-${new Date().toISOString().slice(0, 10)}.png`, params.title);
+  return triggerShareOrDownloadBlob(
+    blob,
+    `${params.mystery ? 'xiangqix-mystery' : 'xiangqix-duel'}-${new Date().toISOString().slice(0, 10)}.png`,
+    mainTitle
+  );
 }
 
 export async function shareOrDownloadDailyStreakCard(params: {

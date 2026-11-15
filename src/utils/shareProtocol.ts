@@ -6,6 +6,8 @@ export interface DuelSharePayload {
   title?: string;
   redName?: string;
   blackName?: string;
+  mode?: 'duel' | 'mystery';
+  hintIdea?: string;
 }
 
 function toBase64Url(str: string): string {
@@ -39,6 +41,8 @@ export function encodeDuelToken(payload: DuelSharePayload): string {
   if (payload.title) compact.t = payload.title.slice(0, 40);
   if (payload.redName) compact.r = payload.redName.slice(0, 20);
   if (payload.blackName) compact.b = payload.blackName.slice(0, 20);
+  if (payload.mode === 'mystery') compact.k = 'm';
+  if (payload.hintIdea) compact.h = payload.hintIdea.slice(0, 60);
   return `XQX1_${toBase64Url(JSON.stringify(compact))}`;
 }
 
@@ -52,6 +56,8 @@ export function decodeDuelToken(rawToken: string): DuelSharePayload | null {
       t?: string;
       r?: string;
       b?: string;
+      k?: string;
+      h?: string;
     };
     const fen = typeof obj.f === 'string' && obj.f.includes('/') ? obj.f : STANDARD_FEN;
     const movesIccs: string[] = [];
@@ -66,6 +72,8 @@ export function decodeDuelToken(rawToken: string): DuelSharePayload | null {
       title: typeof obj.t === 'string' ? obj.t : undefined,
       redName: typeof obj.r === 'string' ? obj.r : undefined,
       blackName: typeof obj.b === 'string' ? obj.b : undefined,
+      mode: obj.k === 'm' ? 'mystery' : 'duel',
+      hintIdea: typeof obj.h === 'string' ? obj.h : undefined,
     };
   } catch {
     return null;
@@ -87,8 +95,11 @@ export function buildDuelCommandText(payload: DuelSharePayload): {
 } {
   const token = encodeDuelToken(payload);
   const url = buildDuelShareUrl(token);
-  const label = payload.title || '残局约战';
-  const commandText = `【象棋X·约战令】《${label}》打开链接或复制整段至「研盘→导入」即刻拆招：${token} ${url}`;
+  const label = payload.title || (payload.mode === 'mystery' ? '悬念残局挑战' : '残局约战');
+  const commandText =
+    payload.mode === 'mystery'
+      ? `【象棋X·悬念擂台】《${label}》来试试几步能破局？点链接直接上手走：${url}（口令 ${token}）`
+      : `【象棋X·约战令】《${label}》打开链接或复制整段至「研盘→导入」即刻拆招：${token} ${url}`;
   return { token, url, commandText };
 }
 

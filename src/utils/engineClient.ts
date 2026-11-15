@@ -188,14 +188,14 @@ class XiangqiEngineClient {
     fen: string,
     difficulty: DifficultyLevel,
     recentFens: string[] = []
-  ): Promise<{ iccs: string | null; scoreCp: number }> {
+  ): Promise<{ iccs: string | null; scoreCp: number; fromBook?: boolean }> {
     const worker = this.ensureWorker();
     const requestId = this.reqCounter++;
     const msg = (await new Promise<unknown>((resolve, reject) => {
       this.pending.set(requestId, { resolve, reject });
       worker.postMessage({ type: 'playMove', requestId, fen, difficulty, recentFens });
-    })) as { iccs: string | null; scoreCp: number };
-    return { iccs: msg.iccs, scoreCp: msg.scoreCp };
+    })) as { iccs: string | null; scoreCp: number; fromBook?: boolean };
+    return { iccs: msg.iccs, scoreCp: msg.scoreCp, fromBook: !!msg.fromBook };
   }
 
   async reviewGame(

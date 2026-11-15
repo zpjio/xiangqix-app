@@ -44,6 +44,7 @@ interface OpeningWorkspaceProps {
     enableAnalysis?: boolean;
   }) => void;
   onGoToPlay?: () => void;
+  onStartGraduationMatch?: () => void;
 }
 
 type CategoryFilter = 'all' | '中炮体系' | '顺逆列炮' | '柔缓布局';
@@ -57,6 +58,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   onCompleteDrill,
   onSendToPlay,
   onGoToPlay,
+  onStartGraduationMatch,
 }) => {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [selectedOpening, setSelectedOpening] = useState<OpeningRepertoire | null>(null);
@@ -366,6 +368,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         progress={progress}
         onCompleteLesson={onCompleteOnboarding}
         onExitToLibrary={() => setOnboardingOpen(false)}
+        onStartGraduationMatch={() => {
+          setOnboardingOpen(false);
+          if (onStartGraduationMatch) {
+            onStartGraduationMatch();
+          } else if (onGoToPlay) {
+            onGoToPlay();
+          }
+        }}
         onGoToPlay={() => {
           setOnboardingOpen(false);
           if (onGoToPlay) {
@@ -406,10 +416,10 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               零基础破冰 · 3 分钟上手 · 已通关 {onboardingDoneCount}/{ONBOARDING_LESSONS.length} 关
             </div>
             <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-0.5">
-              棋道破冰：从零看懂走法与三大绝杀
+              棋道破冰：从零看懂走法、绝杀与实战保命
             </h2>
             <p className="text-xs xq-text-secondary mt-1 leading-relaxed">
-              无需背规则，在简化棋盘上通过“蹩马腿 / 隔山打牛 / 重炮绝杀”9 个互动微关卡秒速入门。
+              无需背规则，通过“走法口诀 + 三大绝杀 + 应将/保子/白吃”12 个互动微关卡秒速入门。
             </p>
           </div>
           <button

@@ -311,6 +311,15 @@ html[data-theme="dark"] {
   }
 }
 
+.xq-piece-shell {
+  container-type: inline-size;
+}
+
+.xq-piece-glyph {
+  font-size: clamp(0.75rem, 4.3vw, 1.48rem);
+  font-size: 47cqi;
+}
+
 .xq-btn-primary {
   background-color: var(--xq-btn-primary-bg);
   color: var(--xq-btn-primary-text);

@@ -1,5 +1,5 @@
-import { ChessStyleProfile, DifficultyLevel, UserPreferences, UserProgress } from '../types/xiangqi';
-import { DEFAULT_RANK_PROFILE } from '../data/rankSystem';
+import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, UserPreferences, UserProgress } from '../types/xiangqi';
+import { DEFAULT_RANK_PROFILE, getRankForElo } from '../data/rankSystem';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
 const PROGRESS_KEY = 'xiangqix_mobile_progress_v1';
@@ -29,6 +29,9 @@ export const DEFAULT_PREFS: UserPreferences = {
   analysisEnabled: true,
   showThreatArrow: true,
   radarEnabled: true,
+  blunderGuardEnabled: false,
+  zenModeEnabled: false,
+  aiBanterEnabled: true,
   coachPersona: 'sharp',
   difficulty: 'casual',
   clockPreset: 'rapid-10-5',
@@ -48,6 +51,10 @@ export const DEFAULT_PROGRESS: UserProgress = {
   },
   styleProfile: DEFAULT_STYLE_PROFILE,
   firstRunBannerDismissed: false,
+  onboardingTriageCompleted: false,
+  puzzleStreakBest: 0,
+  lastStreakScore: 0,
+  reviewCompletedCount: 0,
 };
 
 function migrateDifficulty(raw: unknown): DifficultyLevel {
@@ -64,6 +71,21 @@ function migrateDifficulty(raw: unknown): DifficultyLevel {
     return raw;
   }
   return 'casual';
+}
+
+function normalizeMistakeItem(m: MistakePuzzleItem): MistakePuzzleItem {
+  const box = typeof m.reviewBox === 'number' && m.reviewBox >= 0 && m.reviewBox <= 3 ? (m.reviewBox as 0 | 1 | 2 | 3) : m.solved ? 1 : 0;
+  const nextReviewAt =
+    typeof m.nextReviewAt === 'number'
+      ? m.nextReviewAt
+      : m.solved
+      ? (m.lastReviewedAt || m.createdAt || Date.now()) + 3 * 24 * 60 * 60 * 1000
+      : 0;
+  return {
+    ...m,
+    reviewBox: box,
+    nextReviewAt,
+  };
 }
 
 export function loadPreferences(): UserPreferences {
@@ -89,39 +111,65 @@ export function savePreferences(prefs: UserPreferences) {
   }
 }
 
+export function normalizeProgressObject(parsed: Record<string, any>): UserProgress {
+  const solvedPuzzles = parsed.solvedPuzzles || {};
+  const openingDrills = parsed.openingDrills || {};
+  const onboardingCompleted = parsed.onboardingCompleted || {};
+  const savedGames = Array.isArray(parsed.savedGames) ? parsed.savedGames : [];
+  const rawMistakes: MistakePuzzleItem[] = Array.isArray(parsed.mistakeBook) ? parsed.mistakeBook : [];
+  const mistakeBook = rawMistakes.map(normalizeMistakeItem);
+  const rankProfile = parsed.rankProfile
+    ? { ...DEFAULT_RANK_PROFILE, ...parsed.rankProfile }
+    : DEFAULT_RANK_PROFILE;
+  const hasLegacyActivity =
+    rankProfile.rankedGames > 0 ||
+    Object.keys(onboardingCompleted).length > 0 ||
+    Object.keys(openingDrills).length > 0 ||
+    Object.keys(solvedPuzzles).length > 0 ||
+    savedGames.length > 0 ||
+    !!parsed.firstRunBannerDismissed;
+
+  return {
+    solvedPuzzles,
+    openingDrills,
+    onboardingCompleted,
+    savedGames,
+    mistakeBook,
+    rankProfile,
+    dailyChallenge: parsed.dailyChallenge
+      ? {
+          solvedDates: parsed.dailyChallenge.solvedDates || {},
+          currentStreak: parsed.dailyChallenge.currentStreak || 0,
+          bestStreak: parsed.dailyChallenge.bestStreak || 0,
+        }
+      : DEFAULT_PROGRESS.dailyChallenge,
+    styleProfile: parsed.styleProfile
+      ? {
+          ...DEFAULT_STYLE_PROFILE,
+          ...parsed.styleProfile,
+          axes: {
+            ...DEFAULT_STYLE_PROFILE.axes,
+            ...(parsed.styleProfile.axes || {}),
+          },
+        }
+      : DEFAULT_STYLE_PROFILE,
+    firstRunBannerDismissed: !!parsed.firstRunBannerDismissed,
+    onboardingTriageCompleted:
+      typeof parsed.onboardingTriageCompleted === 'boolean'
+        ? parsed.onboardingTriageCompleted
+        : hasLegacyActivity,
+    puzzleStreakBest: typeof parsed.puzzleStreakBest === 'number' ? parsed.puzzleStreakBest : 0,
+    lastStreakScore: typeof parsed.lastStreakScore === 'number' ? parsed.lastStreakScore : 0,
+    reviewCompletedCount: typeof parsed.reviewCompletedCount === 'number' ? parsed.reviewCompletedCount : 0,
+  };
+}
+
 export function loadProgress(): UserProgress {
   try {
     const raw = localStorage.getItem(PROGRESS_KEY);
     if (!raw) return DEFAULT_PROGRESS;
     const parsed = JSON.parse(raw);
-    return {
-      solvedPuzzles: parsed.solvedPuzzles || {},
-      openingDrills: parsed.openingDrills || {},
-      onboardingCompleted: parsed.onboardingCompleted || {},
-      savedGames: Array.isArray(parsed.savedGames) ? parsed.savedGames : [],
-      mistakeBook: Array.isArray(parsed.mistakeBook) ? parsed.mistakeBook : [],
-      rankProfile: parsed.rankProfile
-        ? { ...DEFAULT_RANK_PROFILE, ...parsed.rankProfile }
-        : DEFAULT_RANK_PROFILE,
-      dailyChallenge: parsed.dailyChallenge
-        ? {
-            solvedDates: parsed.dailyChallenge.solvedDates || {},
-            currentStreak: parsed.dailyChallenge.currentStreak || 0,
-            bestStreak: parsed.dailyChallenge.bestStreak || 0,
-          }
-        : DEFAULT_PROGRESS.dailyChallenge,
-      styleProfile: parsed.styleProfile
-        ? {
-            ...DEFAULT_STYLE_PROFILE,
-            ...parsed.styleProfile,
-            axes: {
-              ...DEFAULT_STYLE_PROFILE.axes,
-              ...(parsed.styleProfile.axes || {}),
-            },
-          }
-        : DEFAULT_STYLE_PROFILE,
-      firstRunBannerDismissed: !!parsed.firstRunBannerDismissed,
-    };
+    return normalizeProgressObject(parsed);
   } catch {
     return DEFAULT_PROGRESS;
   }
@@ -134,3 +182,141 @@ export function saveProgress(progress: UserProgress) {
     // ignore
   }
 }
+
+export interface BackupSummary {
+  exportedAt: number;
+  elo: number;
+  rankName: string;
+  rankedGames: number;
+  savedGamesCount: number;
+  solvedPuzzlesCount: number;
+  onboardingCount: number;
+  mistakeCount: number;
+  puzzleStreakBest: number;
+}
+
+export interface ParsedBackupPackage {
+  prefs: UserPreferences;
+  progress: UserProgress;
+  summary: BackupSummary;
+}
+
+export function exportBackupPayload(prefs: UserPreferences, progress: UserProgress): string {
+  return JSON.stringify(
+    {
+      app: 'xiangqix',
+      version: 1,
+      exportedAt: Date.now(),
+      prefs,
+      progress,
+    },
+    null,
+    2
+  );
+}
+
+export function parseBackupPayload(rawText: string): ParsedBackupPackage {
+  const obj = JSON.parse(rawText);
+  if (!obj || obj.app !== 'xiangqix' || !obj.progress || typeof obj.progress !== 'object') {
+    throw new Error('无效的象棋X 备份文件（格式不匹配或已损坏）');
+  }
+
+  const nextPrefs: UserPreferences = {
+    ...DEFAULT_PREFS,
+    ...(obj.prefs && typeof obj.prefs === 'object' ? obj.prefs : {}),
+    difficulty: migrateDifficulty(obj.prefs?.difficulty),
+  };
+
+  const nextProgress = normalizeProgressObject(obj.progress);
+  const rankName = getRankForElo(nextProgress.rankProfile.elo).current.name;
+
+  return {
+    prefs: nextPrefs,
+    progress: nextProgress,
+    summary: {
+      exportedAt: typeof obj.exportedAt === 'number' ? obj.exportedAt : Date.now(),
+      elo: nextProgress.rankProfile.elo,
+      rankName,
+      rankedGames: nextProgress.rankProfile.rankedGames,
+      savedGamesCount: nextProgress.savedGames.length,
+      solvedPuzzlesCount: Object.keys(nextProgress.solvedPuzzles).length,
+      onboardingCount: Object.keys(nextProgress.onboardingCompleted).length,
+      mistakeCount: nextProgress.mistakeBook.length,
+      puzzleStreakBest: nextProgress.puzzleStreakBest || 0,
+    },
+  };
+}
+
+export function mergeProgressBackup(current: UserProgress, incoming: UserProgress): UserProgress {
+  const solvedPuzzles = { ...current.solvedPuzzles };
+  for (const [k, v] of Object.entries(incoming.solvedPuzzles)) {
+    if (!solvedPuzzles[k] || v.bestMoves < solvedPuzzles[k].bestMoves) {
+      solvedPuzzles[k] = v;
+    }
+  }
+
+  const openingDrills = { ...current.openingDrills };
+  for (const [k, v] of Object.entries(incoming.openingDrills)) {
+    if (!openingDrills[k] || v.bestAccuracy > openingDrills[k].bestAccuracy) {
+      openingDrills[k] = v;
+    }
+  }
+
+  const onboardingCompleted = { ...current.onboardingCompleted };
+  for (const [k, v] of Object.entries(incoming.onboardingCompleted)) {
+    if (!onboardingCompleted[k] || v.attempts < onboardingCompleted[k].attempts) {
+      onboardingCompleted[k] = v;
+    }
+  }
+
+  const gameIds = new Set(current.savedGames.map((g) => g.id));
+  const mergedGames = [...current.savedGames];
+  for (const g of incoming.savedGames) {
+    if (!gameIds.has(g.id)) {
+      gameIds.add(g.id);
+      mergedGames.push(g);
+    }
+  }
+  mergedGames.sort((a, b) => b.createdAt - a.createdAt);
+
+  const mistakeMap = new Map<string, MistakePuzzleItem>();
+  for (const m of current.mistakeBook) mistakeMap.set(m.id, m);
+  for (const m of incoming.mistakeBook) {
+    const existing = mistakeMap.get(m.id);
+    if (!existing || (m.reviewBox ?? 0) > (existing.reviewBox ?? 0)) {
+      mistakeMap.set(m.id, m);
+    }
+  }
+
+  const mergedDailyDates = {
+    ...current.dailyChallenge.solvedDates,
+    ...incoming.dailyChallenge.solvedDates,
+  };
+
+  const useIncomingRank = incoming.rankProfile.rankedGames > current.rankProfile.rankedGames;
+
+  return {
+    ...current,
+    solvedPuzzles,
+    openingDrills,
+    onboardingCompleted,
+    savedGames: mergedGames.slice(0, 80),
+    mistakeBook: Array.from(mistakeMap.values()).slice(0, 80),
+    rankProfile: useIncomingRank ? incoming.rankProfile : current.rankProfile,
+    dailyChallenge: {
+      solvedDates: mergedDailyDates,
+      currentStreak: Math.max(current.dailyChallenge.currentStreak, incoming.dailyChallenge.currentStreak),
+      bestStreak: Math.max(current.dailyChallenge.bestStreak, incoming.dailyChallenge.bestStreak),
+    },
+    styleProfile:
+      incoming.styleProfile.gamesSampled > current.styleProfile.gamesSampled
+        ? incoming.styleProfile
+        : current.styleProfile,
+    firstRunBannerDismissed: current.firstRunBannerDismissed || incoming.firstRunBannerDismissed,
+    onboardingTriageCompleted: current.onboardingTriageCompleted || incoming.onboardingTriageCompleted,
+    puzzleStreakBest: Math.max(current.puzzleStreakBest || 0, incoming.puzzleStreakBest || 0),
+    lastStreakScore: Math.max(current.lastStreakScore || 0, incoming.lastStreakScore || 0),
+    reviewCompletedCount: Math.max(current.reviewCompletedCount || 0, incoming.reviewCompletedCount || 0),
+  };
+}
+

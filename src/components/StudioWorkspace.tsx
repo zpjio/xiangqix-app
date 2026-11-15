@@ -883,6 +883,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           board={shareTarget.board}
           boardMaterial={prefs.boardMaterial}
           rankLabel={currentRankName}
+          allowMysteryToggle
           onClose={() => setShareTarget(null)}
         />
       )}

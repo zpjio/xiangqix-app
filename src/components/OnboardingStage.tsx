@@ -8,7 +8,7 @@ import {
   playWoodClackSound,
   triggerHapticFeedback,
 } from '../utils/soundEffects';
-import { BlockedSquareFeedback, diagnoseBlockedMove } from '../utils/tacticalRadar';
+import { analyzeBoardTactics, BlockedSquareFeedback, diagnoseBlockedMove } from '../utils/tacticalRadar';
 import {
   applyMoveOnBoard,
   BoardMatrix,
@@ -26,6 +26,7 @@ interface OnboardingStageProps {
   onCompleteLesson: (lessonId: string, attempts: number) => void;
   onExitToLibrary: () => void;
   onGoToPlay: () => void;
+  onStartGraduationMatch?: () => void;
 }
 
 export const OnboardingStage: React.FC<OnboardingStageProps> = ({
@@ -34,6 +35,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
   onCompleteLesson,
   onExitToLibrary,
   onGoToPlay,
+  onStartGraduationMatch,
 }) => {
   const firstPendingIndex = useMemo(() => {
     const idx = ONBOARDING_LESSONS.findIndex((l) => !progress.onboardingCompleted[l.id]);
@@ -96,6 +98,11 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
     return getLegalMovesForSquare(board, selectedSq.row, selectedSq.col);
   }, [board, selectedSq, completedNow]);
 
+  const tacticalOverlay = useMemo(() => {
+    if (!lesson.showRadar || completedNow) return null;
+    return analyzeBoardTactics(board, 'red', selectedSq, legalTargets);
+  }, [lesson.showRadar, completedNow, board, selectedSq, legalTargets]);
+
   const attemptMove = useCallback(
     (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
       if (completedNow) return;
@@ -124,10 +131,42 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
       setAttempts(nextAttempts);
 
       let isGoalAchieved = false;
+      let customFailureMsg: string | null = null;
+
       if (lesson.objective.type === 'capture-target') {
         isGoalAchieved = toRow === lesson.objective.row && toCol === lesson.objective.col;
-      } else {
+        if (!isGoalAchieved && isCampInCheck(board, 'red')) {
+          customFailureMsg = `这步虽能挡一下，但黑「${lesson.objective.targetName.replace(/^黑/, '')}」还在将军！试试直接吃掉它解围！`;
+        }
+      } else if (lesson.objective.type === 'checkmate') {
         isGoalAchieved = end?.reason === 'checkmate' && end.winner === 'red';
+      } else if (lesson.objective.type === 'save-piece') {
+        if (fromRow !== lesson.objective.fromRow || fromCol !== lesson.objective.fromCol) {
+          customFailureMsg = `你的「${lesson.objective.pieceName}」还亮着「危」字警报呢，先点选它逃离险境！`;
+        } else {
+          const moveTactics = analyzeBoardTactics(board, 'red', { row: fromRow, col: fromCol }, legal);
+          const nextTactics = analyzeBoardTactics(nextBoard, 'red', null, []);
+          const landedUnsafe = moveTactics.unsafeDropTargets.has(`${toRow},${toCol}`);
+          const stillThreatened = nextTactics.threatenedSquares.some((t) => t.row === toRow && t.col === toCol);
+          if (landedUnsafe || stillThreatened) {
+            customFailureMsg = '这个落点标着「险」，过去依然会被白吃！换一处没有险标的绿点安全格。';
+          } else {
+            isGoalAchieved = true;
+          }
+        }
+      } else if (lesson.objective.type === 'free-capture') {
+        if (!captured) {
+          customFailureMsg = `这步只是平移走子，找找盘面上标着「白吃」的落单「${lesson.objective.targetName}」！`;
+        } else {
+          const moveTactics = analyzeBoardTactics(board, 'red', { row: fromRow, col: fromCol }, legal);
+          const capQuality = moveTactics.captureTargets.get(`${toRow},${toCol}`);
+          const isTrap = moveTactics.unsafeDropTargets.has(`${toRow},${toCol}`) || capQuality !== 'free';
+          if (isTrap) {
+            customFailureMsg = '小心「险」标陷阱！这颗黑子背后有保镖护着，吃掉它会被反杀，去找真正标「白吃」的黑馬！';
+          } else {
+            isGoalAchieved = true;
+          }
+        }
       }
 
       if (isGoalAchieved) {
@@ -144,7 +183,12 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           isCapture: !!captured,
           isCheck: chk,
           capturedPiece: captured,
-          calloutText: lesson.objective.type === 'checkmate' ? '绝杀' : '漂亮',
+          calloutText:
+            lesson.objective.type === 'checkmate'
+              ? '绝杀'
+              : lesson.objective.type === 'save-piece'
+              ? '脱险'
+              : '漂亮',
         });
         playWoodClackSound(toRow, toCol, {
           isCapture: !!captured,
@@ -161,9 +205,10 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
         setCoachMessage({
           type: 'error',
           text:
-            lesson.objective.type === 'capture-target'
+            customFailureMsg ??
+            (lesson.objective.type === 'capture-target'
               ? `这步虽然合法，但没吃掉目标「${lesson.objective.targetName}」，再瞄准一次！`
-              : '这步还没把黑将逼进绝路，再试试能否一击绝杀！',
+              : '这步还没把黑将逼进绝路，再试试能否一击绝杀！'),
         });
       }
     },
@@ -233,6 +278,11 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
   const completedTotal = Object.keys(progress.onboardingCompleted).length;
   const isLastLesson = lessonIndex === ONBOARDING_LESSONS.length - 1;
   const allCompleted = completedTotal >= ONBOARDING_LESSONS.length;
+  const inCheckCamp: Camp | null = isCampInCheck(board, 'red')
+    ? 'red'
+    : isCampInCheck(board, 'black')
+    ? 'black'
+    : null;
 
   return (
     <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
@@ -252,8 +302,8 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           </div>
         </div>
 
-        {/* 关卡横向点选条 */}
-        <div className="grid grid-cols-9 gap-1 sm:gap-1.5 xq-board-stage">
+        {/* 12 关 6×2 紧凑点选网格（兼顾 360px 窄屏触控热区） */}
+        <div className="grid grid-cols-6 gap-1.5 xq-board-stage">
           {ONBOARDING_LESSONS.map((item, idx) => {
             const done = !!progress.onboardingCompleted[item.id];
             const active = idx === lessonIndex;
@@ -264,7 +314,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                 onClick={() => setLessonIndex(idx)}
                 title={item.title}
                 aria-label={`${item.title}${done ? '（已通关）' : ''}`}
-                className={`relative min-h-[40px] sm:min-h-[42px] rounded-xl text-xs font-serif-sc font-bold border flex items-center justify-center cursor-pointer transition-colors ${
+                className={`relative min-h-[42px] rounded-xl text-xs font-serif-sc font-bold border flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   active
                     ? 'xq-btn-primary'
                     : done
@@ -279,11 +329,12 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                     : undefined
                 }
               >
+                <span className="font-mono-tabular text-[10px] opacity-75">{item.stepNumber}</span>
                 <span>{item.pieceBadge}</span>
                 {done && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full"
+                    className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full"
                     style={{ backgroundColor: active ? 'var(--xq-text-on-accent)' : 'var(--xq-accent-jade)' }}
                   />
                 )}
@@ -304,7 +355,10 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           arrows={arrows}
           moveEffect={moveEffect}
           inkEffectsEnabled={prefs.inkEffectsEnabled !== false}
-          inCheckCamp={isCampInCheck(board, 'black') ? 'black' : null}
+          inCheckCamp={inCheckCamp}
+          radarThreatSquares={tacticalOverlay?.threatenedSquares}
+          radarUnsafeTargets={tacticalOverlay?.unsafeDropTargets}
+          radarCaptureTargets={tacticalOverlay?.captureTargets}
           sealStamp={sealStamp}
           onDismissSeal={() => setSealDismissed(true)}
           blockedHintSquare={
@@ -416,10 +470,12 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={onGoToPlay}
+                  onClick={() => (onStartGraduationMatch ? onStartGraduationMatch() : onGoToPlay())}
                   className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                  <span>{allCompleted ? '毕业实战！开启带雷达的人机对弈' : '去对弈实战'}</span>
+                  <span>
+                    {allCompleted ? '开启毕业护航首战（让双马+防白送）' : '开启护航人机首战'}
+                  </span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               )}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookMarked,
@@ -6,14 +6,17 @@ import {
   CheckCircle2,
   ChevronLeft,
   Flame,
+  Heart,
   ImageDown,
   Lightbulb,
   QrCode,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
   Trophy,
   Undo2,
+  Zap,
 } from 'lucide-react';
 import { getDailyPuzzleForDate, getLocalDateKey } from '../data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from '../data/puzzles';
@@ -21,10 +24,11 @@ import { getRankForElo } from '../data/rankSystem';
 import { Camp, MistakePuzzleItem, Piece, PuzzleChallenge, UserPreferences, UserProgress } from '../types/xiangqi';
 import { engineClient } from '../utils/engineClient';
 import { shareOrDownloadDailyStreakCard } from '../utils/shareCardCanvas';
-import { buildDuelShareUrl, encodeDuelToken } from '../utils/shareProtocol';
+import { buildDuelShareUrl, DuelSharePayload, encodeDuelToken } from '../utils/shareProtocol';
 import {
   playCheckmateFanfareSound,
   playInvalidTapSound,
+  playStreakChimeSound,
   playWoodClackSound,
   speakXiangqiMove,
   triggerHapticFeedback,
@@ -48,29 +52,74 @@ import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './Xian
 interface ChallengeWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  mysteryChallenge?: DuelSharePayload | null;
+  onClearMysteryChallenge?: () => void;
   onMarkSolved: (puzzleId: string, steps: number) => void;
   onRecordDailySolve: (dateKey: string, steps: number, parSteps: number) => number;
-  onMarkMistakeSolved: (id: string) => void;
+  onReviewMistakeOutcome: (id: string, success: boolean) => void;
+  onRecordStreakResult: (score: number) => void;
   onDeleteMistake: (id: string) => void;
   onSendToAnalysis: (payload: { baseFen: string; movesIccs: string[]; redName: string; blackName: string }) => void;
+  onGoToPlay?: () => void;
+}
+
+interface StreakState {
+  active: boolean;
+  lives: number;
+  maxLives: number;
+  score: number;
+  stage: number;
+  queue: PuzzleChallenge[];
+  gameOver: boolean;
+  bestEver: number;
+}
+
+function shuffleList<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function buildProgressiveStreakQueue(): PuzzleChallenge[] {
+  const s1 = shuffleList(PUZZLE_CHALLENGES.filter((p) => p.stars === 1));
+  const s2 = shuffleList(PUZZLE_CHALLENGES.filter((p) => p.stars === 2));
+  const s3 = shuffleList(PUZZLE_CHALLENGES.filter((p) => p.stars >= 3));
+  return [...s1.slice(0, 4), ...s2.slice(0, 5), ...s3, ...s1.slice(4), ...s2.slice(5)];
+}
+
+function reviewBoxLabel(box?: number): string {
+  if (!box || box <= 0) return '待巩固';
+  if (box === 1) return '1日复习框';
+  if (box === 2) return '3日复习框';
+  return '已熟练';
 }
 
 export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   prefs,
   progress,
+  mysteryChallenge,
+  onClearMysteryChallenge,
   onMarkSolved,
   onRecordDailySolve,
-  onMarkMistakeSolved,
+  onReviewMistakeOutcome,
+  onRecordStreakResult,
   onDeleteMistake,
   onSendToAnalysis,
+  onGoToPlay,
 }) => {
   const [libraryMode, setLibraryMode] = useState<'puzzles' | 'mistakes'>('puzzles');
   const [selectedPuzzle, setSelectedPuzzle] = useState<PuzzleChallenge | null>(null);
   const [selectedMistake, setSelectedMistake] = useState<MistakePuzzleItem | null>(null);
   const [isDailyMode, setIsDailyMode] = useState(false);
+  const [isMysteryMode, setIsMysteryMode] = useState(false);
   const [dailySolvePercentile, setDailySolvePercentile] = useState<number | null>(null);
   const [exportingStreakCard, setExportingStreakCard] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [reviewBannerDismissed, setReviewBannerDismissed] = useState(false);
+  const [streakState, setStreakState] = useState<StreakState | null>(null);
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'ancient' | 'tactics'>('all');
   const [onlyUnsolved, setOnlyUnsolved] = useState(false);
@@ -92,11 +141,17 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const [failedNow, setFailedNow] = useState(false);
   const [sealDismissed, setSealDismissed] = useState(false);
   const [isResponding, setIsResponding] = useState(false);
+  const [isCheckingStreakMove, setIsCheckingStreakMove] = useState(false);
   const [moveEffect, setMoveEffect] = useState<BoardMoveEffect | null>(null);
+  const streakTimerRef = useRef<number | null>(null);
+  const streakStateRef = useRef<StreakState | null>(streakState);
+  streakStateRef.current = streakState;
+  const puzzleSessionRef = useRef(0);
 
   // 错题复练状态
   const [mistakeShowHint, setMistakeShowHint] = useState(false);
   const [mistakeChecking, setMistakeChecking] = useState(false);
+  const [mountNow] = useState(() => Date.now());
 
   const todayInfo = useMemo(() => getDailyPuzzleForDate(getLocalDateKey()), []);
   const todayDailyRecord = progress.dailyChallenge.solvedDates[todayInfo.dateKey];
@@ -111,6 +166,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     [progress.mistakeBook]
   );
 
+  // P1-A 到期需复习错题队列
+  const dueMistakes = useMemo(
+    () =>
+      progress.mistakeBook.filter(
+        (m) => !m.solved || (m.nextReviewAt !== undefined && m.nextReviewAt <= mountNow)
+      ),
+    [progress.mistakeBook, mountNow]
+  );
+
   const filteredPuzzles = useMemo(() => {
     return PUZZLE_CHALLENGES.filter((p) => {
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
@@ -123,54 +187,121 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     });
   }, [categoryFilter, onlyUnsolved, searchQuery, progress.solvedPuzzles]);
 
-  const loadPuzzle = useCallback((p: PuzzleChallenge, daily = false) => {
-    const parsed = parseFen(p.fen);
-    setSelectedMistake(null);
-    setSelectedPuzzle(p);
-    setIsDailyMode(daily);
-    setDailySolvePercentile(null);
-    setBoard(parsed.board);
-    setTurn(parsed.turn);
-    setMovesIccs([]);
-    setMovesNotation([]);
-    setLastMove(null);
-    setSelectedSquare(null);
-    setPendingTapTarget(null);
-    setMoveEffect(null);
-    setHintTier(0);
-    setFallbackHint(null);
-    setIsComputingHint(false);
-    setStatusMessage(null);
-    setSolvedNow(false);
-    setFailedNow(false);
-    setSealDismissed(false);
-    setIsResponding(false);
+  const clearStreakTimer = useCallback(() => {
+    if (streakTimerRef.current !== null) {
+      window.clearTimeout(streakTimerRef.current);
+      streakTimerRef.current = null;
+    }
   }, []);
 
-  const loadMistake = useCallback((item: MistakePuzzleItem) => {
-    const parsed = parseFen(item.fen);
+  useEffect(() => clearStreakTimer, [clearStreakTimer]);
+
+  const loadPuzzle = useCallback(
+    (p: PuzzleChallenge, daily = false, mystery = false) => {
+      puzzleSessionRef.current += 1;
+      clearStreakTimer();
+      const parsed = parseFen(p.fen);
+      setSelectedMistake(null);
+      setSelectedPuzzle(p);
+      setIsDailyMode(daily);
+      setIsMysteryMode(mystery);
+      setDailySolvePercentile(null);
+      setBoard(parsed.board);
+      setTurn(parsed.turn);
+      setMovesIccs([]);
+      setMovesNotation([]);
+      setLastMove(null);
+      setSelectedSquare(null);
+      setPendingTapTarget(null);
+      setMoveEffect(null);
+      setHintTier(0);
+      setFallbackHint(null);
+      setIsComputingHint(false);
+      setStatusMessage(null);
+      setSolvedNow(false);
+      setFailedNow(false);
+      setSealDismissed(false);
+      setIsResponding(false);
+      setIsCheckingStreakMove(false);
+    },
+    [clearStreakTimer]
+  );
+
+  const startStreakMode = useCallback(() => {
+    const queue = buildProgressiveStreakQueue();
+    const first = queue[0];
+    setStreakState({
+      active: true,
+      lives: 3,
+      maxLives: 3,
+      score: 0,
+      stage: 1,
+      queue,
+      gameOver: false,
+      bestEver: progress.puzzleStreakBest || 0,
+    });
+    loadPuzzle(first, false, false);
+  }, [loadPuzzle, progress.puzzleStreakBest]);
+
+  const exitStreakMode = useCallback(() => {
+    puzzleSessionRef.current += 1;
+    clearStreakTimer();
+    setIsCheckingStreakMove(false);
+    setStreakState(null);
     setSelectedPuzzle(null);
     setIsDailyMode(false);
-    setSelectedMistake(item);
-    setBoard(parsed.board);
-    setTurn(item.camp);
-    setMovesIccs([]);
-    setMovesNotation([]);
-    setLastMove(null);
-    setSelectedSquare(null);
-    setPendingTapTarget(null);
-    setMoveEffect(null);
-    setHintTier(0);
-    setFallbackHint(null);
-    setIsComputingHint(false);
-    setStatusMessage(null);
-    setSolvedNow(false);
-    setFailedNow(false);
-    setSealDismissed(false);
-    setIsResponding(false);
-    setMistakeShowHint(false);
-    setMistakeChecking(false);
-  }, []);
+    setIsMysteryMode(false);
+  }, [clearStreakTimer]);
+
+  // P2-C 外部悬念残局直达载入
+  useEffect(() => {
+    if (!mysteryChallenge) return;
+    setStreakState(null);
+    const virtualPuzzle: PuzzleChallenge = {
+      id: 'mystery-challenge-live',
+      title: mysteryChallenge.title || '棋友悬念残局擂台',
+      source: mysteryChallenge.redName ? `${mysteryChallenge.redName} 设擂` : '棋友设擂',
+      category: 'tactics',
+      difficulty: '绝杀',
+      stars: 2,
+      fen: mysteryChallenge.fen,
+      hintIdea: mysteryChallenge.hintIdea || '细察对方将门破绽与大子连线，独立寻找绝杀路线。',
+      expectedSteps: 2,
+      solutionIccs: [],
+    };
+    loadPuzzle(virtualPuzzle, false, true);
+  }, [mysteryChallenge, loadPuzzle]);
+
+  const loadMistake = useCallback(
+    (item: MistakePuzzleItem) => {
+      clearStreakTimer();
+      setStreakState(null);
+      setIsMysteryMode(false);
+      const parsed = parseFen(item.fen);
+      setSelectedPuzzle(null);
+      setIsDailyMode(false);
+      setSelectedMistake(item);
+      setBoard(parsed.board);
+      setTurn(item.camp);
+      setMovesIccs([]);
+      setMovesNotation([]);
+      setLastMove(null);
+      setSelectedSquare(null);
+      setPendingTapTarget(null);
+      setMoveEffect(null);
+      setHintTier(0);
+      setFallbackHint(null);
+      setIsComputingHint(false);
+      setStatusMessage(null);
+      setSolvedNow(false);
+      setFailedNow(false);
+      setSealDismissed(false);
+      setIsResponding(false);
+      setMistakeShowHint(false);
+      setMistakeChecking(false);
+    },
+    [clearStreakTimer]
+  );
 
   useEffect(() => {
     if (!moveEffect) return;
@@ -179,22 +310,65 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   }, [moveEffect]);
 
   const activeCamp: Camp = selectedMistake ? selectedMistake.camp : 'red';
+  const streakLocked = !!(streakState?.active && streakState.gameOver);
 
   const legalTargets = useMemo(() => {
-    if (!selectedSquare || solvedNow || failedNow || isResponding || mistakeChecking || turn !== activeCamp) return [];
+    if (
+      !selectedSquare ||
+      solvedNow ||
+      failedNow ||
+      isResponding ||
+      isCheckingStreakMove ||
+      mistakeChecking ||
+      streakLocked ||
+      turn !== activeCamp
+    ) {
+      return [];
+    }
     const p = board[selectedSquare.row][selectedSquare.col];
     if (!p || p.camp !== activeCamp) return [];
     return getLegalMovesForSquare(board, selectedSquare.row, selectedSquare.col);
-  }, [selectedSquare, board, turn, activeCamp, solvedNow, failedNow, isResponding, mistakeChecking]);
+  }, [
+    selectedSquare,
+    board,
+    turn,
+    activeCamp,
+    solvedNow,
+    failedNow,
+    isResponding,
+    isCheckingStreakMove,
+    mistakeChecking,
+    streakLocked,
+  ]);
 
   const canDragPiece = useCallback(
     (piece: Piece) => {
-      if ((!selectedPuzzle && !selectedMistake) || solvedNow || failedNow || isResponding || mistakeChecking || turn !== activeCamp) {
+      if (
+        (!selectedPuzzle && !selectedMistake) ||
+        solvedNow ||
+        failedNow ||
+        isResponding ||
+        isCheckingStreakMove ||
+        mistakeChecking ||
+        streakLocked ||
+        turn !== activeCamp
+      ) {
         return false;
       }
       return piece.camp === activeCamp;
     },
-    [selectedPuzzle, selectedMistake, solvedNow, failedNow, isResponding, mistakeChecking, turn, activeCamp]
+    [
+      selectedPuzzle,
+      selectedMistake,
+      solvedNow,
+      failedNow,
+      isResponding,
+      isCheckingStreakMove,
+      mistakeChecking,
+      streakLocked,
+      turn,
+      activeCamp,
+    ]
   );
 
   const getLegalTargetsForDrag = useCallback(
@@ -202,9 +376,54 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     [board]
   );
 
+  // 杀法连击扣血判定辅助（纯状态更新，避免 StrictMode 重复触发副作用）
+  const handleStreakMistake = useCallback(
+    (reason: string, puzzleRef: PuzzleChallenge) => {
+      const cur = streakStateRef.current;
+      if (!cur || !cur.active || cur.gameOver) return;
+      const nextLives = cur.lives - 1;
+      playInvalidTapSound(prefs.soundEnabled);
+      triggerHapticFeedback('invalid', prefs.hapticsEnabled);
+
+      if (nextLives <= 0) {
+        setStreakState((prev) =>
+          prev
+            ? {
+                ...prev,
+                lives: 0,
+                gameOver: true,
+                bestEver: Math.max(prev.bestEver, prev.score),
+              }
+            : prev
+        );
+        onRecordStreakResult(cur.score);
+        setFailedNow(true);
+        setStatusMessage(`${reason}，3 滴血已耗尽`);
+        return;
+      }
+
+      setStreakState((prev) => (prev ? { ...prev, lives: nextLives } : prev));
+      setFailedNow(true);
+      setStatusMessage(`${reason}（扣 1 滴血 · 剩余 ${nextLives}/3），即将重置本题`);
+      clearStreakTimer();
+      streakTimerRef.current = window.setTimeout(() => {
+        loadPuzzle(puzzleRef, false, false);
+      }, 850);
+    },
+    [prefs.soundEnabled, prefs.hapticsEnabled, onRecordStreakResult, clearStreakTimer, loadPuzzle]
+  );
+
   // 古谱残局走子
   const executeMove = useCallback(
-    (fromRow: number, fromCol: number, toRow: number, toCol: number, curBoard: BoardMatrix, curTurn: Camp, historyIccs: string[]) => {
+    async (
+      fromRow: number,
+      fromCol: number,
+      toRow: number,
+      toCol: number,
+      curBoard: BoardMatrix,
+      curTurn: Camp,
+      historyIccs: string[]
+    ) => {
       const notation = formatChineseMove(curBoard, fromRow, fromCol, toRow, toCol);
       const iccs = coordsToIccs(fromRow, fromCol, toRow, toCol);
       const { nextBoard, captured } = applyMoveOnBoard(curBoard, fromRow, fromCol, toRow, toCol);
@@ -234,7 +453,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       });
       playWoodClackSound(toRow, toCol, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });
       if (isMate) {
-        playCheckmateFanfareSound(prefs.soundEnabled);
+        if (streakState?.active) {
+          playStreakChimeSound(streakState.score + 1, prefs.soundEnabled);
+        } else {
+          playCheckmateFanfareSound(prefs.soundEnabled);
+        }
       }
       speakXiangqiMove(notation, { isCapture: !!captured, isCheck: inChk, isMate, enabled: prefs.voiceEnabled });
       triggerHapticFeedback(isMate ? 'mate' : inChk ? 'check' : captured ? 'capture' : 'move', prefs.hapticsEnabled);
@@ -245,22 +468,85 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           setSolvedNow(true);
           setSealDismissed(false);
           if (selectedPuzzle) {
-            onMarkSolved(selectedPuzzle.id, steps);
+            if (!isMysteryMode) {
+              onMarkSolved(selectedPuzzle.id, steps);
+            }
+            if (streakState?.active && !streakState.gameOver) {
+              const nextScore = streakState.score + 1;
+              const nextBest = Math.max(streakState.bestEver, nextScore);
+              onRecordStreakResult(nextScore);
+              setStatusMessage(`连击 ${nextScore} 题命中绝杀！准备下一题…`);
+              const nextStage = streakState.stage + 1;
+              let nextQueue = streakState.queue;
+              if (nextStage - 1 >= nextQueue.length) {
+                nextQueue = [...nextQueue, ...buildProgressiveStreakQueue()];
+              }
+              const nextPuzzle = nextQueue[nextStage - 1];
+              setStreakState((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      score: nextScore,
+                      stage: nextStage,
+                      queue: nextQueue,
+                      bestEver: nextBest,
+                    }
+                  : prev
+              );
+              clearStreakTimer();
+              streakTimerRef.current = window.setTimeout(() => {
+                loadPuzzle(nextPuzzle, false, false);
+              }, 680);
+              return;
+            }
             if (isDailyMode) {
               const pct = onRecordDailySolve(todayInfo.dateKey, steps, selectedPuzzle.expectedSteps);
               setDailySolvePercentile(pct);
               setStatusMessage(`每日一局破关！共走 ${steps} 步，超越今日 ${pct}% 棋友`);
+            } else if (isMysteryMode) {
+              setStatusMessage(`破局成功！共走 ${steps} 步独立擒王`);
             } else {
               setStatusMessage(`绝杀破关！共走 ${steps} 步完成挑战`);
             }
           }
-        } else {
-          setFailedNow(true);
-          setSealDismissed(false);
-          setStatusMessage(end.detail);
+          return;
+        }
+
+        if (streakState?.active && !streakState.gameOver && selectedPuzzle) {
+          handleStreakMistake('走错或失利', selectedPuzzle);
+          return;
+        }
+        setFailedNow(true);
+        setSealDismissed(false);
+        setStatusMessage(end.detail);
+        return;
+      }
+
+      // 杀法连击模式下若红方未按正着走出且未直接成杀，锁定黑方应手并轻量校验是否丢掉强制杀棋
+      if (
+        curTurn === 'red' &&
+        streakState?.active &&
+        !streakState.gameOver &&
+        selectedPuzzle &&
+        (historyIccs.length >= selectedPuzzle.solutionIccs.length ||
+          iccs !== selectedPuzzle.solutionIccs[historyIccs.length])
+      ) {
+        const snapSession = puzzleSessionRef.current;
+        setIsCheckingStreakMove(true);
+        try {
+          const fen = serializeFen(nextBoard, 'black', 0, Math.floor(nextHist.length / 2) + 1);
+          const checkEval = await engineClient.analyze(fen, { maxDepth: 4, timeLimitMs: 180, multiPv: 1 });
+          if (puzzleSessionRef.current !== snapSession) return;
+          setIsCheckingStreakMove(false);
+          if (checkEval.scoreCp < 15000) {
+            handleStreakMistake(`「${notation}」错失连续杀招`, selectedPuzzle);
+          }
+        } catch {
+          if (puzzleSessionRef.current !== snapSession) return;
+          setIsCheckingStreakMove(false);
+          handleStreakMistake(`「${notation}」偏离连杀正轨`, selectedPuzzle);
         }
       }
-      return { nextBoard, nextTurn, nextHist, ended: !!end };
     },
     [
       prefs.soundEnabled,
@@ -269,12 +555,18 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       selectedPuzzle,
       onMarkSolved,
       isDailyMode,
+      isMysteryMode,
       onRecordDailySolve,
       todayInfo.dateKey,
+      streakState,
+      onRecordStreakResult,
+      clearStreakTimer,
+      loadPuzzle,
+      handleStreakMistake,
     ]
   );
 
-  // 错题本复练走子判定
+  // 错题本复练走子判定（含 P1-A 间隔复习框结算）
   const executeMistakeMove = useCallback(
     async (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
       if (!selectedMistake) return;
@@ -307,14 +599,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       if (iccs === selectedMistake.bestMoveIccs) {
         setSolvedNow(true);
         setSealDismissed(false);
-        setStatusMessage(`精准命中正着「${selectedMistake.bestMoveNotation}」！成功修复此战失误`);
-        onMarkMistakeSolved(selectedMistake.id);
+        setStatusMessage(`精准命中正着「${selectedMistake.bestMoveNotation}」！已推进复习间隔`);
+        onReviewMistakeOutcome(selectedMistake.id, true);
         return;
       }
 
       if (iccs === selectedMistake.badMoveIccs) {
         setFailedNow(true);
-        setStatusMessage(`「${notation}」正是当年实战错着，可点击「重练」或「提示」找出正着「${selectedMistake.bestMoveNotation}」`);
+        onReviewMistakeOutcome(selectedMistake.id, false);
+        setStatusMessage(`「${notation}」正是当年实战错着，已重置复习周期，建议重练找出正着`);
         return;
       }
 
@@ -330,20 +623,22 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         if (matchedPv && diff <= 35) {
           setSolvedNow(true);
           setSealDismissed(false);
-          setStatusMessage(`走出高水平替代正着「${notation}」（引擎推荐首着为「${selectedMistake.bestMoveNotation}」）`);
-          onMarkMistakeSolved(selectedMistake.id);
+          setStatusMessage(`走出高水平替代正着「${notation}」（引擎首选为「${selectedMistake.bestMoveNotation}」）`);
+          onReviewMistakeOutcome(selectedMistake.id, true);
         } else {
           setFailedNow(true);
+          onReviewMistakeOutcome(selectedMistake.id, false);
           setStatusMessage(`「${notation}」略显缓手，本局更佳应手为「${selectedMistake.bestMoveNotation}」`);
         }
       } catch {
         setFailedNow(true);
+        onReviewMistakeOutcome(selectedMistake.id, false);
         setStatusMessage(`本局正着为「${selectedMistake.bestMoveNotation}」，可点击重练再试`);
       } finally {
         setMistakeChecking(false);
       }
     },
-    [selectedMistake, board, prefs.soundEnabled, prefs.hapticsEnabled, onMarkMistakeSolved]
+    [selectedMistake, board, prefs.soundEnabled, prefs.voiceEnabled, prefs.hapticsEnabled, onReviewMistakeOutcome]
   );
 
   const handleUndoStep = useCallback(() => {
@@ -351,7 +646,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       loadMistake(selectedMistake);
       return;
     }
-    if (!selectedPuzzle || movesIccs.length === 0) return;
+    if (!selectedPuzzle || movesIccs.length === 0 || streakState?.active) return;
     const removeCount = turn === 'red' && movesIccs.length >= 2 ? 2 : 1;
     const nextHist = movesIccs.slice(0, Math.max(0, movesIccs.length - removeCount));
     const parsed = parseFen(selectedPuzzle.fen);
@@ -383,11 +678,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     setFailedNow(false);
     setSealDismissed(false);
     setIsResponding(false);
-  }, [selectedMistake, loadMistake, selectedPuzzle, movesIccs, turn]);
+  }, [selectedMistake, loadMistake, selectedPuzzle, movesIccs, streakState?.active, turn]);
 
-  // 古谱黑方自动应手
+  // 古谱与悬念残局黑方自动应手
   useEffect(() => {
-    if (!selectedPuzzle || selectedMistake || turn !== 'black' || solvedNow || failedNow) return;
+    if (!selectedPuzzle || selectedMistake || turn !== 'black' || solvedNow || failedNow || streakLocked || isCheckingStreakMove) {
+      return;
+    }
     let cancelled = false;
     setIsResponding(true);
 
@@ -412,7 +709,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         if (replyIccs) {
           const c = iccsToCoords(replyIccs);
           if (c) {
-            executeMove(c.fromRow, c.fromCol, c.toRow, c.toCol, board, 'black', movesIccs);
+            void executeMove(c.fromRow, c.fromCol, c.toRow, c.toCol, board, 'black', movesIccs);
           }
         }
       } catch {
@@ -425,10 +722,19 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       clearTimeout(timer);
       setIsResponding(false);
     };
-  }, [selectedPuzzle, selectedMistake, turn, solvedNow, failedNow, movesIccs, board, executeMove]);
+  }, [selectedPuzzle, selectedMistake, turn, solvedNow, failedNow, streakLocked, isCheckingStreakMove, movesIccs, board, executeMove]);
 
   const handleSquareClick = (row: number, col: number) => {
-    if ((!selectedPuzzle && !selectedMistake) || solvedNow || failedNow || isResponding || mistakeChecking || turn !== activeCamp) {
+    if (
+      (!selectedPuzzle && !selectedMistake) ||
+      solvedNow ||
+      failedNow ||
+      isResponding ||
+      isCheckingStreakMove ||
+      mistakeChecking ||
+      streakLocked ||
+      turn !== activeCamp
+    ) {
       return;
     }
     const clicked = board[row][col];
@@ -451,7 +757,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         if (selectedMistake) {
           void executeMistakeMove(selectedSquare.row, selectedSquare.col, row, col);
         } else {
-          executeMove(selectedSquare.row, selectedSquare.col, row, col, board, 'red', movesIccs);
+          void executeMove(selectedSquare.row, selectedSquare.col, row, col, board, 'red', movesIccs);
         }
         return;
       }
@@ -470,22 +776,46 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
   const handleDropMove = useCallback(
     (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
-      if ((!selectedPuzzle && !selectedMistake) || solvedNow || failedNow || isResponding || mistakeChecking || turn !== activeCamp) {
+      if (
+        (!selectedPuzzle && !selectedMistake) ||
+        solvedNow ||
+        failedNow ||
+        isResponding ||
+        isCheckingStreakMove ||
+        mistakeChecking ||
+        streakLocked ||
+        turn !== activeCamp
+      ) {
         return;
       }
       setPendingTapTarget(null);
       if (selectedMistake) {
         void executeMistakeMove(fromRow, fromCol, toRow, toCol);
       } else {
-        executeMove(fromRow, fromCol, toRow, toCol, board, 'red', movesIccs);
+        void executeMove(fromRow, fromCol, toRow, toCol, board, 'red', movesIccs);
       }
     },
-    [selectedPuzzle, selectedMistake, solvedNow, failedNow, isResponding, mistakeChecking, turn, activeCamp, executeMistakeMove, executeMove, board, movesIccs]
+    [
+      selectedPuzzle,
+      selectedMistake,
+      solvedNow,
+      failedNow,
+      isResponding,
+      isCheckingStreakMove,
+      mistakeChecking,
+      streakLocked,
+      turn,
+      activeCamp,
+      executeMistakeMove,
+      executeMove,
+      board,
+      movesIccs,
+    ]
   );
 
   // 古谱三阶渐进提示计算
   const isOnScript = useMemo(() => {
-    if (!selectedPuzzle) return false;
+    if (!selectedPuzzle || selectedPuzzle.solutionIccs.length === 0) return false;
     const stepIdx = movesIccs.length;
     return (
       stepIdx < selectedPuzzle.solutionIccs.length &&
@@ -573,14 +903,20 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         text: '绝杀',
         tone: 'red',
         variant: 'mate',
-        subtitle: isDailyMode ? '每日一局破关擒王' : '古谱破关擒王',
+        subtitle: isMysteryMode
+          ? '悬念破局成功'
+          : isDailyMode
+          ? '每日一局破关擒王'
+          : streakState?.active
+          ? `连击 ${streakState.score} 题达成`
+          : '古谱破关擒王',
         defeatedKingPos,
         lethalMovePos: lastMove ? { row: lastMove.toRow, col: lastMove.toCol } : null,
       };
     }
     if (selectedMistake && solvedNow) return { text: '纠偏', tone: selectedMistake.camp };
     return null;
-  }, [sealDismissed, selectedPuzzle, selectedMistake, solvedNow, board, isDailyMode, lastMove]);
+  }, [sealDismissed, selectedPuzzle, selectedMistake, solvedNow, board, isDailyMode, isMysteryMode, streakState, lastMove]);
 
   const handleExportDailyCard = useCallback(async () => {
     if (exportingStreakCard) return;
@@ -623,51 +959,124 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   if (!selectedPuzzle && !selectedMistake) {
     return (
       <div className="flex flex-col gap-4 max-w-5xl mx-auto">
-        {/* 每日一局 · 全球同题残局挑战 */}
-        <div
-          className="p-4 sm:p-5 rounded-2xl border xq-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          style={{ borderColor: 'var(--xq-accent-gold)' }}
-        >
-          <div className="min-w-0">
-            <div className="flex items-center flex-wrap gap-2 text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-              <CalendarDays className="w-4 h-4 shrink-0" />
-              <span className="font-mono-tabular">每日一局 #{todayInfo.dailyNumber} · {todayInfo.dateKey}</span>
-              {progress.dailyChallenge.currentStreak > 0 && (
-                <span className="flex items-center gap-0.5 font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>连胜 {progress.dailyChallenge.currentStreak} 天</span>
-                </span>
-              )}
+        {/* P1-A 到期错题间隔复习横幅 */}
+        {dueMistakes.length > 0 && !reviewBannerDismissed && (
+          <div
+            className="p-3.5 sm:p-4 rounded-2xl border xq-surface flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+            style={{ borderColor: 'var(--xq-accent-crimson)' }}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
+              <div className="text-xs xq-text-primary leading-relaxed">
+                有 <strong className="font-mono-tabular">{dueMistakes.length}</strong> 道实战错题已到巩固复习节点，趁热重走可永久脱坑
+              </div>
             </div>
-            <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-1 truncate">
-              {todayInfo.puzzle.title}
-            </h2>
-            <p className="text-xs xq-text-secondary mt-0.5">
-              {todayDailyRecord
-                ? `今日已破关（${todayDailyRecord.steps} 步 · 超越 ${todayDailyRecord.percentile}% 棋友）`
-                : `源自 ${todayInfo.puzzle.source} · 标准 ${todayInfo.puzzle.expectedSteps} 步杀 · 每日同题打卡冲连胜`}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {todayDailyRecord && (
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                disabled={exportingStreakCard}
-                onClick={handleExportDailyCard}
-                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
+                onClick={() => setReviewBannerDismissed(true)}
+                className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
               >
-                <ImageDown className="w-4 h-4 shrink-0" />
-                <span>{exportingStreakCard ? '合成中…' : '战绩分享卡'}</span>
+                稍后
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => loadPuzzle(todayInfo.puzzle, true)}
-              className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <span>{todayDailyRecord ? '重刷今日局' : '迎战今日杀局'}</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
-            </button>
+              <button
+                type="button"
+                onClick={() => loadMistake(dueMistakes[0])}
+                className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>开始复习</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 每日一局 + P0-B 杀法连击挑战双入口 */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {/* 每日一局 */}
+          <div
+            className="p-4 sm:p-5 rounded-2xl border xq-elevated flex flex-col justify-between gap-3"
+            style={{ borderColor: 'var(--xq-accent-gold)' }}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center flex-wrap gap-2 text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                <CalendarDays className="w-4 h-4 shrink-0" />
+                <span className="font-mono-tabular">每日一局 #{todayInfo.dailyNumber} · {todayInfo.dateKey}</span>
+                {progress.dailyChallenge.currentStreak > 0 && (
+                  <span className="flex items-center gap-0.5 font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>连胜 {progress.dailyChallenge.currentStreak} 天</span>
+                  </span>
+                )}
+              </div>
+              <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-1 truncate">
+                {todayInfo.puzzle.title}
+              </h2>
+              <p className="text-xs xq-text-secondary mt-0.5">
+                {todayDailyRecord
+                  ? `今日已破关（${todayDailyRecord.steps} 步 · 超越 ${todayDailyRecord.percentile}% 棋友）`
+                  : `源自 ${todayInfo.puzzle.source} · 标准 ${todayInfo.puzzle.expectedSteps} 步杀 · 每日打卡`}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 shrink-0">
+              {todayDailyRecord && (
+                <button
+                  type="button"
+                  disabled={exportingStreakCard}
+                  onClick={handleExportDailyCard}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  <ImageDown className="w-4 h-4 shrink-0" />
+                  <span>{exportingStreakCard ? '合成中…' : '战绩卡'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => loadPuzzle(todayInfo.puzzle, true)}
+                className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <span>{todayDailyRecord ? '重刷今日局' : '迎战今日杀局'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          {/* P0-B 杀法连击挑战（3 滴血） */}
+          <div
+            className="p-4 sm:p-5 rounded-2xl border xq-surface flex flex-col justify-between gap-3"
+            style={{ borderColor: 'var(--xq-border-strong)' }}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center flex-wrap gap-2 text-xs font-semibold" style={{ color: 'var(--xq-eval-red)' }}>
+                <Zap className="w-4 h-4 shrink-0" />
+                <span>杀法连击挑战（3 滴血）</span>
+                <span className="font-mono-tabular xq-text-muted font-normal">
+                  最高连击 {progress.puzzleStreakBest || 0} 题
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-1 truncate">
+                无提示连续绝杀闯关
+              </h2>
+              <p className="text-xs xq-text-secondary mt-0.5">
+                由浅入深连续破关（1★ → 2★ → 3★ 古谱精要），走错扣 1 滴血，考验真实一眼杀棋直觉
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1 text-xs font-mono-tabular xq-text-muted">
+                <Heart className="w-3.5 h-3.5 fill-current" style={{ color: 'var(--xq-eval-red)' }} />
+                <Heart className="w-3.5 h-3.5 fill-current" style={{ color: 'var(--xq-eval-red)' }} />
+                <Heart className="w-3.5 h-3.5 fill-current" style={{ color: 'var(--xq-eval-red)' }} />
+                <span className="ml-1">3 滴血 · 36 题池</span>
+              </div>
+              <button
+                type="button"
+                onClick={startStreakMode}
+                className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <span>开始连击闯关</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -786,7 +1195,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <BookMarked className="w-8 h-8" style={{ color: 'var(--xq-accent-gold)' }} />
             <div className="text-sm font-bold font-serif-sc xq-text-primary">错题本暂无收录</div>
             <p className="text-xs xq-text-secondary max-w-md leading-relaxed">
-              在「对弈」结束或复盘阶段，点击右侧或抽屉中的「整局复盘 → 全盘复盘」，即可一键将实战疑着与大漏收入此处进行针对性单步特训。
+              在对弈结束使用「带教复盘」或全盘复盘后，错招疑着将自动沉淀至此，按遗忘曲线提示你回来巩固纠偏。
             </p>
           </div>
         ) : (
@@ -816,6 +1225,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     <span className="font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
                       亏 {(m.lossCp / 100).toFixed(1)} 兵
                     </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular">{reviewBoxLabel(m.reviewBox)}</span>
                   </div>
                   {m.coachComment && (
                     <p className="text-[11px] xq-text-secondary mt-2 line-clamp-2 leading-relaxed">{m.coachComment}</p>
@@ -872,7 +1283,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <div className="text-right min-w-0">
               <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">{selectedMistake.title}</div>
               <div className="text-[11px] xq-text-muted truncate">
-                {selectedMistake.camp === 'red' ? '请红方寻正着' : '请黑方寻正着'} · 原漏着 {selectedMistake.badMoveNotation}
+                {selectedMistake.camp === 'red' ? '请红方寻正着' : '请黑方寻正着'} · 原漏着 {selectedMistake.badMoveNotation} ·{' '}
+                {reviewBoxLabel(selectedMistake.reviewBox)}
               </div>
             </div>
           </div>
@@ -1003,40 +1415,78 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     );
   }
 
-  // 古谱残局实战视图
+  // 古谱残局 / 连击 / 悬念挑战实战视图
   const activePuzzle = selectedPuzzle!;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
       <div className="flex flex-col gap-2.5 sm:gap-3">
+        {/* P0-B 连击模式状态 HUD */}
+        {streakState?.active && (
+          <div
+            className="xq-board-stage px-3.5 py-2.5 rounded-xl border xq-elevated flex items-center justify-between gap-2"
+            style={{ borderColor: 'var(--xq-accent-gold)' }}
+          >
+            <div className="flex items-center gap-2 text-xs font-mono-tabular xq-text-primary flex-wrap">
+              <span>第 {streakState.stage} 题</span>
+              <span aria-hidden="true">·</span>
+              <span style={{ color: 'var(--xq-accent-jade)' }}>连击 {streakState.score}</span>
+              <span aria-hidden="true">·</span>
+              <span className="xq-text-muted">最高 {streakState.bestEver}</span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0" aria-label={`剩余生命 ${streakState.lives} / 3`}>
+              {Array.from({ length: streakState.maxLives }).map((_, i) => (
+                <Heart
+                  key={i}
+                  className={`w-4 h-4 ${i < streakState.lives ? 'fill-current' : 'opacity-30'}`}
+                  style={{ color: i < streakState.lives ? 'var(--xq-eval-red)' : 'var(--xq-text-muted)' }}
+                />
+              ))}
+              <span className="text-xs font-mono-tabular ml-1 xq-text-secondary">
+                {streakState.lives}/{streakState.maxLives}
+              </span>
+            </div>
+          </div>
+        )}
+
         <div className="xq-board-stage flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
-                setSelectedPuzzle(null);
-                setIsDailyMode(false);
+                if (streakState?.active) {
+                  exitStreakMode();
+                } else {
+                  setSelectedPuzzle(null);
+                  setIsDailyMode(false);
+                  setIsMysteryMode(false);
+                  onClearMysteryChallenge?.();
+                }
               }}
               className="min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>返回</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setShareModalOpen(true)}
-              className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            >
-              <QrCode className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>约战码</span>
-            </button>
+            {!streakState?.active && (
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(true)}
+                className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>分享码</span>
+              </button>
+            )}
           </div>
           <div className="text-right min-w-0">
             <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">
-              {isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ` : ''}
+              {isMysteryMode ? '悬念残局擂台 · ' : isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ` : ''}
               {activePuzzle.title}
             </div>
             <div className="text-[11px] xq-text-muted truncate">
-              {activePuzzle.source} · {activePuzzle.difficulty} · 红先 {activePuzzle.expectedSteps} 步杀
+              {isMysteryMode
+                ? `${activePuzzle.source} · 红先独立寻杀（已隐藏参考着法）`
+                : `${activePuzzle.source} · ${activePuzzle.difficulty} · 红先 ${activePuzzle.expectedSteps} 步杀`}
             </div>
           </div>
         </div>
@@ -1064,13 +1514,53 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           onSquareClick={handleSquareClick}
         />
 
+        {/* P0-B 连击结束结算卡 */}
+        {streakState?.active && streakState.gameOver && (
+          <div
+            className="xq-board-stage p-4 rounded-2xl border xq-elevated flex flex-col gap-3"
+            style={{ borderColor: 'var(--xq-accent-gold)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-serif-sc font-bold text-base xq-text-primary">
+                <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>杀法连击挑战结算</span>
+              </div>
+              <span className="text-xs font-mono-tabular xq-text-muted">最高 {streakState.bestEver} 题</span>
+            </div>
+            <div className="text-sm xq-text-secondary">
+              本次连续闯过 <strong className="font-mono-tabular text-lg xq-text-primary">{streakState.score}</strong> 题，
+              {streakState.score >= streakState.bestEver && streakState.score > 0
+                ? '已刷新个人最高连击纪录！'
+                : '继续保持一眼杀棋直觉！'}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={startStreakMode}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                再来一轮
+              </button>
+              <button
+                type="button"
+                onClick={exitStreakMode}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+              >
+                返回题库
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 提示与破关状态栏 */}
         {hintTier >= 1 && (
           <div className="xq-board-stage p-3 rounded-xl border xq-elevated text-xs xq-text-primary leading-relaxed" style={{ borderColor: 'var(--xq-border-subtle)' }}>
             <span className="font-semibold mr-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
               {hintDetails?.offScript
                 ? hintTier === 1
-                  ? '已偏离古谱原着：'
+                  ? isMysteryMode
+                    ? '思路提示：'
+                    : '已偏离古谱原着：'
                   : isComputingHint
                   ? '本地引擎算杀中…'
                   : '引擎实时引导：'
@@ -1083,7 +1573,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <span>
               {hintDetails?.offScript
                 ? hintTier >= 2 && hintDetails.moveText
-                  ? `建议走 ${hintDetails.moveText}（可继续算杀破关，或点「悔棋一步」回归古谱正解）`
+                  ? `建议走 ${hintDetails.moveText}（${activePuzzle.hintIdea}）`
+                  : isMysteryMode
+                  ? activePuzzle.hintIdea
                   : `当前已走出预置主线，再次点击「提示棋子」可唤醒本地引擎实时算杀引导（${activePuzzle.hintIdea}）`
                 : hintTier === 3 && hintDetails?.moveText
                 ? `请走 ${hintDetails.moveText}（${activePuzzle.hintIdea}）`
@@ -1092,7 +1584,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        {statusMessage && (
+        {statusMessage && !(streakState?.active && streakState.gameOver) && (
           <div
             className="xq-board-stage p-3 rounded-xl border xq-elevated flex flex-wrap items-center justify-between gap-2"
             style={{ borderColor: solvedNow ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}
@@ -1112,15 +1604,32 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   <span>{exportingStreakCard ? '生成中…' : '战绩分享卡'}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => loadPuzzle(activePuzzle, isDailyMode)}
-                className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-              >
-                再试一次
-              </button>
+              {!streakState?.active && (
+                <button
+                  type="button"
+                  onClick={() => loadPuzzle(activePuzzle, isDailyMode, isMysteryMode)}
+                  className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                >
+                  再试一次
+                </button>
+              )}
+              {solvedNow && isMysteryMode && onGoToPlay && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearMysteryChallenge?.();
+                    onGoToPlay();
+                  }}
+                  className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <span>去自由对弈</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
               {solvedNow &&
                 !isDailyMode &&
+                !isMysteryMode &&
+                !streakState?.active &&
                 (() => {
                   const idx = PUZZLE_CHALLENGES.findIndex((p) => p.id === activePuzzle.id);
                   const nextPuzzle = idx >= 0 && idx + 1 < PUZZLE_CHALLENGES.length ? PUZZLE_CHALLENGES[idx + 1] : null;
@@ -1143,7 +1652,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         <div className="w-full max-w-[540px] mx-auto grid grid-cols-4 gap-1.5 sm:gap-2">
           <button
             type="button"
-            disabled={movesIccs.length === 0}
+            disabled={movesIccs.length === 0 || !!streakState?.active}
             onClick={handleUndoStep}
             className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
           >
@@ -1152,20 +1661,21 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => loadPuzzle(activePuzzle, isDailyMode)}
-            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+            disabled={!!streakState?.active}
+            onClick={() => loadPuzzle(activePuzzle, isDailyMode, isMysteryMode)}
+            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>重摆</span>
           </button>
           <button
             type="button"
-            disabled={solvedNow}
+            disabled={solvedNow || !!streakState?.active}
             onClick={() => setHintTier((t) => (t < 3 ? ((t + 1) as 1 | 2 | 3) : 3))}
             className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
           >
             <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-            <span>{hintTier === 0 ? '提示' : hintTier === 1 ? '点子' : '正着'}</span>
+            <span>{streakState?.active ? '无提示' : hintTier === 0 ? '提示' : hintTier === 1 ? '点子' : '正着'}</span>
           </button>
           <button
             type="button"
@@ -1188,12 +1698,16 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       {/* 右侧解题与着法栏 */}
       <aside className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold font-serif-sc xq-text-primary">闯关记录</h3>
+          <h3 className="text-sm font-bold font-serif-sc xq-text-primary">
+            {streakState?.active ? '连击实况' : '闯关记录'}
+          </h3>
           <span className="text-xs font-mono-tabular xq-text-muted">{movesNotation.length} 手</span>
         </div>
         {movesNotation.length === 0 ? (
           <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
-            由红方先手破局，黑方将自动应手
+            {isMysteryMode
+              ? '悬念挑战已隐藏参考着法，请红方先手寻杀，黑方将全力防守'
+              : '由红方先手破局，黑方将自动应手'}
           </div>
         ) : (
           <div className="flex flex-wrap gap-1.5">
@@ -1221,6 +1735,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         board={parseFen(activePuzzle.fen).board}
         boardMaterial={prefs.boardMaterial}
         rankLabel={currentRank.name}
+        allowMysteryToggle
+        defaultMode="mystery"
+        hintIdea={activePuzzle.hintIdea}
         onClose={() => setShareModalOpen(false)}
       />
     </div>

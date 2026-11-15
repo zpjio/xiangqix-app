@@ -148,6 +148,9 @@ export interface MistakePuzzleItem {
   lossCp: number;
   coachComment?: string;
   solved: boolean;
+  reviewBox?: 0 | 1 | 2 | 3;
+  lastReviewedAt?: number;
+  nextReviewAt?: number;
 }
 
 export interface OpeningNode {
@@ -250,6 +253,10 @@ export interface UserProgress {
   dailyChallenge: DailyChallengeState;
   styleProfile: ChessStyleProfile;
   firstRunBannerDismissed?: boolean;
+  onboardingTriageCompleted?: boolean;
+  puzzleStreakBest?: number;
+  lastStreakScore?: number;
+  reviewCompletedCount?: number;
 }
 
 export interface UserPreferences {
@@ -265,6 +272,9 @@ export interface UserPreferences {
   analysisEnabled: boolean;
   showThreatArrow: boolean;
   radarEnabled: boolean;
+  blunderGuardEnabled?: boolean;
+  zenModeEnabled?: boolean;
+  aiBanterEnabled?: boolean;
   coachPersona: CoachPersona;
   difficulty: DifficultyLevel;
   clockPreset: ClockPresetId;

@@ -19,6 +19,9 @@ interface ShareChallengeModalProps {
   flipped?: boolean;
   boardMaterial: BoardMaterial;
   rankLabel?: string;
+  allowMysteryToggle?: boolean;
+  defaultMode?: 'duel' | 'mystery';
+  hintIdea?: string;
   onClose: () => void;
 }
 
@@ -34,22 +37,49 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   flipped = false,
   boardMaterial,
   rankLabel,
+  allowMysteryToggle = false,
+  defaultMode = 'duel',
+  hintIdea,
   onClose,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [copiedMode, setCopiedMode] = useState<'cmd' | 'url' | null>(null);
+  const [copiedMode, setCopiedMode] = useState<'cmd' | 'url' | 'err' | null>(null);
   const [exportingPoster, setExportingPoster] = useState(false);
+  const [shareMode, setShareMode] = useState<'duel' | 'mystery'>(defaultMode);
+  const copyTimerRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setShareMode(defaultMode);
+      setCopiedMode(null);
+    } else if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [open, defaultMode]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isMystery = shareMode === 'mystery';
 
   const shareInfo = React.useMemo(
     () =>
       buildDuelCommandText({
         fen,
-        movesIccs,
+        movesIccs: isMystery ? [] : movesIccs,
         title,
         redName,
         blackName,
+        mode: shareMode,
+        hintIdea: isMystery ? hintIdea : undefined,
       }),
-    [fen, movesIccs, title, redName, blackName]
+    [fen, movesIccs, title, redName, blackName, shareMode, isMystery, hintIdea]
   );
 
   useEffect(() => {
@@ -70,12 +100,22 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   }, [open, shareInfo.url]);
 
   const handleCopy = async (text: string, mode: 'cmd' | 'url') => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
     try {
       await navigator.clipboard.writeText(text);
       setCopiedMode(mode);
-      window.setTimeout(() => setCopiedMode(null), 2000);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedMode(null);
+        copyTimerRef.current = null;
+      }, 2000);
     } catch {
-      // ignore clipboard restrictions
+      setCopiedMode('err');
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedMode(null);
+        copyTimerRef.current = null;
+      }, 2500);
     }
   };
 
@@ -91,6 +131,8 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         boardMaterial,
         qrUrl: shareInfo.url,
         rankLabel,
+        mystery: isMystery,
+        hintIdea,
       });
     } finally {
       setExportingPoster(false);
@@ -101,16 +143,39 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="残局口令与扫码约战"
-      closeLabel="关闭约战窗口"
+      title={isMystery ? '悬念残局挑战卡' : '残局口令与扫码约战'}
+      closeLabel="关闭分享窗口"
       titleIcon={<QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
     >
       <div className="flex flex-col gap-4">
+        {allowMysteryToggle && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl xq-elevated">
+            <button
+              type="button"
+              onClick={() => setShareMode('mystery')}
+              className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+                isMystery ? 'xq-btn-primary font-semibold' : 'xq-text-secondary'
+              }`}
+            >
+              悬念破局卡（隐藏答案）
+            </button>
+            <button
+              type="button"
+              onClick={() => setShareMode('duel')}
+              className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+                !isMystery ? 'xq-btn-primary font-semibold' : 'xq-text-secondary'
+              }`}
+            >
+              常规局面约战
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col items-center gap-2 p-4 rounded-2xl xq-surface">
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
-              alt="约战二维码"
+              alt={isMystery ? '悬念残局二维码' : '约战二维码'}
               className="w-40 h-40 sm:w-44 sm:h-44 rounded-xl border"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             />
@@ -119,13 +184,25 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
               二维码生成中…
             </div>
           )}
-          <div className="text-xs font-serif-sc font-semibold xq-text-primary text-center">{title}</div>
-          <div className="text-[11px] xq-text-muted text-center">好友手机扫码即可直接载入当前局面并拆招演练</div>
+          <div className="text-xs font-serif-sc font-semibold xq-text-primary text-center">
+            {isMystery ? `${title} · 红先几步能绝杀？` : title}
+          </div>
+          <div className="text-[11px] xq-text-muted text-center">
+            {isMystery
+              ? '好友扫码后直接进入独立破阵擂台，隐藏参考着法，破局后方可揭晓'
+              : '好友手机扫码即可直接载入当前局面并拆招演练'}
+          </div>
         </div>
 
-        <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed">
+        <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed select-all">
           {shareInfo.commandText}
         </div>
+
+        {copiedMode === 'err' && (
+          <div className="text-[11px]" style={{ color: 'var(--xq-accent-crimson)' }}>
+            当前环境限制自动剪贴板写入，请长按或全选上方口令文本手动复制
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -134,7 +211,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {copiedMode === 'cmd' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-4 h-4" />}
-            <span>{copiedMode === 'cmd' ? '口令已复制' : '复制约战口令'}</span>
+            <span>{copiedMode === 'cmd' ? '口令已复制' : isMystery ? '复制挑战口令' : '复制约战口令'}</span>
           </button>
           <button
             type="button"
@@ -153,7 +230,13 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
         >
           <ImageDown className="w-4 h-4" />
-          <span>{exportingPoster ? '正在合成约战海报…' : '生成带二维码约战海报图'}</span>
+          <span>
+            {exportingPoster
+              ? '正在合成海报…'
+              : isMystery
+              ? '生成悬念残局挑战海报图'
+              : '生成带二维码约战海报图'}
+          </span>
         </button>
       </div>
     </BottomSheetModal>
