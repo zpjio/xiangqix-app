@@ -623,7 +623,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   className="pt-2.5 border-t flex items-center justify-between gap-3 cursor-pointer min-h-[44px]"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="text-xs font-medium xq-text-primary">跨端同步练习参数（AI 难度与雷达设置）</div>
                     <div className="text-[11px] xq-text-muted">护眼主题、音量及桌面窗口布局按本机独立保存</div>
                   </div>

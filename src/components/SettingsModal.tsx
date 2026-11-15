@@ -158,7 +158,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   key={m.id}
                   type="button"
                   onClick={() => onUpdatePrefs({ boardMaterial: m.id })}
-                  className={`min-h-[42px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     active ? 'xq-btn-primary' : 'xq-btn-secondary'
                   }`}
                 >
@@ -184,7 +184,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   key={c.id}
                   type="button"
                   onClick={() => onUpdatePrefs({ pieceCraft: c.id })}
-                  className={`min-h-[42px] px-2 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[44px] px-2 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
                     active ? 'xq-btn-primary' : 'xq-btn-secondary'
                   }`}
                 >
@@ -198,7 +198,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* 采用去边框极细分割线列表，避免卡片套卡片 */}
         <div className="flex flex-col divide-y rounded-xl xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">落子二次确认（防误触）</div>
               <div className="text-[11px] xq-text-muted">点选目标格先亮起金环预览，再点一次确认落子</div>
             </div>
@@ -210,7 +210,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </label>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">中文着法语音播报</div>
               <div className="text-[11px] xq-text-muted">每步落子自动语音唱谱（如“炮二平五，将军”）</div>
             </div>
@@ -222,7 +222,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </label>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">水墨飞白与将军震颤特效</div>
               <div className="text-[11px] xq-text-muted">开启吃子水墨扩散、红框震颤与书法呼号演出</div>
             </div>
@@ -233,35 +233,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
             />
           </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px]">
-            <span className="text-sm xq-text-primary">空间木石声效与连击鸣响</span>
+          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
+            <span className="text-sm xq-text-primary min-w-0 flex-1">空间木石声效与连击鸣响</span>
             <input
               type="checkbox"
               checked={prefs.soundEnabled}
               onChange={(e) => onUpdatePrefs({ soundEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] cursor-pointer"
+              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
             />
           </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px]">
-            <span className="text-sm xq-text-primary">落子触感震动反馈（移动端）</span>
+          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
+            <span className="text-sm xq-text-primary min-w-0 flex-1">落子触感震动反馈（移动端）</span>
             <input
               type="checkbox"
               checked={prefs.hapticsEnabled}
               onChange={(e) => onUpdatePrefs({ hapticsEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] cursor-pointer"
+              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
             />
           </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px]">
-            <span className="text-sm xq-text-primary">显示棋盘纵线坐标（九~一 / 1~9）</span>
+          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
+            <span className="text-sm xq-text-primary min-w-0 flex-1">显示棋盘纵线坐标（九~一 / 1~9）</span>
             <input
               type="checkbox"
               checked={prefs.showCoordinates}
               onChange={(e) => onUpdatePrefs({ showCoordinates: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] cursor-pointer"
+              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
             />
           </label>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">危险雷达与防送子预警</div>
               <div className="text-[11px] xq-text-muted">高亮白送警告、可白吃目标与高危落点「险」提示</div>
             </div>
@@ -273,7 +273,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </label>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">大子防白送弹窗拦截</div>
               <div className="text-[11px] xq-text-muted">车/马/炮即将净亏白送时弹窗拉住提醒并推荐安全走法</div>
             </div>
@@ -285,7 +285,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </label>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">AI 棋风拟人短语互动</div>
               <div className="text-[11px] xq-text-muted">对手入谱落子、吃大子或将击时呈现自然拟人短评</div>
             </div>
@@ -312,7 +312,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     key={pid}
                     type="button"
                     onClick={() => onUpdatePrefs({ coachPersona: pid })}
-                    className={`min-h-[38px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[44px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
                       active ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
                     }`}
                   >
@@ -322,13 +322,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </div>
           </div>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px]">
-            <span className="text-sm xq-text-primary">盘面绘制威胁着法虚线箭头</span>
+          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
+            <span className="text-sm xq-text-primary min-w-0 flex-1">盘面绘制威胁着法虚线箭头</span>
             <input
               type="checkbox"
               checked={prefs.showThreatArrow}
               onChange={(e) => onUpdatePrefs({ showThreatArrow: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] cursor-pointer"
+              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
             />
           </label>
         </div>

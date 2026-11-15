@@ -243,10 +243,128 @@ export interface ChessStyleProfile {
   updatedAt: number;
 }
 
+export type TacticCategory = 'rook' | 'horse' | 'cannon' | 'pawn-king';
+
+export interface TacticEncyclopediaItem {
+  id: string;
+  name: string;
+  category: TacticCategory;
+  categoryLabel: string;
+  mnemonic: string; // 一句顺口溜/口诀
+  keyRoles: string; // 关键子力配合要点
+  fen: string;
+  demoIccs: string[]; // 标准演示着法序列（含黑方应对）
+  demoNotes: string[]; // 对应每一步白话讲解
+  drillHint: string;
+  expectedSteps: number; // 红方需走的破局步数
+  solutionIccs: string[]; // 红黑交互破杀正解序列
+}
+
+export type EndgameCategory = 'pawn' | 'horse' | 'cannon' | 'rook';
+
+export interface EndgameTheoryItem {
+  id: string;
+  title: string;
+  category: EndgameCategory;
+  categoryLabel: string;
+  goal: 'win' | 'draw';
+  goalLabel: string;
+  maxSteps: number; // 红方限着回合数（半回合按红方走棋数计）
+  keyPrinciple: string;
+  fen: string;
+  openingHintIccs?: string;
+}
+
+export type BlindfoldModeType = 'read-target' | 'full-blind';
+
+export interface BlindfoldDrillItem {
+  id: string;
+  title: string;
+  mode: BlindfoldModeType;
+  difficulty: '初阶' | '进阶' | '高阶';
+  description: string;
+  baseFen: string;
+  sequenceIccs: string[]; // 前置推演着法流（读谱心算模式展示并让学员脑内推演；全盲模式做起点）
+  promptText: string;
+  targetPieceLabel?: string; // 读谱心算模式：询问某子最终落点或下一步杀招
+  expectedTargetCoord?: { row: number; col: number }; // 读谱心算：点选落点校验
+  solutionIccs?: string[]; // 全盲连续走子校验序列
+}
+
+export interface ParsedStudyNode {
+  id: string;
+  parentId: string | null;
+  childrenIds: string[];
+  ply: number;
+  camp: Camp;
+  iccs: string;
+  notation: string;
+  fenAfter: string;
+  comment?: string;
+  variationLabel?: string;
+}
+
+export interface ParsedBranchPgnResult {
+  baseFen: string;
+  rootId: string;
+  nodes: Record<string, ParsedStudyNode>;
+  mainLineIds: string[];
+  totalBranches: number;
+  redName?: string;
+  blackName?: string;
+  title?: string;
+  error?: string;
+}
+
+export interface ClubAssignmentQuestion {
+  id: string;
+  title: string;
+  kind: 'tactic' | 'endgame' | 'puzzle';
+  fen: string;
+  hintIdea: string;
+  expectedSteps: number;
+  solutionIccs: string[];
+}
+
+export interface ClubAssignmentPack {
+  packId: string;
+  title: string;
+  coachName: string;
+  classLabel?: string;
+  createdAt?: number;
+  items: ClubAssignmentQuestion[];
+}
+
+export interface ClubAssignmentItemResult {
+  questionId: string;
+  title: string;
+  passed: boolean;
+  attempts: number;
+  timeSec: number;
+  wrongMoveNotation?: string;
+}
+
+export interface ClubAssignmentReceipt {
+  packId: string;
+  packTitle: string;
+  coachName: string;
+  studentName: string;
+  completedAt: number;
+  totalTimeSec: number;
+  passedCount: number;
+  totalCount: number;
+  results: ClubAssignmentItemResult[];
+  receiptToken?: string;
+}
+
 export interface UserProgress {
   solvedPuzzles: Record<string, { bestMoves: number; solvedAt: number }>;
   openingDrills: Record<string, { bestAccuracy: number; completedAt: number }>;
   onboardingCompleted: Record<string, { attempts: number; completedAt: number }>;
+  masteredTactics?: Record<string, { solvedAt: number; attempts: number }>;
+  endgameClears?: Record<string, { bestSteps: number; clearedAt: number }>;
+  blindfoldCleared?: Record<string, { clearedAt: number; attempts: number }>;
+  clubReceipts?: Record<string, ClubAssignmentReceipt>;
   savedGames: SavedGameItem[];
   mistakeBook: MistakePuzzleItem[];
   rankProfile: RankProfile;

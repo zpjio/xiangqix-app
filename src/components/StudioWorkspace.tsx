@@ -1,13 +1,18 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BookmarkPlus,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Copy,
   Eraser,
   FileUp,
   FlipVertical,
   FolderOpen,
+  GitBranch,
   Pencil,
   Play,
   QrCode,
@@ -16,7 +21,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { getRankForElo } from '../data/rankSystem';
-import { Camp, Piece, PieceType, SavedGameItem, UserPreferences, UserProgress } from '../types/xiangqi';
+import { Camp, ParsedBranchPgnResult, Piece, PieceType, SavedGameItem, UserPreferences, UserProgress } from '../types/xiangqi';
+import { parseBranchedPgn, SAMPLE_BRANCH_PGN } from '../utils/branchPgn';
 import { extractDuelFromTextOrUrl } from '../utils/shareProtocol';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '../utils/soundEffects';
 import {
@@ -26,7 +32,9 @@ import {
   createEmptyBoard,
   exportPgnText,
   formatChineseMove,
+  getLegalMovesForSquare,
   iccsToCoords,
+  isCampInCheck,
   isSetupPiecePlacementAllowed,
   parseFen,
   parseImportText,
@@ -109,10 +117,21 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const [setupHint, setSetupHint] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // 导入导出与约战弹窗状态
+  // 导入导出、含分支谱阅览与约战弹窗状态
   const [importInput, setImportInput] = useState('');
   const [importTitle, setImportTitle] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [branchViewerOpen, setBranchViewerOpen] = useState(false);
+  const [activeLineIds, setActiveLineIds] = useState<string[]>([]);
+  const [studyCursor, setStudyCursor] = useState(0);
+  const [studyFlipped, setStudyFlipped] = useState(false);
+  const [trialState, setTrialState] = useState<{
+    board: BoardMatrix;
+    turn: Camp;
+    lastMove: { fromRow: number; fromCol: number; toRow: number; toCol: number } | null;
+    notations: string[];
+  } | null>(null);
+  const [trialSelected, setTrialSelected] = useState<{ row: number; col: number } | null>(null);
   const [shareTarget, setShareTarget] = useState<{
     title: string;
     subtitle: string;
@@ -231,19 +250,44 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     }
   }, []);
 
-  // 导入解析预览（支持【象棋X·约战令】口令/链接 + FEN + 中文 PGN）
+  // 导入解析预览（支持含分支与批注 PGN + 【象棋X·约战令】口令/链接 + FEN）
   const importPreview = useMemo(() => {
     if (!importInput.trim()) return null;
     const duel = extractDuelFromTextOrUrl(importInput);
-    const parsed = duel
-      ? {
-          baseFen: duel.fen,
-          movesIccs: duel.movesIccs,
-          title: duel.title,
-          redName: duel.redName,
-          blackName: duel.blackName,
-        }
-      : parseImportText(importInput);
+    let branchStudy: ParsedBranchPgnResult | null = null;
+    let parsed: {
+      baseFen: string;
+      movesIccs: string[];
+      title?: string;
+      redName?: string;
+      blackName?: string;
+      error?: string;
+    };
+
+    if (duel) {
+      parsed = {
+        baseFen: duel.fen,
+        movesIccs: duel.movesIccs,
+        title: duel.title,
+        redName: duel.redName,
+        blackName: duel.blackName,
+      };
+    } else {
+      const branched = parseBranchedPgn(importInput);
+      if (!branched.error) {
+        branchStudy = branched;
+        parsed = {
+          baseFen: branched.baseFen,
+          movesIccs: branched.mainLineIds.map((id) => branched.nodes[id]?.iccs).filter(Boolean),
+          title: branched.title,
+          redName: branched.redName,
+          blackName: branched.blackName,
+        };
+      } else {
+        parsed = parseImportText(importInput);
+      }
+    }
+
     if ('error' in parsed && parsed.error) return { ok: false as const, error: parsed.error };
 
     // 生成中文着法序列用于 PGN 导出/预览
@@ -268,10 +312,152 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     return {
       ok: true as const,
       parsed,
+      branchStudy,
       chineseMoves,
       pgnOut,
     };
   }, [importInput, importTitle]);
+
+  // 同步当前含分支浏览路径与游标
+  useEffect(() => {
+    if (importPreview?.ok && importPreview.branchStudy) {
+      setActiveLineIds(importPreview.branchStudy.mainLineIds);
+      setStudyCursor(0);
+      setTrialState(null);
+      setTrialSelected(null);
+      if (importPreview.branchStudy.totalBranches > 0) {
+        setBranchViewerOpen(true);
+      }
+    } else {
+      setActiveLineIds([]);
+      setStudyCursor(0);
+      setTrialState(null);
+      setTrialSelected(null);
+    }
+  }, [importPreview]);
+
+  const currentStudyView = useMemo(() => {
+    if (!importPreview?.ok || !importPreview.branchStudy) return null;
+    const study = importPreview.branchStudy;
+    const currentNodeId = studyCursor === 0 ? study.rootId : activeLineIds[studyCursor - 1] || study.rootId;
+    const currentNode = study.nodes[currentNodeId] || study.nodes[study.rootId];
+    if (!currentNode) return null;
+
+    const parsedPos = parseFen(currentNode.fenAfter);
+    const parentNode = currentNode.parentId ? study.nodes[currentNode.parentId] : null;
+    const lastCoords = currentNode.iccs ? iccsToCoords(currentNode.iccs) : null;
+
+    // 单行变着切换候选：优先展示当前节点之后的可选分支（超过1条时）；否则展示当前步的同级兄弟变着
+    let forkParent = currentNode;
+    let forkMode: 'next' | 'sibling' = 'next';
+    if (currentNode.childrenIds.length <= 1 && parentNode && parentNode.childrenIds.length > 1) {
+      forkParent = parentNode;
+      forkMode = 'sibling';
+    }
+    const variationOptions =
+      forkParent.childrenIds.length > 1
+        ? forkParent.childrenIds
+            .map((cid, idx) => {
+              const node = study.nodes[cid];
+              if (!node) return null;
+              const isSelected =
+                forkMode === 'sibling' ? cid === currentNode.id : activeLineIds[studyCursor] === cid;
+              return {
+                id: cid,
+                label: idx === 0 ? `主变 · ${node.notation}` : `变${idx} · ${node.notation}`,
+                isSelected,
+                forkMode,
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => Boolean(x))
+        : [];
+
+    return {
+      study,
+      currentNode,
+      board: parsedPos.board,
+      turn: parsedPos.turn,
+      lastMove: lastCoords,
+      variationOptions,
+    };
+  }, [importPreview, activeLineIds, studyCursor]);
+
+  const handleSelectStudyVariation = useCallback(
+    (nodeId: string, forkMode: 'next' | 'sibling') => {
+      if (!importPreview?.ok || !importPreview.branchStudy) return;
+      const study = importPreview.branchStudy;
+      const prefixCount = forkMode === 'sibling' ? Math.max(0, studyCursor - 1) : studyCursor;
+      const nextLine = activeLineIds.slice(0, prefixCount);
+      let cursorId: string | undefined = nodeId;
+      while (cursorId && study.nodes[cursorId]) {
+        nextLine.push(cursorId);
+        cursorId = study.nodes[cursorId].childrenIds[0];
+      }
+      setActiveLineIds(nextLine);
+      setStudyCursor(prefixCount + 1);
+      setTrialState(null);
+      setTrialSelected(null);
+    },
+    [importPreview, activeLineIds, studyCursor]
+  );
+
+  const studyDisplayBoard = trialState ? trialState.board : currentStudyView?.board || setupBoard;
+  const studyDisplayTurn = trialState ? trialState.turn : currentStudyView?.turn || 'red';
+  const studyDisplayLastMove = trialState ? trialState.lastMove : currentStudyView?.lastMove || null;
+
+  const studyTrialLegalTargets = useMemo(() => {
+    if (!branchViewerOpen || !trialSelected) return [];
+    const p = studyDisplayBoard[trialSelected.row][trialSelected.col];
+    if (!p || p.camp !== studyDisplayTurn) return [];
+    return getLegalMovesForSquare(studyDisplayBoard, trialSelected.row, trialSelected.col);
+  }, [branchViewerOpen, trialSelected, studyDisplayBoard, studyDisplayTurn]);
+
+  const handleStudySquareClick = useCallback(
+    (row: number, col: number) => {
+      if (!currentStudyView) return;
+      const curBoard = studyDisplayBoard;
+      const curTurn = studyDisplayTurn;
+      const clicked = curBoard[row][col];
+
+      if (trialSelected) {
+        if (trialSelected.row === row && trialSelected.col === col) {
+          setTrialSelected(null);
+          return;
+        }
+        if (studyTrialLegalTargets.some((t) => t.toRow === row && t.toCol === col)) {
+          const notation = formatChineseMove(curBoard, trialSelected.row, trialSelected.col, row, col);
+          const { nextBoard, captured } = applyMoveOnBoard(curBoard, trialSelected.row, trialSelected.col, row, col);
+          const nextTurn: Camp = curTurn === 'red' ? 'black' : 'red';
+          const inChk = isCampInCheck(nextBoard, nextTurn);
+          setTrialState((prev) => ({
+            board: nextBoard,
+            turn: nextTurn,
+            lastMove: { fromRow: trialSelected.row, fromCol: trialSelected.col, toRow: row, toCol: col },
+            notations: [...(prev?.notations || []), notation],
+          }));
+          setTrialSelected(null);
+          playWoodClackSound(row, col, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });
+          triggerHapticFeedback(inChk ? 'check' : captured ? 'capture' : 'move', prefs.hapticsEnabled);
+          return;
+        }
+      }
+
+      if (clicked && clicked.camp === curTurn) {
+        setTrialSelected({ row, col });
+      } else {
+        setTrialSelected(null);
+      }
+    },
+    [
+      currentStudyView,
+      studyDisplayBoard,
+      studyDisplayTurn,
+      trialSelected,
+      studyTrialLegalTargets,
+      prefs.soundEnabled,
+      prefs.hapticsEnabled,
+    ]
+  );
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -334,7 +520,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           <p className="text-xs xq-text-secondary mt-0.5">自由摆盘推演 · FEN / PGN 棋谱导入导出 · 本地珍藏库</p>
         </div>
 
-        <div className="overflow-x-auto max-w-full">
+        <div className="overflow-x-auto no-scrollbar max-w-full">
           <SegmentedTabs
             ariaLabel="研盘工坊标签切换"
             value={subTab}
@@ -377,7 +563,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedTool('eraser')}
-                  className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[42px] px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                     selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
                   }`}
                 >
@@ -412,7 +598,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setSetupBoard(createKingsOnlyBoard());
                     setSetupHint('已清空为仅留将帅');
                   }}
-                  className="min-h-[40px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[44px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   仅留将帅
                 </button>
@@ -423,7 +609,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setSetupTurn('red');
                     setSetupHint('已恢复标准开局');
                   }}
-                  className="min-h-[40px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[44px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>恢复初始</span>
@@ -431,7 +617,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setFlipped((f) => !f)}
-                  className="min-h-[40px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[44px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   <FlipVertical className="w-3.5 h-3.5 shrink-0" />
                   <span>翻转</span>
@@ -439,7 +625,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
-                  className="min-h-[40px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[44px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   {setupTurn === 'red' ? '红方先走' : '黑方先走'}
                 </button>
@@ -466,7 +652,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
                   aria-label="复制 FEN"
-                  className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   {copiedKey === 'setup-fen' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
@@ -524,7 +710,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     board: setupBoard,
                   })
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                className="w-full min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
               >
                 <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                 <span>生成局面二维码与口令</span>
@@ -534,162 +720,381 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         </div>
       )}
 
-      {/* 子标签 2：FEN / PGN 导入导出 */}
+      {/* 子标签 2：FEN / PGN 导入导出与含分支棋谱浏览 */}
       {subTab === 'import' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div className="lg:col-span-7 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-xs font-semibold xq-text-secondary">粘贴 FEN 局面串或中文 PGN 棋谱</span>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setImportInput(SAMPLE_FEN)}
-                  className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
-                >
-                  示例 FEN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImportInput(SAMPLE_PGN)}
-                  className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
-                >
-                  示例 PGN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                >
-                  <FileUp className="w-3.5 h-3.5 shrink-0" />
-                  <span>上传文件</span>
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".fen,.pgn,.txt"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-              </div>
-            </div>
-
-            <input
-              type="text"
-              value={importTitle}
-              onChange={(e) => setImportTitle(e.target.value)}
-              placeholder="棋谱标题（可选，保存至珍藏时使用）"
-              className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            />
-
-            <textarea
-              value={importInput}
-              onChange={(e) => setImportInput(e.target.value)}
-              rows={9}
-              placeholder="支持【象棋X·棋谱局面】口令/链接、标准中国象棋 FEN（如 3k5/... w - - 0 1）或中文纵线记谱 PGN（如 1. 炮二平五 炮8平5 ...）"
-              className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            />
-
-            {importPreview && !importPreview.ok && (
-              <div className="p-3 rounded-xl text-xs font-medium" style={{ backgroundColor: 'var(--xq-radar-warn-bg)', color: 'var(--xq-eval-red)' }}>
-                {importPreview.error}
-              </div>
-            )}
-
-            {importPreview?.ok && (
-              <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
-                <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
-                  解析成功 · 共 {importPreview.parsed.movesIccs.length} 步着法
-                  {importPreview.parsed.redName || importPreview.parsed.blackName
-                    ? ` · ${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'}`
-                    : ''}
+        <div className="flex flex-col gap-4">
+          {/* 含分支棋谱轻量移动端阅览区（单行变着切换 + 棋盘局部试走，无画笔） */}
+          {importPreview?.ok && currentStudyView && branchViewerOpen && (
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,540px)_1fr] gap-4 items-start">
+              <div className="flex flex-col gap-2.5">
+                <div className="xq-board-stage flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <GitBranch className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span className="font-serif-sc font-bold text-sm xq-text-primary truncate">
+                      {currentStudyView.study.title || '含分支棋谱阅览'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setStudyFlipped((f) => !f)}
+                      className="min-h-[42px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    >
+                      <FlipVertical className="w-3.5 h-3.5" />
+                      <span>翻转</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBranchViewerOpen(false)}
+                      className="min-h-[42px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      收起棋盘
+                    </button>
+                  </div>
                 </div>
-                {importPreview.chineseMoves.length > 0 && (
-                  <div className="text-xs xq-text-secondary leading-relaxed max-h-24 overflow-y-auto">
-                    {importPreview.chineseMoves.map((m, i) => `${i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}${m.notation}`).join(' ')}
+
+                <XiangqiBoard
+                  board={studyDisplayBoard}
+                  flipped={studyFlipped}
+                  craftStyle={prefs.pieceCraft}
+                  boardMaterial={prefs.boardMaterial}
+                  showCoordinates={prefs.showCoordinates}
+                  selectedSquare={trialSelected}
+                  legalTargets={studyTrialLegalTargets}
+                  lastMove={studyDisplayLastMove}
+                  inCheckCamp={isCampInCheck(studyDisplayBoard, studyDisplayTurn) ? studyDisplayTurn : null}
+                  onSquareClick={handleStudySquareClick}
+                />
+
+                {/* 单行拇指友好的步进与分支切换 */}
+                <div className="xq-board-stage grid grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={studyCursor === 0 && !trialState}
+                    onClick={() => {
+                      setTrialState(null);
+                      setTrialSelected(null);
+                      setStudyCursor(0);
+                    }}
+                    aria-label="回到开局"
+                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ChevronsLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={studyCursor === 0 && !trialState}
+                    onClick={() => {
+                      setTrialState(null);
+                      setTrialSelected(null);
+                      setStudyCursor((c) => Math.max(0, c - 1));
+                    }}
+                    aria-label="上一步"
+                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={studyCursor >= activeLineIds.length}
+                    onClick={() => {
+                      setTrialState(null);
+                      setTrialSelected(null);
+                      setStudyCursor((c) => Math.min(activeLineIds.length, c + 1));
+                    }}
+                    aria-label="下一步"
+                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={studyCursor >= activeLineIds.length}
+                    onClick={() => {
+                      setTrialState(null);
+                      setTrialSelected(null);
+                      setStudyCursor(activeLineIds.length);
+                    }}
+                    aria-label="跳到末尾"
+                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ChevronsRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* 单行变着分支切换栏（仅在存在多分支节点出现） */}
+                {currentStudyView.variationOptions.length > 1 && (
+                  <div className="xq-board-stage flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                    <span className="text-[11px] font-semibold xq-text-muted shrink-0 whitespace-nowrap">
+                      变着切换：
+                    </span>
+                    {currentStudyView.variationOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectStudyVariation(opt.id, opt.forkMode)}
+                        className={`min-h-[42px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                          opt.isSelected ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
-            )}
 
-            {savedNotice && (
-              <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
-                {savedNotice}
+              <div
+                className="rounded-2xl border p-4 xq-surface flex flex-col gap-3"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold xq-text-secondary">
+                    当前路线 · 第 {studyCursor} / {activeLineIds.length} 手
+                  </span>
+                  {trialState && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrialState(null);
+                        setTrialSelected(null);
+                      }}
+                      className="min-h-[40px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>回到原谱</span>
+                    </button>
+                  )}
+                </div>
+
+                {trialState ? (
+                  <div className="p-3 rounded-xl xq-elevated text-xs xq-text-primary leading-relaxed">
+                    <span className="font-semibold mr-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
+                      本地临时试走：
+                    </span>
+                    <span>{trialState.notations.join(' → ')}（不会改动原 PGN 文本）</span>
+                  </div>
+                ) : currentStudyView.currentNode.comment ? (
+                  <div className="p-3 rounded-xl xq-elevated text-xs xq-text-primary leading-relaxed">
+                    <span className="font-semibold mr-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
+                      着法讲评：
+                    </span>
+                    <span>{currentStudyView.currentNode.comment}</span>
+                  </div>
+                ) : (
+                  <div className="text-xs xq-text-muted">
+                    轻点棋盘棋子可临时局部试走；下方点击任意一步着法即可快速跳转。
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pt-1">
+                  {activeLineIds.map((nid, idx) => {
+                    const nd = currentStudyView.study.nodes[nid];
+                    if (!nd) return null;
+                    const active = studyCursor === idx + 1 && !trialState;
+                    const hasAlt = (nd.parentId && (currentStudyView.study.nodes[nd.parentId]?.childrenIds.length || 0) > 1);
+                    return (
+                      <button
+                        key={nid}
+                        type="button"
+                        onClick={() => {
+                          setTrialState(null);
+                          setTrialSelected(null);
+                          setStudyCursor(idx + 1);
+                        }}
+                        className={`min-h-[38px] px-2.5 rounded-lg text-xs font-serif-sc cursor-pointer whitespace-nowrap ${
+                          active ? 'xq-btn-primary font-semibold' : 'xq-elevated xq-text-primary hover:border-[var(--xq-border-strong)] border'
+                        }`}
+                        style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
+                      >
+                        {idx + 1}. {nd.notation}
+                        {hasAlt ? ' ⎇' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-2 pt-1">
-              <button
-                type="button"
-                disabled={!importPreview?.ok}
-                onClick={() => {
-                  if (!importPreview?.ok) return;
-                  onSendToPlay({
-                    baseFen: importPreview.parsed.baseFen,
-                    movesIccs: importPreview.parsed.movesIccs,
-                    redName: importPreview.parsed.redName || '红方',
-                    blackName: importPreview.parsed.blackName || '黑方',
-                    enableAnalysis: true,
-                    opponentMode: 'local-pvp',
-                  });
-                }}
-                className="flex-1 min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-              >
-                <Play className="w-4 h-4 shrink-0" />
-                <span>载入至对弈/分析</span>
-              </button>
-              <button
-                type="button"
-                disabled={!importPreview?.ok}
-                onClick={() => {
-                  if (!importPreview?.ok) return;
-                  onSaveToArchive({
-                    title: importTitle.trim() || importPreview.parsed.title || '导入棋谱',
-                    source: 'import',
-                    baseFen: importPreview.parsed.baseFen,
-                    movesIccs: importPreview.parsed.movesIccs,
-                    redName: importPreview.parsed.redName || '红方',
-                    blackName: importPreview.parsed.blackName || '黑方',
-                    pgnText: importPreview.pgnOut,
-                  });
-                  setSavedNotice('已保存至「我的珍藏」');
-                  window.setTimeout(() => setSavedNotice(null), 2200);
-                }}
-                className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-              >
-                <BookmarkPlus className="w-4 h-4 shrink-0" />
-                <span>保存至珍藏</span>
-              </button>
             </div>
-          </div>
+          )}
 
-          <aside className="lg:col-span-5 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-            <h2 className="text-sm font-bold font-serif-sc xq-text-primary">标准 PGN / FEN 导出预览</h2>
-            <p className="text-xs xq-text-secondary leading-relaxed">
-              当您在左侧解析棋谱或使用「自由摆盘」生成局面后，可随时一键复制标准 FEN 或中文 PGN 文本。
-            </p>
-            <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold xq-text-secondary">
-                  {importPreview?.ok ? '当前导入棋谱 PGN' : '当前摆盘局面 FEN'}
-                </span>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-7 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-semibold xq-text-secondary">粘贴 FEN 局面串或含分支中文 PGN</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setImportInput(SAMPLE_FEN)}
+                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  >
+                    示例 FEN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportInput(SAMPLE_PGN)}
+                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  >
+                    示例 PGN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportInput(SAMPLE_BRANCH_PGN)}
+                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span>含分支示例</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <FileUp className="w-3.5 h-3.5 shrink-0" />
+                    <span>上传文件</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".fen,.pgn,.txt"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={importTitle}
+                onChange={(e) => setImportTitle(e.target.value)}
+                placeholder="棋谱标题（可选，保存至珍藏时使用）"
+                className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              />
+
+              <textarea
+                value={importInput}
+                onChange={(e) => setImportInput(e.target.value)}
+                rows={8}
+                placeholder="支持含 (变着) 与 {讲评} 的中文纵线 PGN、【象棋X】口令/链接、或标准中国象棋 FEN"
+                className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              />
+
+              {importPreview && !importPreview.ok && (
+                <div className="p-3 rounded-xl text-xs font-medium" style={{ backgroundColor: 'var(--xq-radar-warn-bg)', color: 'var(--xq-eval-red)' }}>
+                  {importPreview.error}
+                </div>
+              )}
+
+              {importPreview?.ok && (
+                <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
+                  <div className="text-xs font-medium flex items-center justify-between gap-2 flex-wrap" style={{ color: 'var(--xq-accent-jade)' }}>
+                    <span>
+                      解析成功 · 主变 {importPreview.parsed.movesIccs.length} 手
+                      {importPreview.branchStudy && importPreview.branchStudy.totalBranches > 0
+                        ? ` · 含 ${importPreview.branchStudy.totalBranches} 条变着`
+                        : ''}
+                      {importPreview.parsed.redName || importPreview.parsed.blackName
+                        ? ` · ${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'}`
+                        : ''}
+                    </span>
+                    {importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setBranchViewerOpen((v) => !v)}
+                        className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <GitBranch className="w-3.5 h-3.5" />
+                        <span>{branchViewerOpen ? '隐藏阅览棋盘' : '展开分支棋盘'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {importPreview.chineseMoves.length > 0 && (
+                    <div className="text-xs xq-text-secondary leading-relaxed max-h-24 overflow-y-auto">
+                      {importPreview.chineseMoves.map((m, i) => `${i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}${m.notation}`).join(' ')}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {savedNotice && (
+                <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
+                  {savedNotice}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() =>
-                    copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
-                  }
-                  className="min-h-[36px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  disabled={!importPreview?.ok}
+                  onClick={() => {
+                    if (!importPreview?.ok) return;
+                    onSendToPlay({
+                      baseFen: importPreview.parsed.baseFen,
+                      movesIccs: importPreview.parsed.movesIccs,
+                      redName: importPreview.parsed.redName || '红方',
+                      blackName: importPreview.parsed.blackName || '黑方',
+                      enableAnalysis: true,
+                      opponentMode: 'local-pvp',
+                    });
+                  }}
+                  className="flex-1 min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
-                  {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedKey === 'export-preview' ? '已复制' : '复制文本'}</span>
+                  <Play className="w-4 h-4 shrink-0" />
+                  <span>载入至对弈/分析</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!importPreview?.ok}
+                  onClick={() => {
+                    if (!importPreview?.ok) return;
+                    onSaveToArchive({
+                      title: importTitle.trim() || importPreview.parsed.title || '导入棋谱',
+                      source: 'import',
+                      baseFen: importPreview.parsed.baseFen,
+                      movesIccs: importPreview.parsed.movesIccs,
+                      redName: importPreview.parsed.redName || '红方',
+                      blackName: importPreview.parsed.blackName || '黑方',
+                      pgnText: importPreview.pgnOut,
+                    });
+                    setSavedNotice('已保存至「我的珍藏」');
+                    window.setTimeout(() => setSavedNotice(null), 2200);
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                >
+                  <BookmarkPlus className="w-4 h-4 shrink-0" />
+                  <span>保存至珍藏</span>
                 </button>
               </div>
-              <pre className="text-[11px] font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-60 overflow-y-auto">
-                {importPreview?.ok ? importPreview.pgnOut : setupFen}
-              </pre>
             </div>
-          </aside>
+
+            <aside className="lg:col-span-5 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <h2 className="text-sm font-bold font-serif-sc xq-text-primary">标准 PGN / FEN 导出预览</h2>
+              <p className="text-xs xq-text-secondary leading-relaxed">
+                当您在左侧解析棋谱或使用「自由摆盘」生成局面后，可随时一键复制标准 FEN 或中文 PGN 文本。
+              </p>
+              <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold xq-text-secondary">
+                    {importPreview?.ok ? '当前导入棋谱 PGN' : '当前摆盘局面 FEN'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
+                    }
+                    className="min-h-[40px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKey === 'export-preview' ? '已复制' : '复制文本'}</span>
+                  </button>
+                </div>
+                <pre className="text-[11px] font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-60 overflow-y-auto">
+                  {importPreview?.ok ? importPreview.pgnOut : setupFen}
+                </pre>
+              </div>
+            </aside>
+          </div>
         </div>
       )}
 
@@ -766,7 +1171,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                               }
                               setEditingId(null);
                             }}
-                            className="min-h-[36px] px-3 rounded-lg xq-btn-primary text-xs font-medium whitespace-nowrap cursor-pointer"
+                            className="min-h-[42px] px-3 rounded-lg xq-btn-primary text-xs font-medium whitespace-nowrap cursor-pointer"
                           >
                             保存
                           </button>
@@ -781,7 +1186,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                               setEditingTitle(item.title);
                             }}
                             aria-label={`重命名 ${item.title}`}
-                            className="min-w-[36px] min-h-[36px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center shrink-0 cursor-pointer"
+                            className="min-w-[42px] min-h-[42px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -813,7 +1218,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                             opponentMode: 'local-pvp',
                           })
                         }
-                        className="flex-1 min-h-[40px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 shrink-0" />
                         <span>载入复盘</span>
@@ -822,7 +1227,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                         type="button"
                         onClick={handleCopyItemPgn}
                         aria-label={`导出 ${item.title} PGN`}
-                        className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                        className="min-h-[44px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                       >
                         {copiedKey === `pgn-${item.id}` ? (
                           <>
@@ -850,7 +1255,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                           })
                         }
                         aria-label={`生成 ${item.title} 局面二维码`}
-                        className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
                       >
                         <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
                       </button>
@@ -858,7 +1263,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                         type="button"
                         onClick={() => onDeleteSavedGame(item.id)}
                         aria-label={`删除 ${item.title}`}
-                        className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" style={{ color: 'var(--xq-eval-red)' }} />
                       </button>

@@ -153,16 +153,17 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             <button
               type="button"
               onClick={() => setShareMode('mystery')}
-              className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
                 isMystery ? 'xq-btn-primary font-semibold' : 'xq-text-secondary'
               }`}
             >
-              悬念残局卡（隐藏答案）
+              <span className="sm:hidden">悬念卡（藏答案）</span>
+              <span className="hidden sm:inline">悬念残局卡（隐藏答案）</span>
             </button>
             <button
               type="button"
               onClick={() => setShareMode('duel')}
-              className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
                 !isMystery ? 'xq-btn-primary font-semibold' : 'xq-text-secondary'
               }`}
             >

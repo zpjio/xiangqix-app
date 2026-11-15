@@ -23,13 +23,16 @@ export function SegmentedTabs<T extends string>({
   fullWidth = false,
   size = 'md',
 }: SegmentedTabsProps<T>) {
-  const btnHeight = size === 'sm' ? 'min-h-[32px] px-2.5 text-xs' : 'min-h-[36px] px-3 text-xs';
+  const btnHeight =
+    size === 'sm'
+      ? 'min-h-[40px] sm:min-h-[34px] px-2.5 text-xs'
+      : 'min-h-[44px] sm:min-h-[38px] px-3 text-xs';
 
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`${fullWidth ? 'grid' : 'inline-flex'} p-0.5 sm:p-1 rounded-xl border gap-0.5`}
+      className={`${fullWidth ? 'grid' : 'inline-flex max-w-full overflow-x-auto no-scrollbar'} p-0.5 sm:p-1 rounded-xl border gap-0.5`}
       style={{
         backgroundColor: 'var(--xq-bg-canvas)',
         borderColor: 'var(--xq-border-subtle)',

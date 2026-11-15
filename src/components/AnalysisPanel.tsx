@@ -115,10 +115,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       {subTab === 'moves' && (
         <div className="rounded-xl overflow-hidden xq-elevated">
           <div
-            className="grid grid-cols-[40px_1fr_1fr] text-[11px] font-medium px-3 py-2 border-b xq-text-muted"
+            className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] text-[11px] font-medium px-2.5 sm:px-3 py-2 border-b xq-text-muted"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
-            <span>回合</span>
+            <span>回</span>
             <span>红方着法</span>
             <span>黑方着法</span>
           </div>
@@ -129,7 +129,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               {pairedMoves.map((pair) => (
                 <div
                   key={pair.round}
-                  className="grid grid-cols-[40px_1fr_1fr] items-center px-3 py-1 text-sm"
+                  className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] items-center px-2 sm:px-3 py-1 text-sm"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <span className="font-mono-tabular text-xs xq-text-muted">{pair.round}.</span>
@@ -137,7 +137,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectPly(pair.red!.ply)}
-                      className={`min-h-[36px] px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 cursor-pointer transition-colors ${
+                      className={`min-h-[40px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
                         activePly === pair.red.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
                       }`}
                       style={
@@ -146,8 +146,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                           : undefined
                       }
                     >
-                      <span className="font-serif-sc whitespace-nowrap">{pair.red.notation}</span>
-                      <span className="flex items-center gap-1 text-[11px] font-mono-tabular">
+                      <span className="font-serif-sc whitespace-nowrap truncate">{pair.red.notation}</span>
+                      <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
                         {pair.red.quality && QUALITY_TEXT[pair.red.quality].label && (
                           <span style={{ color: QUALITY_TEXT[pair.red.quality].color }} className="font-semibold">
                             {QUALITY_TEXT[pair.red.quality].label}
@@ -166,7 +166,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectPly(pair.black!.ply)}
-                      className={`min-h-[36px] px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 cursor-pointer transition-colors ${
+                      className={`min-h-[40px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
                         activePly === pair.black.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
                       }`}
                       style={
@@ -175,8 +175,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                           : undefined
                       }
                     >
-                      <span className="font-serif-sc whitespace-nowrap">{pair.black.notation}</span>
-                      <span className="flex items-center gap-1 text-[11px] font-mono-tabular">
+                      <span className="font-serif-sc whitespace-nowrap truncate">{pair.black.notation}</span>
+                      <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
                         {pair.black.quality && QUALITY_TEXT[pair.black.quality].label && (
                           <span style={{ color: QUALITY_TEXT[pair.black.quality].color }} className="font-semibold">
                             {QUALITY_TEXT[pair.black.quality].label}
@@ -214,7 +214,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             <button
               type="button"
               onClick={onToggleAnalysis}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
               }`}
             >
@@ -288,7 +288,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   type="button"
                   disabled={moves.length === 0 || isExportingGif}
                   onClick={onExportGif}
-                  className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <Film className="w-3.5 h-3.5" />
                   <span className="tabular-nums">{isExportingGif ? `GIF ${gifProgress}%` : '动态 GIF'}</span>
@@ -299,7 +299,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   type="button"
                   disabled={moves.length === 0 || isExportingReport}
                   onClick={onExportReport}
-                  className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <ImageDown className="w-3.5 h-3.5" />
                   <span>{isExportingReport ? '生成中…' : '战报长图'}</span>
@@ -309,7 +309,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 type="button"
                 disabled={moves.length === 0 || isReviewing}
                 onClick={onRunReview}
-                className="min-h-[36px] px-3 rounded-lg text-xs font-medium xq-btn-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium xq-btn-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
@@ -403,7 +403,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                       <button
                         type="button"
                         onClick={onCollectAllMistakes}
-                        className="min-h-[30px] px-2.5 rounded-md xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[38px] px-2.5 rounded-md xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <BookMarked className="w-3 h-3" />
                         <span>收入错题本</span>
@@ -440,7 +440,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                               disabled={isSaved}
                               onClick={() => onCollectSingleMistake(m)}
                               title={isSaved ? '已在错题本中' : '加入我的错题本'}
-                              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-60"
+                              className="min-w-[42px] min-h-[42px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-60"
                             >
                               <BookMarked
                                 className="w-3.5 h-3.5"
@@ -453,7 +453,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                           type="button"
                           onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
                           aria-label={`跳至第 ${m.ply} 手`}
-                          className="min-w-[32px] min-h-[34px] flex items-center justify-center xq-text-muted cursor-pointer"
+                          className="min-w-[40px] min-h-[42px] flex items-center justify-center xq-text-muted cursor-pointer"
                         >
                           <ChevronRight className="w-4 h-4" />
                         </button>

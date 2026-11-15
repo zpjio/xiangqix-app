@@ -241,6 +241,7 @@ html[data-theme="dark"] {
     font-family: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
+    overflow-x: clip;
   }
 
   button:focus-visible,
@@ -271,6 +272,14 @@ html[data-theme="dark"] {
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .xq-canvas {
   background-color: var(--xq-bg-canvas);
   color: var(--xq-text-primary);
@@ -298,10 +307,10 @@ html[data-theme="dark"] {
   color: var(--xq-text-muted);
 }
 
-/* 响应式棋盘动态视口尺度（360px 窄屏至 1440px 宽屏一屏完整呈现） */
+/* 响应式棋盘动态视口尺度（320px/360px 窄屏至 1440px 宽屏一屏完整呈现） */
 .xq-board-stage {
   width: 100%;
-  max-width: clamp(276px, min(100%, calc((100dvh - 280px) * 0.9)), 540px);
+  max-width: clamp(268px, min(100%, calc((100dvh - 284px) * 0.9)), 540px);
   margin-inline: auto;
 }
 

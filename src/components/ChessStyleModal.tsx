@@ -184,7 +184,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
                   setSelectedOptions((prev) => prev.slice(0, -1));
                   setQuizIndex((i) => Math.max(0, i - 1));
                 }}
-                className="min-h-[36px] text-xs xq-text-muted hover:text-[var(--xq-text-primary)] py-1 flex items-center gap-1 cursor-pointer"
+                className="min-h-[44px] px-2 text-xs xq-text-muted hover:text-[var(--xq-text-primary)] py-1 flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>上一题</span>
@@ -197,7 +197,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMode('profile')}
-                className="min-h-[36px] text-xs xq-text-muted hover:text-[var(--xq-text-primary)] py-1 cursor-pointer"
+                className="min-h-[44px] px-2 text-xs xq-text-muted hover:text-[var(--xq-text-primary)] py-1 cursor-pointer whitespace-nowrap"
               >
                 跳过测试，直接查看当前画像
               </button>

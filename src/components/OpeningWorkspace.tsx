@@ -446,7 +446,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           </div>
         </section>
 
-        <div className="overflow-x-auto pb-0.5">
+        <div className="overflow-x-auto no-scrollbar pb-0.5">
           <SegmentedTabs
             items={categories}
             value={categoryFilter}
@@ -480,7 +480,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => openRepertoire(op, 'demo')}
-                    className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
                     <span>演示研习</span>
@@ -488,7 +488,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => openRepertoire(op, 'drill')}
-                    className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                     <span>背谱闯关</span>
@@ -515,7 +515,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               setAutoPlaying(false);
               setSelectedOpening(null);
             }}
-            className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>返回定式库</span>
@@ -622,7 +622,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       key={`${m.iccs}-${idx}`}
                       type="button"
                       onClick={() => stepDemo(idx + 1)}
-                      className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      className={`min-h-[42px] sm:min-h-[38px] px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                         isCur ? 'xq-btn-primary' : 'xq-elevated xq-text-primary hover:opacity-90'
                       }`}
                     >
@@ -736,7 +736,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => openRepertoire(nextOp, studyMode)}
-                  className="w-full min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="w-full min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <span className="truncate">下一课：{nextOp.name}</span>
                   <ChevronRight className="w-4 h-4 shrink-0" />

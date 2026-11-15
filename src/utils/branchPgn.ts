@@ -1,0 +1,291 @@
+import { Camp, ParsedBranchPgnResult, ParsedStudyNode } from '../types/xiangqi';
+import {
+  applyMoveOnBoard,
+  BoardMatrix,
+  cloneBoard,
+  coordsToIccs,
+  formatChineseMove,
+  parseChineseMove,
+  parseFen,
+  serializeFen,
+  STANDARD_FEN,
+} from './xiangqiRules';
+
+export const SAMPLE_BRANCH_PGN = `[Event "中炮过河车对屏风马 · 含变着教学谱"]
+[Red "示范讲评"]
+[Black "经典应对"]
+[Result "*"]
+
+1. 炮二平五 {中炮占中，直指黑方中卒} 马8进7
+2. 马二进三 车9平8
+3. 车一平二 马2进3
+4. 兵七进一 {挺七兵活马路，布局常见正着} (4. 兵三进一 {变着一：改挺三兵求稳} 卒3进1 5. 马八进七 象3进5) 卒7进1
+5. 车二进六 {过河车压马，展开积极攻势} (5. 车二进四 {变着二：巡河车稳健控制河口} 马7进6 6. 炮八平七) 炮2退1
+6. 车二平三 {压马逼炮，抢占先手} 象3进5`;
+
+type Token =
+  | { type: 'lparen' }
+  | { type: 'rparen' }
+  | { type: 'comment'; text: string }
+  | { type: 'word'; text: string };
+
+function tokenizePgnBody(body: string): Token[] {
+  const tokens: Token[] = [];
+  let i = 0;
+  while (i < body.length) {
+    const ch = body[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (ch === '(') {
+      tokens.push({ type: 'lparen' });
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      tokens.push({ type: 'rparen' });
+      i++;
+      continue;
+    }
+    if (ch === '{') {
+      const end = body.indexOf('}', i + 1);
+      if (end === -1) {
+        tokens.push({ type: 'comment', text: body.slice(i + 1).trim() });
+        break;
+      }
+      tokens.push({ type: 'comment', text: body.slice(i + 1, end).trim() });
+      i = end + 1;
+      continue;
+    }
+    if (ch === ';') {
+      const nl = body.indexOf('\n', i + 1);
+      if (nl === -1) break;
+      i = nl + 1;
+      continue;
+    }
+    let j = i;
+    while (j < body.length && !/[\s(){};]/.test(body[j])) {
+      j++;
+    }
+    const word = body.slice(i, j).trim();
+    if (word) {
+      tokens.push({ type: 'word', text: word });
+    }
+    i = j;
+  }
+  return tokens;
+}
+
+export function parseBranchedPgn(input: string): ParsedBranchPgnResult {
+  const text = input.trim();
+  const emptyFail = (error: string): ParsedBranchPgnResult => ({
+    baseFen: STANDARD_FEN,
+    rootId: 'root',
+    nodes: {},
+    mainLineIds: [],
+    totalBranches: 0,
+    error,
+  });
+
+  if (!text) return emptyFail('请输入 FEN 串或含分支 PGN 棋谱文本');
+
+  // 如果输入为纯 FEN
+  const firstLine = text.split(/\r?\n/)[0].trim();
+  if (!text.includes('[') && firstLine.includes('/') && firstLine.split('/').length === 10) {
+    const parsed = parseFen(firstLine);
+    if (parsed.error) return emptyFail(parsed.error);
+    const fen = serializeFen(parsed.board, parsed.turn, parsed.halfmove, parsed.fullmove);
+    const rootNode: ParsedStudyNode = {
+      id: 'root',
+      parentId: null,
+      childrenIds: [],
+      ply: 0,
+      camp: parsed.turn === 'red' ? 'black' : 'red',
+      iccs: '',
+      notation: '初始局面',
+      fenAfter: fen,
+    };
+    return {
+      baseFen: fen,
+      rootId: 'root',
+      nodes: { root: rootNode },
+      mainLineIds: [],
+      totalBranches: 0,
+    };
+  }
+
+  // 解析 PGN 标签头
+  const headers: Record<string, string> = {};
+  const headerRegex = /^\s*\[([A-Za-z0-9_]+)\s+"([^"]*)"\]\s*$/gm;
+  let match: RegExpExecArray | null;
+  while ((match = headerRegex.exec(text)) !== null) {
+    headers[match[1].toLowerCase()] = match[2];
+  }
+
+  let baseFen = STANDARD_FEN;
+  if (headers.fen) {
+    const parsedFen = parseFen(headers.fen);
+    if (parsedFen.error) {
+      return emptyFail(`PGN 内置 FEN 无效：${parsedFen.error}`);
+    }
+    baseFen = serializeFen(parsedFen.board, parsedFen.turn, parsedFen.halfmove, parsedFen.fullmove);
+  }
+
+  const body = text.replace(/^\s*\[[^\]]*\]\s*$/gm, ' ');
+  const tokens = tokenizePgnBody(body);
+
+  const initState = parseFen(baseFen);
+  const rootNode: ParsedStudyNode = {
+    id: 'root',
+    parentId: null,
+    childrenIds: [],
+    ply: 0,
+    camp: initState.turn === 'red' ? 'black' : 'red',
+    iccs: '',
+    notation: '开局',
+    fenAfter: baseFen,
+  };
+
+  const nodes: Record<string, ParsedStudyNode> = { root: rootNode };
+  let nodeSeq = 1;
+  let branchCount = 0;
+
+  interface FrameState {
+    parentNodeId: string;
+    lastMovedNodeId: string | null;
+    prevParentNodeId: string;
+    board: BoardMatrix;
+    turn: Camp;
+    prevBoard: BoardMatrix;
+    prevTurn: Camp;
+    ply: number;
+    isVariation: boolean;
+    variationLabel?: string;
+  }
+
+  const initialFrame: FrameState = {
+    parentNodeId: 'root',
+    lastMovedNodeId: null,
+    prevParentNodeId: 'root',
+    board: cloneBoard(initState.board),
+    turn: initState.turn,
+    prevBoard: cloneBoard(initState.board),
+    prevTurn: initState.turn,
+    ply: 0,
+    isVariation: false,
+  };
+
+  const stack: FrameState[] = [initialFrame];
+
+  for (const tok of tokens) {
+    const cur = stack[stack.length - 1];
+
+    if (tok.type === 'lparen') {
+      branchCount += 1;
+      // 括号变着接在上一手走之前的父节点上（即代替刚刚落下的那一步）
+      const anchorParentId = cur.lastMovedNodeId ? cur.prevParentNodeId : cur.parentNodeId;
+      const anchorBoard = cur.lastMovedNodeId ? cur.prevBoard : cur.board;
+      const anchorTurn = cur.lastMovedNodeId ? cur.prevTurn : cur.turn;
+      const anchorPly = Math.max(0, (nodes[anchorParentId]?.ply ?? 0));
+
+      stack.push({
+        parentNodeId: anchorParentId,
+        lastMovedNodeId: null,
+        prevParentNodeId: anchorParentId,
+        board: cloneBoard(anchorBoard),
+        turn: anchorTurn,
+        prevBoard: cloneBoard(anchorBoard),
+        prevTurn: anchorTurn,
+        ply: anchorPly,
+        isVariation: true,
+        variationLabel: `变着 ${branchCount}`,
+      });
+      continue;
+    }
+
+    if (tok.type === 'rparen') {
+      if (stack.length > 1) {
+        stack.pop();
+      }
+      continue;
+    }
+
+    if (tok.type === 'comment') {
+      const targetId = cur.lastMovedNodeId || cur.parentNodeId;
+      if (nodes[targetId]) {
+        nodes[targetId].comment = nodes[targetId].comment
+          ? `${nodes[targetId].comment}\n${tok.text}`
+          : tok.text;
+      }
+      continue;
+    }
+
+    // 跳过步号与终局符
+    if (/^\d+\.+$/.test(tok.text) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok.text) || /^\$\d+$/.test(tok.text)) {
+      continue;
+    }
+
+    const cleanMove = tok.text.replace(/^\d+\.+/, '').trim();
+    if (!cleanMove) continue;
+
+    const coords = parseChineseMove(cur.board, cur.turn, cleanMove);
+    if (!coords) {
+      return emptyFail(`第 ${cur.ply + 1} 手「${cleanMove}」在当前路线下不合法或无法识别`);
+    }
+
+    const notation = formatChineseMove(cur.board, coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
+    const iccs = coordsToIccs(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
+    const nextBoard = applyMoveOnBoard(cur.board, coords.fromRow, coords.fromCol, coords.toRow, coords.toCol).nextBoard;
+    const nextTurn: Camp = cur.turn === 'red' ? 'black' : 'red';
+    const nextPly = cur.ply + 1;
+    const fenAfter = serializeFen(nextBoard, nextTurn, 0, Math.floor(nextPly / 2) + 1);
+
+    const id = `n-${nodeSeq++}`;
+    const siblingCount = nodes[cur.parentNodeId]?.childrenIds.length ?? 0;
+    const newNode: ParsedStudyNode = {
+      id,
+      parentId: cur.parentNodeId,
+      childrenIds: [],
+      ply: nextPly,
+      camp: cur.turn,
+      iccs,
+      notation,
+      fenAfter,
+      variationLabel: siblingCount === 0 ? '主变' : cur.variationLabel || `变着 ${siblingCount}`,
+    };
+
+    nodes[id] = newNode;
+    if (nodes[cur.parentNodeId]) {
+      nodes[cur.parentNodeId].childrenIds.push(id);
+    }
+
+    cur.prevParentNodeId = cur.parentNodeId;
+    cur.prevBoard = cloneBoard(cur.board);
+    cur.prevTurn = cur.turn;
+    cur.parentNodeId = id;
+    cur.lastMovedNodeId = id;
+    cur.board = nextBoard;
+    cur.turn = nextTurn;
+    cur.ply = nextPly;
+  }
+
+  // 提取主变路径 ID 序列（沿每个节点 childrenIds[0]）
+  const mainLineIds: string[] = [];
+  let cursor = nodes.root?.childrenIds[0];
+  while (cursor && nodes[cursor]) {
+    mainLineIds.push(cursor);
+    cursor = nodes[cursor].childrenIds[0];
+  }
+
+  return {
+    baseFen,
+    rootId: 'root',
+    nodes,
+    mainLineIds,
+    totalBranches: branchCount,
+    redName: headers.red || headers.white,
+    blackName: headers.black,
+    title: headers.event || headers.title,
+  };
+}

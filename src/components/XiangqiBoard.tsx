@@ -68,6 +68,7 @@ interface XiangqiBoardProps {
   radarUnsafeTargets?: Map<string, { reason: string }>;
   radarCaptureTargets?: Map<string, 'free' | 'good' | 'trade' | 'risky'>;
   blockedHintSquare?: { row: number; col: number; blockerPos?: { row: number; col: number }; label: string } | null;
+  blindfoldMode?: 'none' | 'hide-pieces';
 }
 
 // 900x1000 SVG 坐标体系：左右留白 50，每格 100x100，共 8 列宽(800)、9 行高(900)
@@ -115,6 +116,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   radarUnsafeTargets,
   radarCaptureTargets,
   blockedHintSquare,
+  blindfoldMode = 'none',
 }) => {
   const boardInnerRef = useRef<HTMLDivElement | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -602,12 +604,26 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                   )}
 
                   {/* 上一步起点微框 */}
-                  {(isLastFrom || isLastTo) && !hasPiece && (
+                  {(isLastFrom || isLastTo) && (!hasPiece || blindfoldMode === 'hide-pieces') && (
                     <span
                       className="w-3.5 h-3.5 rounded-sm border-2 opacity-70"
                       style={{ borderColor: 'var(--xq-accent-gold)' }}
                     />
                   )}
+
+                  {/* 盲棋模式下选中交点的触控确认环 */}
+                  {blindfoldMode === 'hide-pieces' &&
+                    selectedSquare?.row === r &&
+                    selectedSquare?.col === c && (
+                      <span
+                        className="absolute inset-[14%] rounded-full border-2 pointer-events-none z-25"
+                        style={{
+                          borderColor: 'var(--xq-accent-gold)',
+                          backgroundColor: 'rgba(184, 134, 45, 0.22)',
+                          boxShadow: '0 0 0 3px rgba(184, 134, 45, 0.2)',
+                        }}
+                      />
+                    )}
 
                   {/* 违例事前预警朱砂虚线环（长将 / 长捉风险） */}
                   {foulWarn && isLegal && (
@@ -735,8 +751,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             })
           )}
 
-          {/* Layer 3: 立体木雕棋子渲染层 */}
-          {pieces.map((p) => {
+          {/* Layer 3: 立体木雕棋子渲染层（全盲模式下隐藏棋子） */}
+          {blindfoldMode !== 'hide-pieces' && pieces.map((p) => {
             const xPct = (COL_X(p.col, flipped) / 900) * 100;
             const yPct = (ROW_Y(p.row, flipped) / 1000) * 100;
             const isSelected = selectedSquare?.row === p.row && selectedSquare?.col === p.col;
@@ -816,7 +832,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
           })}
 
           {/* 拖拽中的浮起棋子 */}
-          {dragState && (
+          {blindfoldMode !== 'hide-pieces' && dragState && (
             <div
               className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-40 scale-115 drop-shadow-2xl"
               style={{

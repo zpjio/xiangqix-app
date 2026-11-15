@@ -39,7 +39,7 @@ export const NewcomerTriageModal: React.FC<NewcomerTriageModalProps> = ({ open, 
                 <GraduationCap className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-bold font-serif-sc xq-text-primary flex items-center gap-2">
+                <div className="text-sm font-bold font-serif-sc xq-text-primary flex items-center flex-wrap gap-x-2 gap-y-0.5">
                   <span>完全零基础 · 没下过象棋</span>
                   <span className="text-[11px] font-sans font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
                     推荐入门
@@ -104,7 +104,7 @@ export const NewcomerTriageModal: React.FC<NewcomerTriageModalProps> = ({ open, 
         <button
           type="button"
           onClick={onClose}
-          className="w-full min-h-[42px] rounded-xl text-xs font-medium xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
+          className="w-full min-h-[44px] rounded-xl text-xs font-medium xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
         >
           先随便看看，暂不选择
         </button>

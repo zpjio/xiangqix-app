@@ -209,6 +209,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = method === t.id;
+            const shortLabel =
+              t.id === 'desktop-qr' ? '扫码配对' : t.id === 'phone' ? '手机登录' : t.label;
             return (
               <button
                 key={t.id}
@@ -219,12 +221,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   setMethod(t.id);
                   setErrorText(null);
                 }}
-                className={`min-h-[40px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`min-h-[44px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.label}</span>
+                <span className="min-[390px]:hidden">{shortLabel}</span>
+                <span className="hidden min-[390px]:inline">{t.label}</span>
               </button>
             );
           })}

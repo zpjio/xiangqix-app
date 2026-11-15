@@ -1,4 +1,4 @@
-import { BoardMaterial, GameEndState, MoveRecord } from '../types/xiangqi';
+import { BoardMaterial, ClubAssignmentReceipt, GameEndState, MoveRecord } from '../types/xiangqi';
 import { computePhaseAccuracy } from './engineClient';
 import { BoardMatrix, PIECE_LABELS } from './xiangqiRules';
 
@@ -871,5 +871,180 @@ export async function shareOrDownloadMbtiCard(params: {
   });
   return triggerShareOrDownloadBlob(blob, `xiangqix-mbti-${params.code}.png`, `我的象棋X棋风：${params.title} (${params.code})`);
 }
+
+function formatDurationLabel(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return m > 0 ? `${m}分${rem.toString().padStart(2, '0')}秒` : `${rem}秒`;
+}
+
+export async function shareOrDownloadReceiptCard(receipt: ClubAssignmentReceipt): Promise<'shared' | 'downloaded'> {
+  const QRCode = (await import('qrcode')).default;
+  const W = 820;
+  const H = 1120;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('浏览器不支持成绩单生成');
+
+  ctx.fillStyle = '#EFE8D5';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.16)';
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, 22, 22, W - 44, H - 44, 24);
+  ctx.stroke();
+
+  // 朱砂印章 + 标题
+  ctx.fillStyle = '#9E2623';
+  roundRectPath(ctx, 50, 48, 54, 54, 12);
+  ctx.fill();
+  ctx.fillStyle = '#FAF6EE';
+  ctx.font = 'bold 30px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('功', 77, 76);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 29px "Noto Serif SC", serif';
+  ctx.fillText('象棋X · 棋社作业打卡回执', 120, 74);
+
+  const dateText = new Date(receipt.completedAt).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  ctx.fillStyle = '#6C6254';
+  ctx.font = '500 18px "PingFang SC", sans-serif';
+  ctx.fillText(`${receipt.packTitle}  ·  ${receipt.coachName}`, 120, 104, W - 160);
+
+  // 三项核心指标
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 50, 132, W - 100, 122, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(158, 104, 27, 0.34)';
+  ctx.stroke();
+
+  const colW = (W - 100) / 3;
+  const passPct = receipt.totalCount > 0 ? Math.round((receipt.passedCount / receipt.totalCount) * 100) : 0;
+  const summaryMetrics = [
+    { label: '学员姓名', val: receipt.studentName || '棋社学员', sub: dateText.slice(0, 10), accent: false },
+    { label: '破关成绩', val: `${receipt.passedCount} / ${receipt.totalCount}`, sub: `通过率 ${passPct}%`, accent: true },
+    { label: '练习用时', val: formatDurationLabel(receipt.totalTimeSec), sub: '独立离线完成', accent: false },
+  ];
+  summaryMetrics.forEach((m, i) => {
+    const cx = 50 + colW * i + colW / 2;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 16px "PingFang SC", sans-serif';
+    ctx.fillText(m.label, cx, 166);
+    ctx.fillStyle = m.accent ? '#9E2623' : '#2D2821';
+    ctx.font = 'bold 28px "JetBrains Mono", "Noto Serif SC", monospace';
+    ctx.fillText(m.val, cx, 206, colW - 24);
+    ctx.fillStyle = '#8E5D16';
+    ctx.font = '500 14px "PingFang SC", sans-serif';
+    ctx.fillText(m.sub, cx, 234);
+  });
+
+  // 逐题详情卡
+  const listY = 278;
+  const listH = 540;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 50, listY, W - 100, listH, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.12)';
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 21px "Noto Serif SC", serif';
+  ctx.fillText('逐题答题明细', 78, listY + 42);
+
+  const visibleItems = receipt.results.slice(0, 8);
+  const rowStartY = listY + 72;
+  const rowH = 56;
+  visibleItems.forEach((item, idx) => {
+    const ry = rowStartY + idx * rowH;
+    ctx.fillStyle = idx % 2 === 0 ? 'rgba(45, 40, 33, 0.035)' : 'transparent';
+    roundRectPath(ctx, 74, ry, W - 148, 48, 10);
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#2D2821';
+    ctx.font = '600 18px "Noto Serif SC", "PingFang SC", sans-serif';
+    ctx.fillText(`${idx + 1}. ${item.title}`, 92, ry + 30, 360);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = item.passed ? '#2A7053' : '#9E2623';
+    ctx.font = 'bold 17px "PingFang SC", sans-serif';
+    const statusTxt = item.passed
+      ? item.attempts <= 1
+        ? '一次过关'
+        : `${item.attempts} 次过关`
+      : '未完成';
+    ctx.fillText(
+      `${statusTxt}  ·  ${item.timeSec}s${item.wrongMoveNotation ? `  ·  曾误走 ${item.wrongMoveNotation}` : ''}`,
+      W - 92,
+      ry + 30,
+      290
+    );
+  });
+
+  if (receipt.results.length > visibleItems.length) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 15px "PingFang SC", sans-serif';
+    ctx.fillText(`其余 ${receipt.results.length - visibleItems.length} 题已完整记录于回执口令`, W / 2, listY + listH - 18);
+  }
+
+  // 底部回执二维码区
+  const qrPayload =
+    receipt.receiptToken ||
+    `XQR1_SUMMARY:${receipt.packId}|${receipt.studentName}|${receipt.passedCount}/${receipt.totalCount}|${receipt.totalTimeSec}s`;
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, qrPayload.slice(0, 600), {
+    width: 176,
+    margin: 1,
+    color: { dark: '#2D2821', light: '#FAF6EE' },
+  });
+
+  const footY = 842;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 50, footY, W - 100, 224, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.12)';
+  ctx.stroke();
+
+  ctx.drawImage(qrCanvas, 78, footY + 24, 176, 176);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 24px "Noto Serif SC", serif';
+  ctx.fillText('学员作业回执凭证', 284, footY + 76);
+
+  ctx.fillStyle = '#584F42';
+  ctx.font = '500 18px "PingFang SC", sans-serif';
+  ctx.fillText('请将本图或 XQR1_ 回执口令发送至教练/棋社存档', 284, footY + 118, W - 340);
+
+  ctx.fillStyle = '#756A5A';
+  ctx.font = '500 15px "JetBrains Mono", monospace';
+  ctx.fillText(`完成时间：${dateText}`, 284, footY + 158);
+  ctx.fillText('象棋X · 移动端离线棋社训练打卡', 284, footY + 188);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('成绩单图片生成失败'))), 'image/png');
+  });
+  return triggerShareOrDownloadBlob(
+    blob,
+    `xiangqix-receipt-${receipt.packId}-${new Date().toISOString().slice(0, 10)}.png`,
+    `${receipt.studentName} · ${receipt.packTitle}`
+  );
+}
+
 
 

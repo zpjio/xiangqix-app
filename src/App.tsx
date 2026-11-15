@@ -21,6 +21,8 @@ import {
   AccountSessionState,
   AppTheme,
   ChessStyleProfile,
+  ClubAssignmentPack,
+  ClubAssignmentReceipt,
   DifficultyLevel,
   MistakePuzzleItem,
   MobileTab,
@@ -37,6 +39,7 @@ import {
   loadAccountSession,
   saveAccountSession,
 } from './utils/accountSession';
+import { decodeAssignmentPack } from './utils/assignmentProtocol';
 import { DuelSharePayload, extractDuelFromTextOrUrl } from './utils/shareProtocol';
 import {
   loadPreferences,
@@ -70,9 +73,12 @@ export default function App() {
   const hasMountedProgressRef = useRef(false);
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
   const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
+  const [incomingAssignmentPack, setIncomingAssignmentPack] = useState<ClubAssignmentPack | null>(null);
   const [autoOpenOnboardingToken, setAutoOpenOnboardingToken] = useState(0);
   const [triageSuppressedForDuel] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? Boolean(extractDuelFromTextOrUrl(window.location.href)) : false
+    typeof window !== 'undefined'
+      ? Boolean(extractDuelFromTextOrUrl(window.location.href) || decodeAssignmentPack(window.location.href))
+      : false
   );
   const isOnline = useOnlineStatus();
 
@@ -153,9 +159,21 @@ export default function App() {
     setActiveTab('play');
   }, []);
 
-  // 启动时解析 URL 中的局面分享二维码/口令参数 (?xqx=XQX1_...)
+  // 启动时解析 URL 中的局面分享二维码/口令参数 (?xqx=XQX1_... 或 ?xqa=XQA1_...)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const xqaPack = decodeAssignmentPack(window.location.href);
+    if (xqaPack) {
+      setIncomingAssignmentPack(xqaPack);
+      setActiveTab('challenge');
+      try {
+        window.history.replaceState({}, '', window.location.pathname);
+      } catch {
+        // ignore history errors
+      }
+      return;
+    }
+
     const duel = extractDuelFromTextOrUrl(window.location.href);
     if (!duel) return;
     if (duel.mode === 'mystery') {
@@ -314,6 +332,67 @@ export default function App() {
     setProgress((prev) => ({
       ...prev,
       mistakeBook: prev.mistakeBook.filter((m) => m.id !== id),
+    }));
+  }, []);
+
+  const handleMasterTactic = useCallback((tacticId: string, attempts: number) => {
+    setProgress((prev) => {
+      const map = prev.masteredTactics || {};
+      const existing = map[tacticId];
+      return {
+        ...prev,
+        masteredTactics: {
+          ...map,
+          [tacticId]: {
+            solvedAt: Date.now(),
+            attempts: existing ? Math.min(existing.attempts, attempts) : attempts,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const handleClearEndgame = useCallback((endgameId: string, steps: number) => {
+    setProgress((prev) => {
+      const map = prev.endgameClears || {};
+      const existing = map[endgameId];
+      return {
+        ...prev,
+        endgameClears: {
+          ...map,
+          [endgameId]: {
+            bestSteps: existing ? Math.min(existing.bestSteps, steps) : steps,
+            clearedAt: Date.now(),
+          },
+        },
+      };
+    });
+  }, []);
+
+  const handleClearBlindfold = useCallback((drillId: string, attempts: number) => {
+    setProgress((prev) => {
+      const map = prev.blindfoldCleared || {};
+      const existing = map[drillId];
+      return {
+        ...prev,
+        blindfoldCleared: {
+          ...map,
+          [drillId]: {
+            clearedAt: Date.now(),
+            attempts: existing ? Math.min(existing.attempts, attempts) : attempts,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const handleSaveClubReceipt = useCallback((receipt: ClubAssignmentReceipt) => {
+    setProgress((prev) => ({
+      ...prev,
+      clubReceipts: {
+        ...(prev.clubReceipts || {}),
+        [receipt.packId]: receipt,
+      },
     }));
   }, []);
 
@@ -622,11 +701,18 @@ export default function App() {
           progress={progress}
           mysteryChallenge={mysteryChallenge}
           onClearMysteryChallenge={() => setMysteryChallenge(null)}
+          incomingAssignmentPack={incomingAssignmentPack}
+          onClearIncomingAssignmentPack={() => setIncomingAssignmentPack(null)}
           onMarkSolved={handleMarkPuzzleSolved}
           onRecordDailySolve={handleRecordDailySolve}
           onReviewMistakeOutcome={handleReviewMistakeOutcome}
           onRecordStreakResult={handleRecordStreakResult}
           onDeleteMistake={handleDeleteMistake}
+          onMasterTactic={handleMasterTactic}
+          onClearEndgame={handleClearEndgame}
+          onClearBlindfold={handleClearBlindfold}
+          onSaveClubReceipt={handleSaveClubReceipt}
+          onAddMistakes={handleAddMistakes}
           onSendToAnalysis={(p) =>
             handleRouteToPlay({
               ...p,

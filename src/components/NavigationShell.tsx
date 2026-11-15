@@ -45,13 +45,13 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   const themeLabel = theme === 'eyecare' ? '护眼' : theme === 'light' ? '浅色' : '夜案';
 
   return (
-    <div className="min-h-dvh flex flex-col xq-canvas">
+    <div className="min-h-dvh flex flex-col xq-canvas overflow-x-clip">
       {/* Top Bar: 3-Zone 契约 & 全面屏刘海/灵动岛安全区适配 */}
       <header
         className="sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0"
         style={{ backgroundColor: 'var(--xq-bg-glass)', borderColor: 'var(--xq-border-subtle)' }}
       >
-        <div className="max-w-6xl mx-auto h-11 sm:h-13 px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-8">
+        <div className="max-w-6xl mx-auto h-11 sm:h-13 px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-8">
           {/* Zone 1: 朱砂方印 Logo */}
           <a
             href="#play"
@@ -59,7 +59,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               e.preventDefault();
               onChangeTab('play');
             }}
-            className="font-serif-sc font-bold text-base tracking-wide xq-text-primary whitespace-nowrap shrink-0 flex items-center gap-2 min-h-[40px] active:scale-[0.98] transition-transform"
+            className="font-serif-sc font-bold text-base tracking-wide xq-text-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 sm:gap-2 min-h-[40px] active:scale-[0.98] transition-transform"
           >
             <span
               className="w-6 h-6 rounded-md inline-flex items-center justify-center text-xs font-bold shadow-xs"
@@ -92,9 +92,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
           </nav>
 
           {/* Zone 3: 系统快捷控件 + 印章个人中心入口 */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {!isOnline && (
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md xq-elevated xq-text-secondary whitespace-nowrap">
+              <span className="text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-md xq-elevated xq-text-secondary whitespace-nowrap">
                 离线
               </span>
             )}
@@ -102,7 +102,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               type="button"
               onClick={onToggleSound}
               aria-label={soundEnabled ? '静音' : '开启音效'}
-              className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
+              className="min-w-[40px] min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -114,7 +114,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               type="button"
               onClick={onCycleTheme}
               aria-label={`切换主题，当前${themeLabel}`}
-              className="min-h-[38px] sm:min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-w-[40px] min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Moon className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -123,13 +123,13 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               ) : (
                 <Eye className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
               )}
-              <span className="hidden min-[390px]:inline">{themeLabel}</span>
+              <span className="hidden min-[400px]:inline">{themeLabel}</span>
             </button>
             <button
               type="button"
               onClick={onOpenSettings}
               aria-label="打开设置"
-              className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
+              className="min-w-[40px] min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -137,7 +137,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               type="button"
               onClick={onOpenAccount}
               aria-label={isLoggedIn ? `打开个人中心（${nickname || '棋友'}）` : '登录或打开个人中心'}
-              className="min-h-[38px] sm:min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-w-[40px] min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isLoggedIn ? (
                 <>
@@ -167,7 +167,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-2.5 sm:px-6 pt-2 sm:pt-4 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-6">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-2.5 sm:px-6 pt-1.5 sm:pt-4 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-6">
         {children}
       </main>
 

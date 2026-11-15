@@ -1977,9 +1977,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       }
     >
       {/* 左侧主舞台：棋盘中心主义紧凑一屏 */}
-      <div className="flex flex-col gap-1.5 sm:gap-2">
+      <div className="flex flex-col gap-1 sm:gap-2">
         {/* 顶部模式与核心开关栏 */}
-        <div className="w-full max-w-[540px] mx-auto flex items-center justify-between gap-1.5">
+        <div className="xq-board-stage flex items-center justify-between gap-1.5">
           {!isZenMode ? (
             <SegmentedTabs
               size="sm"
@@ -2024,12 +2024,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {!isZenMode && prefs.clockPreset !== 'none' && clockRunning && !endState && (
               <button
                 type="button"
                 onClick={() => setClockPaused((p) => !p)}
-                className="hidden sm:flex min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="hidden sm:flex min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 {clockPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                 <span>{clockPaused ? '继续' : '暂停'}</span>
@@ -2038,7 +2038,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onUpdatePrefs({ zenModeEnabled: !isZenMode })}
-              className={`min-h-[34px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                 isZenMode ? 'xq-btn-primary' : 'xq-btn-secondary'
               }`}
               title="隐藏胜率条与辅助点评条，专注纯棋盘对弈"
@@ -2051,7 +2051,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setSetupSheetOpen(true)}
-                  className="min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[40px] sm:min-h-[38px] px-2 sm:px-3 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Sliders className="w-3.5 h-3.5" />
                   <span>设置</span>
@@ -2059,7 +2059,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdatePrefs({ analysisEnabled: !prefs.analysisEnabled })}
-                  className={`min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                     prefs.analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
                   }`}
                 >
@@ -2074,7 +2074,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 护航首战极简单行提示条 / 零基础破冰动态引导条 */}
         {!isZenMode && escortMode && !endState ? (
           <div
-            className="w-full max-w-[540px] mx-auto px-2.5 py-1 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
+            className="xq-board-stage px-2.5 py-1 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
             style={{ borderColor: 'var(--xq-accent-jade)' }}
           >
             <div className="flex items-center gap-1.5 min-w-0">
@@ -2093,7 +2093,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   startNewGame('ai', 'red', 'none', prefs.clockPreset, prefs.difficulty, false, false);
                 })
               }
-              className="px-2 py-0.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
             >
               切换分先
             </button>
@@ -2105,13 +2105,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           moves.length === 0 &&
           onStartEscortMatch ? (
           <div
-            className="w-full max-w-[540px] mx-auto px-2.5 py-1 rounded-xl border flex items-center justify-between gap-2 xq-elevated"
+            className="xq-board-stage px-2.5 py-1 rounded-xl border flex items-center justify-between gap-1.5 xq-elevated"
             style={{ borderColor: 'var(--xq-accent-jade)' }}
           >
             <button
               type="button"
               onClick={onStartEscortMatch}
-              className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer flex-1 min-h-[30px]"
+              className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer flex-1 min-h-[36px]"
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
               <span className="text-xs font-medium xq-text-primary truncate">
@@ -2122,7 +2122,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={onStartEscortMatch}
-                className="px-2 py-0.5 rounded-lg xq-btn-engine-on text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                className="min-h-[34px] px-2.5 rounded-lg xq-btn-engine-on text-[11px] font-semibold cursor-pointer whitespace-nowrap"
               >
                 开启首战
               </button>
@@ -2131,7 +2131,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   type="button"
                   onClick={onDismissFirstRunBanner}
                   aria-label="隐藏护航提示"
-                  className="min-w-[28px] min-h-[28px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center cursor-pointer"
+                  className="min-w-[36px] min-h-[36px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2146,13 +2146,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           moves.length === 0 &&
           onOpenOnboarding && (
             <div
-              className="w-full max-w-[540px] mx-auto px-2.5 py-1 rounded-xl border flex items-center justify-between gap-2 xq-elevated"
+              className="xq-board-stage px-2.5 py-1 rounded-xl border flex items-center justify-between gap-1.5 xq-elevated"
               style={{ borderColor: 'var(--xq-accent-gold)' }}
             >
               <button
                 type="button"
                 onClick={onOpenOnboarding}
-                className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer flex-1 min-h-[30px]"
+                className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer flex-1 min-h-[36px]"
               >
                 <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                 <span className="text-xs font-medium xq-text-primary truncate">
@@ -2165,7 +2165,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={onOpenOnboarding}
-                  className="px-2 py-0.5 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                  className="min-h-[34px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                 >
                   {onboardingCompletedCount > 0 ? '继续学棋' : '去学棋'}
                 </button>
@@ -2174,7 +2174,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     type="button"
                     onClick={onDismissFirstRunBanner}
                     aria-label="隐藏入门提示"
-                    className="min-w-[28px] min-h-[28px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center cursor-pointer"
+                    className="min-w-[36px] min-h-[36px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2211,7 +2211,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {!isZenMode && aiBanterText && opponentMode === 'ai' && (
           <div
-            className="w-full max-w-[540px] mx-auto px-3 py-1 rounded-xl border xq-elevated text-[11px] xq-text-primary flex items-center justify-between gap-2"
+            className="xq-board-stage px-3 py-1 rounded-xl border xq-elevated text-[11px] xq-text-primary flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <span className="truncate">
@@ -2292,12 +2292,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {/* 危险雷达 · 教练语态 · 棋风 MBTI 快捷伴读条 */}
         {!isZenMode && !guidedActive && (
-          <div className="w-full max-w-[540px] mx-auto flex items-center justify-between gap-1.5 text-xs">
+          <div className="xq-board-stage flex items-center justify-between gap-1.5 text-xs">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => onUpdatePrefs({ radarEnabled: prefs.radarEnabled === false })}
-                className={`min-h-[32px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                   prefs.radarEnabled !== false ? 'xq-btn-engine-on' : 'xq-btn-secondary'
                 }`}
                 title="高亮白送威胁、可白吃目标与高危落点"
@@ -2317,7 +2317,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     next === 'sharp' ? '已切换：毒舌锐评教练' : next === 'classic' ? '已切换：国风温雅教练' : '白话教练已静音'
                   );
                 }}
-                className="min-h-[32px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <MessageSquareQuote className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                 <span>
@@ -2329,7 +2329,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setStyleModalOpen(true)}
-              className="min-h-[32px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Compass className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
               <span>棋风·</span>
@@ -2349,7 +2349,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
           return (
             <div
-              className="w-full max-w-[540px] mx-auto px-3 py-2 rounded-xl border xq-elevated flex items-start gap-2.5 text-xs"
+              className="xq-board-stage px-3 py-2 rounded-xl border xq-elevated flex items-start gap-2.5 text-xs"
               style={{
                 borderColor: hasThreatAlert
                   ? 'var(--xq-radar-warn)'
@@ -2420,7 +2420,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 棋规违例事前预警 */}
         {turnFoulRisk && (
           <div
-            className="w-full max-w-[540px] mx-auto px-3 py-1.5 rounded-xl border flex items-center gap-2 xq-elevated text-xs"
+            className="xq-board-stage px-3 py-1.5 rounded-xl border flex items-center gap-2 xq-elevated text-xs"
             style={{ borderColor: 'var(--xq-eval-red)' }}
           >
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
@@ -2433,14 +2433,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 二次确认落子提醒 */}
         {pendingTapTarget && (
           <div
-            className="w-full max-w-[540px] mx-auto px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
+            className="xq-board-stage px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
           >
             <span className="xq-text-primary">再次点击琥珀圈目标交点即可确认落子</span>
             <button
               type="button"
               onClick={() => setPendingTapTarget(null)}
-              className="px-2 py-0.5 rounded-md xq-btn-secondary text-[11px] cursor-pointer whitespace-nowrap"
+              className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
             >
               取消选择
             </button>
@@ -2450,7 +2450,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 试下分支沙盒状态条（带教复盘期间隐藏普通回看提示） */}
         {sandboxBranch ? (
           <div
-            className="w-full max-w-[540px] mx-auto px-3 py-1.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 xq-elevated text-xs"
+            className="xq-board-stage px-3 py-1.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 xq-elevated text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
           >
             <div className="flex items-center gap-1.5 min-w-0">
@@ -2463,14 +2463,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleCommitSandboxToMainline}
-                className="px-2.5 py-1 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
               >
                 覆盖为主线
               </button>
               <button
                 type="button"
                 onClick={handleExitSandbox}
-                className="px-2.5 py-1 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
               >
                 退出沙盒回主线
               </button>
@@ -2480,7 +2480,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           !guidedActive &&
           activePly < moves.length && (
             <div
-              className="w-full max-w-[540px] mx-auto px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
+              className="xq-board-stage px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
               style={{ borderColor: 'var(--xq-accent-gold)' }}
             >
               <span className="xq-text-primary truncate">
@@ -2492,7 +2492,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   setActivePly(moves.length);
                   setPendingTapTarget(null);
                 }}
-                className="px-2.5 py-1 rounded-lg xq-btn-primary text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 回到最新
               </button>
@@ -2503,7 +2503,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* P0-A 带教复盘（错招原局重走交互条） */}
         {guidedActive && currentGuidedNode && (
           <div
-            className="w-full max-w-[540px] mx-auto p-3 rounded-xl border xq-elevated flex flex-col gap-2"
+            className="xq-board-stage p-3 rounded-xl border xq-elevated flex flex-col gap-2"
             style={{
               borderColor:
                 guidedReplay.status === 'resolved' ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)',
@@ -2523,7 +2523,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   setActivePly(moves.length);
                   setSelectedSquare(null);
                 }}
-                className="px-2.5 py-1 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
               >
                 退出带教
               </button>
@@ -2553,7 +2553,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                           : prev
                       )
                     }
-                    className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                    className="min-h-[42px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                   >
                     查看正着指示
                   </button>
@@ -2584,7 +2584,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                       checking: false,
                     });
                   }}
-                  className="min-h-[38px] px-3.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="min-h-[42px] px-3.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   {guidedReplay.currentIndex + 1 >= guidedReplay.nodes.length ? '完成带教复盘' : '下一关键手'}
                 </button>
@@ -2596,7 +2596,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 晋级大吉贺卡 */}
         {!isZenMode && promotedBanner && (
           <div
-            className="w-full max-w-[540px] mx-auto p-3 rounded-xl border xq-elevated flex items-center justify-between gap-2"
+            className="xq-board-stage p-3 rounded-xl border xq-elevated flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -2613,7 +2613,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setPromotedBanner(null)}
-              className="px-2.5 py-1 rounded-lg xq-btn-secondary text-[11px] cursor-pointer shrink-0"
+              className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] cursor-pointer shrink-0"
             >
               收起
             </button>
@@ -2623,7 +2623,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 终局状态条（含带教复盘 CTA 与护航首胜反馈） */}
         {endState && !sandboxBranch && !guidedActive && (
           <div
-            className="w-full max-w-[540px] mx-auto p-2.5 sm:p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 xq-elevated"
+            className="xq-board-stage p-2.5 sm:p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 xq-elevated"
             style={{
               borderColor:
                 escortMode && endState.winner === humanCamp ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
@@ -2662,7 +2662,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   type="button"
                   disabled={isReviewing}
                   onClick={() => void handleStartGuidedReplay()}
-                  className="px-2.5 py-1.5 rounded-lg xq-btn-engine-on text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                  className="min-h-[40px] px-2.5 rounded-lg xq-btn-engine-on text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
                   <span>{isReviewing ? '复盘中…' : '带教复盘'}</span>
@@ -2672,7 +2672,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setStyleModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Compass className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
                   <span>棋风名片</span>
@@ -2684,7 +2684,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     type="button"
                     disabled={isExportingGif}
                     onClick={handleExportGif}
-                    className="px-2.5 py-1.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                   >
                     <Film className="w-3.5 h-3.5" />
                     <span className="tabular-nums">{isExportingGif ? `${gifProgress}%` : 'GIF'}</span>
@@ -2693,7 +2693,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     type="button"
                     disabled={isExportingReport}
                     onClick={handleExportReport}
-                    className="px-2.5 py-1.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                   >
                     <ImageDown className="w-3.5 h-3.5" />
                     <span>战报</span>
@@ -2709,7 +2709,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     onUpdatePrefs({ blunderGuardEnabled: false });
                     startNewGame('ai', 'red', 'none', prefs.clockPreset, 'novice', false, false);
                   }}
-                  className="px-3 py-1.5 rounded-lg xq-btn-engine-on text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] px-3 rounded-lg xq-btn-engine-on text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   开启正式分先对局
                 </button>
@@ -2717,7 +2717,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => startNewGame()}
-                  className="px-3 py-1.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   再来一局
                 </button>
@@ -2727,7 +2727,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         )}
 
         {/* 拇指热区操作带 */}
-        <div className="w-full max-w-[540px] mx-auto grid grid-cols-6 gap-1.5">
+        <div className="xq-board-stage grid grid-cols-6 gap-1 sm:gap-1.5">
           <button
             type="button"
             disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0) || isBotThinking}
@@ -2823,7 +2823,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {/* 桌面端对局辅助控制（静心模式隐藏） */}
         {!isZenMode && (
-          <div className="hidden lg:flex w-full max-w-[540px] mx-auto items-center justify-between gap-2 text-xs">
+          <div className="hidden lg:flex xq-board-stage items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -3030,7 +3030,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                       key={c}
                       type="button"
                       onClick={() => setHumanCamp(c)}
-                      className={`min-h-[42px] rounded-xl text-xs font-semibold cursor-pointer ${
+                      className={`min-h-[44px] rounded-xl text-xs font-semibold cursor-pointer ${
                         humanCamp === c ? 'xq-btn-primary' : 'xq-btn-secondary'
                       }`}
                     >
@@ -3053,7 +3053,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                           setIsPromotionTrial(false);
                           onUpdatePrefs({ difficulty: profile.id });
                         }}
-                        className={`py-2 px-1.5 rounded-xl text-center cursor-pointer ${
+                        className={`min-h-[48px] py-2 px-1.5 rounded-xl text-center cursor-pointer ${
                           active ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
                         }`}
                       >
@@ -3087,7 +3087,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     if (id !== 'none') setIsPromotionTrial(false);
                     setHandicap(id);
                   }}
-                  className={`min-h-[42px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[44px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
                     handicap === id ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
                   }`}
                 >
@@ -3105,7 +3105,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   key={cid}
                   type="button"
                   onClick={() => onUpdatePrefs({ clockPreset: cid })}
-                  className={`min-h-[42px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[44px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
                     prefs.clockPreset === cid ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
                   }`}
                 >
@@ -3358,7 +3358,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 setPendingBlunderGuard(null);
                 commitMove(fromRow, fromCol, toRow, toCol);
               }}
-              className="w-full min-h-[34px] text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
+              className="w-full min-h-[44px] text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
             >
               本局不再弹出拦截提醒（并执行此步）
             </button>

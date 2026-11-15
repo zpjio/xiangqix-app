@@ -291,14 +291,14 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           <button
             type="button"
             onClick={onExitToLibrary}
-            className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>返回开局库</span>
           </button>
 
-          <div className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
-            零基础破冰 · 已通关 {completedTotal}/{ONBOARDING_LESSONS.length} 关
+          <div className="text-xs xq-text-muted font-mono-tabular truncate min-w-0">
+            破冰 · {completedTotal}/{ONBOARDING_LESSONS.length} 关
           </div>
         </div>
 
@@ -490,7 +490,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
               type="button"
               disabled={lessonIndex === 0}
               onClick={() => setLessonIndex((i) => Math.max(0, i - 1))}
-              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>上一关</span>
@@ -499,7 +499,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
               type="button"
               disabled={isLastLesson}
               onClick={() => setLessonIndex((i) => Math.min(ONBOARDING_LESSONS.length - 1, i + 1))}
-              className="min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
             >
               <span>下一关</span>
               <ChevronRight className="w-3.5 h-3.5" />
