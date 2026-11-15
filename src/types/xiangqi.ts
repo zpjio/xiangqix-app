@@ -279,3 +279,60 @@ export interface UserPreferences {
   difficulty: DifficultyLevel;
   clockPreset: ClockPresetId;
 }
+
+export type AccountAuthMethod = 'phone' | 'email' | 'desktop-qr';
+export type MembershipTier = 'free' | 'pro';
+export type BillingCycle = 'monthly' | 'yearly';
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'conflict' | 'offline';
+export type DevicePlatform = 'web' | 'desktop-mac' | 'desktop-win' | 'mobile';
+
+export interface LinkedDevice {
+  id: string;
+  name: string;
+  platform: DevicePlatform;
+  appLabel: string;
+  lastActiveAt: number;
+  isCurrent: boolean;
+  locationHint: string;
+}
+
+export interface AccountProfile {
+  uid: string;
+  nickname: string;
+  sealChar: string;
+  authMethod: AccountAuthMethod;
+  identifierMask: string;
+  createdAt: number;
+}
+
+export interface MembershipState {
+  tier: MembershipTier;
+  billingCycle: BillingCycle;
+  expiresAt: number | null;
+  redeemedCodes: string[];
+}
+
+export interface SyncConflictPreview {
+  sourceDeviceName: string;
+  remoteElo: number;
+  remoteSavedGamesCount: number;
+  remoteSolvedPuzzlesCount: number;
+  detectedAt: number;
+}
+
+export interface CloudSyncState {
+  status: SyncStatus;
+  lastSyncedAt: number | null;
+  pendingChangesCount: number;
+  syncPrefsToCloud: boolean;
+  devices: LinkedDevice[];
+  conflict: SyncConflictPreview | null;
+}
+
+export interface AccountSessionState {
+  isLoggedIn: boolean;
+  profile: AccountProfile | null;
+  membership: MembershipState;
+  sync: CloudSyncState;
+}
+

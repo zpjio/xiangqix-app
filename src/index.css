@@ -790,6 +790,21 @@ html[data-theme="dark"] [data-board-material="qinghua"] {
   animation: mateSubtitleFade 380ms cubic-bezier(0.16, 1, 0.3, 1) 460ms both;
 }
 
+@keyframes drawerSlideRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-drawer-right {
+  animation: drawerSlideRight 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -799,3 +814,4 @@ html[data-theme="dark"] [data-board-material="qinghua"] {
     transition-duration: 0.01ms !important;
   }
 }
+

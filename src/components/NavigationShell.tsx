@@ -1,16 +1,22 @@
 import React from 'react';
-import { BookOpen, Compass, Eye, Moon, PenTool, SlidersHorizontal, Sun, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
-import { AppTheme, MobileTab } from '../types/xiangqi';
+import { AlertTriangle, BookOpen, Compass, Eye, Moon, PenTool, SlidersHorizontal, Sun, Swords, Trophy, User, Volume2, VolumeX } from 'lucide-react';
+import { AppTheme, MobileTab, SyncStatus } from '../types/xiangqi';
 
 interface NavigationShellProps {
   activeTab: MobileTab;
   theme: AppTheme;
   soundEnabled: boolean;
   isOnline: boolean;
+  isLoggedIn: boolean;
+  nickname?: string;
+  sealChar?: string;
+  isPro?: boolean;
+  syncStatus?: SyncStatus;
   onChangeTab: (tab: MobileTab) => void;
   onCycleTheme: () => void;
   onToggleSound: () => void;
   onOpenSettings: () => void;
+  onOpenAccount: () => void;
   children: React.ReactNode;
 }
 
@@ -26,10 +32,16 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   theme,
   soundEnabled,
   isOnline,
+  isLoggedIn,
+  nickname,
+  sealChar,
+  isPro = false,
+  syncStatus = 'idle',
   onChangeTab,
   onCycleTheme,
   onToggleSound,
   onOpenSettings,
+  onOpenAccount,
   children,
 }) => {
   const themeLabel = theme === 'eyecare' ? '护眼' : theme === 'light' ? '浅色' : '夜案';
@@ -81,7 +93,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: 系统快捷控件 */}
+          {/* Zone 3: 系统快捷控件 + 印章个人中心入口 */}
           <div className="flex items-center gap-1.5 shrink-0">
             {!isOnline && (
               <span className="text-[11px] font-medium px-2 py-0.5 rounded-md xq-elevated xq-text-secondary whitespace-nowrap">
@@ -104,7 +116,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               type="button"
               onClick={onCycleTheme}
               aria-label={`切换主题，当前${themeLabel}`}
-              className="min-h-[38px] sm:min-h-[40px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[38px] sm:min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Moon className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -113,7 +125,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               ) : (
                 <Eye className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
               )}
-              <span>{themeLabel}</span>
+              <span className="hidden min-[390px]:inline">{themeLabel}</span>
             </button>
             <button
               type="button"
@@ -122,6 +134,36 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              aria-label={isLoggedIn ? `打开个人中心（${nickname || '棋友'}）` : '登录或打开个人中心'}
+              className="min-h-[38px] sm:min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {isLoggedIn ? (
+                <>
+                  <span
+                    className="w-5 h-5 sm:w-6 sm:h-6 rounded-[5px] inline-flex items-center justify-center text-[11px] sm:text-xs font-serif-sc font-bold shrink-0"
+                    style={{
+                      backgroundColor: 'var(--xq-eval-red)',
+                      color: 'var(--xq-text-on-accent)',
+                      boxShadow: isPro ? '0 0 0 1.5px var(--xq-accent-gold)' : undefined,
+                    }}
+                  >
+                    {sealChar || '棋'}
+                  </span>
+                  <span className="hidden sm:inline max-w-[72px] truncate">{nickname || '棋友'}</span>
+                  {syncStatus === 'conflict' && (
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-radar-warn)' }} />
+                  )}
+                </>
+              ) : (
+                <>
+                  <User className="w-3.5 h-3.5 xq-text-secondary shrink-0" />
+                  <span>登录</span>
+                </>
+              )}
             </button>
           </div>
         </div>

@@ -5,9 +5,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChallengeWorkspace } from './components/ChallengeWorkspace';
+import { LoginModal } from './components/LoginModal';
 import { NavigationShell } from './components/NavigationShell';
 import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
 import { OpeningWorkspace } from './components/OpeningWorkspace';
+import { PersonalCenterDrawer, PersonalCenterSection } from './components/PersonalCenterDrawer';
 import { ExternalLoadPayload, PlayWorkspace } from './components/PlayWorkspace';
 import { SettingsModal } from './components/SettingsModal';
 import { StudioWorkspace } from './components/StudioWorkspace';
@@ -15,7 +17,10 @@ import { recordDailyPuzzleSolve } from './data/dailyPuzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
+  AccountAuthMethod,
+  AccountSessionState,
   AppTheme,
+  BillingCycle,
   ChessStyleProfile,
   DifficultyLevel,
   MistakePuzzleItem,
@@ -25,6 +30,14 @@ import {
   UserPreferences,
   UserProgress,
 } from './types/xiangqi';
+import {
+  buildLoginSession,
+  createSimulatedDesktopDevice,
+  detectCurrentDevice,
+  generateMockSyncConflict,
+  loadAccountSession,
+  saveAccountSession,
+} from './utils/accountSession';
 import { DuelSharePayload, extractDuelFromTextOrUrl } from './utils/shareProtocol';
 import {
   loadPreferences,
@@ -50,6 +63,12 @@ export default function App() {
   const progressRef = useRef(progress);
   progressRef.current = progress;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountSession, setAccountSession] = useState<AccountSessionState>(() => loadAccountSession());
+  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
+  const [accountInitialSection, setAccountInitialSection] = useState<PersonalCenterSection>('card');
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const syncTimerRef = useRef<number | null>(null);
+  const hasMountedProgressRef = useRef(false);
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
   const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
   const [autoOpenOnboardingToken, setAutoOpenOnboardingToken] = useState(0);
@@ -73,7 +92,46 @@ export default function App() {
 
   useEffect(() => {
     saveProgress(progress);
-  }, [progress]);
+    if (!hasMountedProgressRef.current) {
+      hasMountedProgressRef.current = true;
+      return;
+    }
+    setAccountSession((prev) => {
+      if (!prev.isLoggedIn) return prev;
+      if (!isOnline) {
+        return {
+          ...prev,
+          sync: {
+            ...prev.sync,
+            status: 'offline',
+            pendingChangesCount: prev.sync.pendingChangesCount + 1,
+          },
+        };
+      }
+      if (prev.sync.status === 'conflict') return prev;
+      return {
+        ...prev,
+        sync: {
+          ...prev.sync,
+          status: 'synced',
+          lastSyncedAt: Date.now(),
+          pendingChangesCount: 0,
+        },
+      };
+    });
+  }, [progress, isOnline]);
+
+  useEffect(() => {
+    saveAccountSession(accountSession);
+  }, [accountSession]);
+
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setPrefs((prev) => ({ ...prev, ...patch }));
@@ -372,16 +430,224 @@ export default function App() {
     [handleOpenOnboarding, handleStartEscortMatch]
   );
 
+  const handleOpenAccount = useCallback((section: PersonalCenterSection = 'card') => {
+    setAccountInitialSection(section);
+    setAccountDrawerOpen(true);
+  }, []);
+
+  const handleLoginSuccess = useCallback(
+    (payload: { authMethod: AccountAuthMethod; rawIdentifier: string; nickname?: string }) => {
+      setAccountSession((prev) => buildLoginSession(prev, { ...payload, isOnline }));
+      setLoginModalOpen(false);
+      setAccountInitialSection('card');
+      setAccountDrawerOpen(true);
+    },
+    [isOnline]
+  );
+
+  const handleUpdateAccountProfile = useCallback((patch: { nickname: string; sealChar: string }) => {
+    setAccountSession((prev) => {
+      if (!prev.profile) return prev;
+      return {
+        ...prev,
+        profile: {
+          ...prev.profile,
+          nickname: patch.nickname,
+          sealChar: patch.sealChar,
+        },
+      };
+    });
+  }, []);
+
+  const handleTriggerSync = useCallback(() => {
+    setAccountSession((prev) => ({
+      ...prev,
+      sync: { ...prev.sync, status: 'syncing' },
+    }));
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      setAccountSession((prev) => ({
+        ...prev,
+        sync: {
+          ...prev.sync,
+          status: isOnline ? 'synced' : 'offline',
+          lastSyncedAt: isOnline ? Date.now() : prev.sync.lastSyncedAt,
+          pendingChangesCount: isOnline ? 0 : Math.max(1, prev.sync.pendingChangesCount),
+          conflict: null,
+        },
+      }));
+    }, 520);
+  }, [isOnline]);
+
+  const handleToggleSyncPrefs = useCallback((enabled: boolean) => {
+    setAccountSession((prev) => ({
+      ...prev,
+      sync: { ...prev.sync, syncPrefsToCloud: enabled },
+    }));
+  }, []);
+
+  const handleSimulateConflict = useCallback(() => {
+    setAccountSession((prev) => ({
+      ...prev,
+      sync: {
+        ...prev.sync,
+        status: 'conflict',
+        conflict: generateMockSyncConflict(progressRef.current, prev.sync.devices),
+      },
+    }));
+  }, []);
+
+  const handleResolveConflict = useCallback(
+    (strategy: 'merge' | 'cloud-override') => {
+      const conflict = accountSession.sync.conflict;
+      if (conflict) {
+        setProgress((prev) => {
+          const targetElo =
+            strategy === 'merge'
+              ? Math.max(prev.rankProfile.elo, conflict.remoteElo)
+              : conflict.remoteElo;
+          const delta = targetElo - prev.rankProfile.elo;
+          return {
+            ...prev,
+            rankProfile: {
+              ...prev.rankProfile,
+              elo: targetElo,
+              peakElo: Math.max(prev.rankProfile.peakElo, targetElo),
+              rankedGames: prev.rankProfile.rankedGames + 1,
+              wins: delta > 0 ? prev.rankProfile.wins + 1 : prev.rankProfile.wins,
+              lastDelta: delta !== 0 ? delta : prev.rankProfile.lastDelta,
+            },
+          };
+        });
+      }
+      setAccountSession((prev) => ({
+        ...prev,
+        sync: {
+          ...prev.sync,
+          status: isOnline ? 'synced' : 'offline',
+          lastSyncedAt: isOnline ? Date.now() : prev.sync.lastSyncedAt,
+          pendingChangesCount: 0,
+          conflict: null,
+        },
+      }));
+    },
+    [accountSession.sync.conflict, isOnline]
+  );
+
+  const handleRemoveDevice = useCallback((deviceId: string) => {
+    setAccountSession((prev) => ({
+      ...prev,
+      sync: {
+        ...prev.sync,
+        devices: prev.sync.devices.filter((d) => d.id !== deviceId || d.isCurrent),
+      },
+    }));
+  }, []);
+
+  const handleAddSimulatedDesktop = useCallback(() => {
+    setAccountSession((prev) => ({
+      ...prev,
+      sync: {
+        ...prev.sync,
+        devices: [
+          ...prev.sync.devices.filter((d) => d.isCurrent),
+          createSimulatedDesktopDevice(),
+          ...prev.sync.devices.filter((d) => !d.isCurrent),
+        ].slice(0, 6),
+      },
+    }));
+  }, []);
+
+  const handleSetBillingCycle = useCallback((cycle: BillingCycle) => {
+    setAccountSession((prev) => ({
+      ...prev,
+      membership: { ...prev.membership, billingCycle: cycle },
+    }));
+  }, []);
+
+  const handleToggleMembershipTier = useCallback((tier: 'free' | 'pro') => {
+    setAccountSession((prev) => {
+      if (!prev.isLoggedIn && tier === 'pro') return prev;
+      return {
+        ...prev,
+        membership: {
+          ...prev.membership,
+          tier,
+          expiresAt:
+            tier === 'pro'
+              ? prev.membership.expiresAt || Date.now() + 365 * 24 * 60 * 60 * 1000
+              : null,
+        },
+      };
+    });
+  }, []);
+
+  const handleRedeemMembershipCode = useCallback((months: number, code: string) => {
+    const addMs = months * 30 * 24 * 60 * 60 * 1000;
+    setAccountSession((prev) => {
+      if (!prev.isLoggedIn || prev.membership.redeemedCodes.includes(code)) {
+        return prev;
+      }
+      const baseExpiry =
+        prev.membership.expiresAt && prev.membership.expiresAt > Date.now()
+          ? prev.membership.expiresAt
+          : Date.now();
+      return {
+        ...prev,
+        membership: {
+          ...prev.membership,
+          tier: 'pro',
+          expiresAt: baseExpiry + addMs,
+          redeemedCodes: [code, ...prev.membership.redeemedCodes],
+        },
+      };
+    });
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    setAccountSession((prev) => ({
+      ...prev,
+      isLoggedIn: false,
+      profile: null,
+      membership: {
+        ...prev.membership,
+        tier: 'free',
+        expiresAt: null,
+        redeemedCodes: [],
+      },
+      sync: {
+        ...prev.sync,
+        status: 'idle',
+        lastSyncedAt: null,
+        pendingChangesCount: 0,
+        conflict: null,
+        devices: [detectCurrentDevice()],
+      },
+    }));
+  }, []);
+
   return (
     <NavigationShell
       activeTab={activeTab}
       theme={prefs.theme}
       soundEnabled={prefs.soundEnabled}
       isOnline={isOnline}
+      isLoggedIn={accountSession.isLoggedIn}
+      nickname={accountSession.profile?.nickname}
+      sealChar={accountSession.profile?.sealChar}
+      isPro={accountSession.membership.tier === 'pro'}
+      syncStatus={accountSession.sync.status}
       onChangeTab={setActiveTab}
       onCycleTheme={handleCycleTheme}
       onToggleSound={handleToggleSound}
       onOpenSettings={() => setSettingsOpen(true)}
+      onOpenAccount={() => handleOpenAccount('card')}
     >
       <div className={activeTab === 'play' ? 'block' : 'hidden'}>
         <PlayWorkspace
@@ -463,6 +729,37 @@ export default function App() {
         onUpdatePrefs={handleUpdatePrefs}
         onImportBackup={handleImportBackup}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <PersonalCenterDrawer
+        open={accountDrawerOpen}
+        isOnline={isOnline}
+        session={accountSession}
+        progress={progress}
+        initialSection={accountInitialSection}
+        suppressEscape={loginModalOpen}
+        onClose={() => setAccountDrawerOpen(false)}
+        onOpenLogin={() => setLoginModalOpen(true)}
+        onUpdateProfile={handleUpdateAccountProfile}
+        onTriggerSync={handleTriggerSync}
+        onToggleSyncPrefs={handleToggleSyncPrefs}
+        onSimulateConflict={handleSimulateConflict}
+        onResolveConflict={handleResolveConflict}
+        onRemoveDevice={handleRemoveDevice}
+        onAddSimulatedDesktop={handleAddSimulatedDesktop}
+        onSetBillingCycle={handleSetBillingCycle}
+        onToggleMembershipTier={handleToggleMembershipTier}
+        onRedeemMembershipCode={handleRedeemMembershipCode}
+        onLogout={handleLogout}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onNavigateTab={setActiveTab}
+      />
+
+      <LoginModal
+        open={loginModalOpen}
+        progress={progress}
+        onClose={() => setLoginModalOpen(false)}
+        onLoginSuccess={handleLoginSuccess}
       />
 
       <NewcomerTriageModal
