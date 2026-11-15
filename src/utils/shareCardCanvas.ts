@@ -476,18 +476,18 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = 'bold 30px "Noto Serif SC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(params.mystery ? '擂' : '象', 76, 77);
+  ctx.fillText(params.mystery ? '解' : '象', 76, 77);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 30px "Noto Serif SC", serif';
-  const mainTitle = params.mystery ? `${params.title || '残局擂台'} · 红先几步绝杀？` : params.title || '象棋X · 约战邀局';
+  const mainTitle = params.mystery ? `${params.title || '悬念残局'} · 红先几步绝杀？` : params.title || '象棋X · 局面拆招卡';
   ctx.fillText(mainTitle, 118, 76, W - 168);
 
   ctx.fillStyle = params.mystery ? '#9E2623' : '#6C6254';
   ctx.font = '600 18px "PingFang SC", sans-serif';
-  ctx.fillText(params.mystery ? '答案已隐藏 · 扫码敢来破局吗' : params.subtitle, 118, 104, W - 168);
+  ctx.fillText(params.mystery ? '答案已隐藏 · 扫码独立推演破局' : params.subtitle, 118, 104, W - 168);
 
   drawMiniBoardForPoster(ctx, params.board, params.flipped, params.boardMaterial, 112, 138, 596, 656);
 
@@ -510,7 +510,7 @@ export async function shareOrDownloadDuelPoster(params: {
 
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
-  ctx.fillText(params.mystery ? '扫码进入悬念残局擂台' : '微信 / 相机扫码直达摆盘拆招', 320, footY + 78, W - 360);
+  ctx.fillText(params.mystery ? '扫码进入悬念残局自测' : '微信 / 相机扫码直达摆盘拆招', 320, footY + 78, W - 360);
 
   ctx.fillStyle = '#584F42';
   ctx.font = '500 18px "PingFang SC", sans-serif';
@@ -524,7 +524,7 @@ export async function shareOrDownloadDuelPoster(params: {
   if (params.rankLabel) {
     ctx.fillStyle = '#9E681B';
     ctx.font = '600 20px "Noto Serif SC", serif';
-    ctx.fillText(`${params.mystery ? '设擂棋手段位' : '发起棋手段位'}：${params.rankLabel}`, 320, footY + 174);
+    ctx.fillText(`${params.mystery ? '出题棋手自测' : '分享棋手自测'}：${params.rankLabel}`, 320, footY + 174);
   }
 
   ctx.fillStyle = '#756A5A';
@@ -633,10 +633,10 @@ export async function shareOrDownloadDailyStreakCard(params: {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
-  ctx.fillText('扫码同台迎战今日杀局', 290, footY + 90);
+  ctx.fillText('扫码载入今日杀局自测', 290, footY + 90);
   ctx.fillStyle = '#584F42';
   ctx.font = '500 19px "PingFang SC", sans-serif';
-  ctx.fillText('全球日历同题残局，看看你能几步擒王', 290, footY + 132);
+  ctx.fillText('每日同题残局训练，看看你能几步破局', 290, footY + 132);
   ctx.fillStyle = '#756A5A';
   ctx.font = '500 16px "PingFang SC", sans-serif';
   ctx.fillText('象棋X · 每天三分钟保持敏锐杀气', 290, footY + 182);

@@ -10,7 +10,6 @@ interface NavigationShellProps {
   isLoggedIn: boolean;
   nickname?: string;
   sealChar?: string;
-  isPro?: boolean;
   syncStatus?: SyncStatus;
   onChangeTab: (tab: MobileTab) => void;
   onCycleTheme: () => void;
@@ -35,7 +34,6 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   isLoggedIn,
   nickname,
   sealChar,
-  isPro = false,
   syncStatus = 'idle',
   onChangeTab,
   onCycleTheme,
@@ -144,11 +142,10 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               {isLoggedIn ? (
                 <>
                   <span
-                    className="w-5 h-5 sm:w-6 sm:h-6 rounded-[5px] inline-flex items-center justify-center text-[11px] sm:text-xs font-serif-sc font-bold shrink-0"
+                    className="w-5 h-5 sm:w-6 sm:h-6 rounded-[5px] inline-flex items-center justify-center text-[11px] sm:text-xs font-serif-sc font-bold shrink-0 shadow-xs"
                     style={{
                       backgroundColor: 'var(--xq-eval-red)',
                       color: 'var(--xq-text-on-accent)',
-                      boxShadow: isPro ? '0 0 0 1.5px var(--xq-accent-gold)' : undefined,
                     }}
                   >
                     {sealChar || '棋'}

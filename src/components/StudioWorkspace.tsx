@@ -515,19 +515,19 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 disabled={!setupValidation.valid}
                 onClick={() =>
                   setShareTarget({
-                    title: '研盘自摆约战局',
+                    title: '研盘自摆局面',
                     subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
                     fen: setupFen,
                     movesIccs: [],
-                    redName: '攻擂红方',
-                    blackName: '守擂黑方',
+                    redName: '红方',
+                    blackName: '黑方',
                     board: setupBoard,
                   })
                 }
                 className="w-full min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
               >
                 <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>生成约战二维码与口令</span>
+                <span>生成局面二维码与口令</span>
               </button>
             </div>
           </aside>
@@ -586,7 +586,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               value={importInput}
               onChange={(e) => setImportInput(e.target.value)}
               rows={9}
-              placeholder="支持【象棋X·约战令】口令/链接、标准中国象棋 FEN（如 3k5/... w - - 0 1）或中文纵线记谱 PGN（如 1. 炮二平五 炮8平5 ...）"
+              placeholder="支持【象棋X·棋谱局面】口令/链接、标准中国象棋 FEN（如 3k5/... w - - 0 1）或中文纵线记谱 PGN（如 1. 炮二平五 炮8平5 ...）"
               className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             />
@@ -849,7 +849,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                             board: parseFen(item.baseFen).board,
                           })
                         }
-                        aria-label={`生成 ${item.title} 约战二维码`}
+                        aria-label={`生成 ${item.title} 局面二维码`}
                         className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
                       >
                         <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />

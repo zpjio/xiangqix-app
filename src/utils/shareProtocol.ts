@@ -95,11 +95,11 @@ export function buildDuelCommandText(payload: DuelSharePayload): {
 } {
   const token = encodeDuelToken(payload);
   const url = buildDuelShareUrl(token);
-  const label = payload.title || (payload.mode === 'mystery' ? '悬念残局挑战' : '残局约战');
+  const label = payload.title || (payload.mode === 'mystery' ? '悬念残局自测' : '棋局推演');
   const commandText =
     payload.mode === 'mystery'
-      ? `【象棋X·悬念擂台】《${label}》来试试几步能破局？点链接直接上手走：${url}（口令 ${token}）`
-      : `【象棋X·约战令】《${label}》打开链接或复制整段至「研盘→导入」即刻拆招：${token} ${url}`;
+      ? `【象棋X·悬念残局】《${label}》来试试几步能破局？点链接直接载入推演：${url}（口令 ${token}）`
+      : `【象棋X·棋谱局面】《${label}》打开链接或复制整段至「研盘→导入」即刻拆招：${token} ${url}`;
   return { token, url, commandText };
 }
 

@@ -259,8 +259,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     setStreakState(null);
     const virtualPuzzle: PuzzleChallenge = {
       id: 'mystery-challenge-live',
-      title: mysteryChallenge.title || '棋友悬念残局擂台',
-      source: mysteryChallenge.redName ? `${mysteryChallenge.redName} 设擂` : '棋友设擂',
+      title: mysteryChallenge.title || '悬念残局自测',
+      source: mysteryChallenge.redName ? `${mysteryChallenge.redName} 出题` : '棋友分享',
       category: 'tactics',
       difficulty: '绝杀',
       stars: 2,
@@ -1480,7 +1480,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
           <div className="text-right min-w-0">
             <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">
-              {isMysteryMode ? '悬念残局擂台 · ' : isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ` : ''}
+              {isMysteryMode ? '悬念残局 · ' : isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ` : ''}
               {activePuzzle.title}
             </div>
             <div className="text-[11px] xq-text-muted truncate">

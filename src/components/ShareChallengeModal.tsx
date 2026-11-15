@@ -143,7 +143,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title={isMystery ? '悬念残局挑战卡' : '残局口令与扫码约战'}
+      title={isMystery ? '悬念残局自测卡' : '局面口令与扫码导出'}
       closeLabel="关闭分享窗口"
       titleIcon={<QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
     >
@@ -157,7 +157,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
                 isMystery ? 'xq-btn-primary font-semibold' : 'xq-text-secondary'
               }`}
             >
-              悬念破局卡（隐藏答案）
+              悬念残局卡（隐藏答案）
             </button>
             <button
               type="button"
@@ -166,7 +166,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
                 !isMystery ? 'xq-btn-primary font-semibold' : 'xq-text-secondary'
               }`}
             >
-              常规局面约战
+              常规局面导出
             </button>
           </div>
         )}
@@ -175,7 +175,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
-              alt={isMystery ? '悬念残局二维码' : '约战二维码'}
+              alt={isMystery ? '悬念残局二维码' : '局面分享二维码'}
               className="w-40 h-40 sm:w-44 sm:h-44 rounded-xl border"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             />
@@ -189,8 +189,8 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </div>
           <div className="text-[11px] xq-text-muted text-center">
             {isMystery
-              ? '好友扫码后直接进入独立破阵擂台，隐藏参考着法，破局后方可揭晓'
-              : '好友手机扫码即可直接载入当前局面并拆招演练'}
+              ? '扫码后直接进入独立残局自测，隐藏参考着法，破局后方可揭晓'
+              : '手机或桌面端扫码即可载入当前局面并拆招演练'}
           </div>
         </div>
 
@@ -211,7 +211,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {copiedMode === 'cmd' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-4 h-4" />}
-            <span>{copiedMode === 'cmd' ? '口令已复制' : isMystery ? '复制挑战口令' : '复制约战口令'}</span>
+            <span>{copiedMode === 'cmd' ? '口令已复制' : isMystery ? '复制自测口令' : '复制局面口令'}</span>
           </button>
           <button
             type="button"
@@ -234,8 +234,8 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             {exportingPoster
               ? '正在合成海报…'
               : isMystery
-              ? '生成悬念残局挑战海报图'
-              : '生成带二维码约战海报图'}
+              ? '生成悬念残局自测海报'
+              : '生成带二维码局面海报'}
           </span>
         </button>
       </div>

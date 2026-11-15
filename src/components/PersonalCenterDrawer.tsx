@@ -6,8 +6,6 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
-  Crown,
-  Gift,
   Laptop,
   LogOut,
   Monitor,
@@ -23,7 +21,6 @@ import { getChessMbtiArchetype } from '../data/chessMbti';
 import { getRankForElo } from '../data/rankSystem';
 import {
   AccountSessionState,
-  BillingCycle,
   LinkedDevice,
   MobileTab,
   UserProgress,
@@ -31,10 +28,9 @@ import {
 import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
-  validateRedeemCode,
 } from '../utils/accountSession';
 
-export type PersonalCenterSection = 'card' | 'sync' | 'membership';
+export type PersonalCenterSection = 'card' | 'sync';
 
 interface PersonalCenterDrawerProps {
   open: boolean;
@@ -52,9 +48,6 @@ interface PersonalCenterDrawerProps {
   onResolveConflict: (strategy: 'merge' | 'cloud-override') => void;
   onRemoveDevice: (deviceId: string) => void;
   onAddSimulatedDesktop: () => void;
-  onSetBillingCycle: (cycle: BillingCycle) => void;
-  onToggleMembershipTier: (tier: 'free' | 'pro') => void;
-  onRedeemMembershipCode: (months: number, code: string) => void;
   onLogout: () => void;
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
@@ -76,9 +69,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onResolveConflict,
   onRemoveDevice,
   onAddSimulatedDesktop,
-  onSetBillingCycle,
-  onToggleMembershipTier,
-  onRedeemMembershipCode,
   onLogout,
   onOpenSettings,
   onNavigateTab,
@@ -89,8 +79,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [draftSeal, setDraftSeal] = useState('');
   const [profileErr, setProfileErr] = useState<string | null>(null);
 
-  const [redeemInput, setRedeemInput] = useState('');
-  const [redeemFeedback, setRedeemFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
 
@@ -103,7 +91,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     if (!open) {
       setIsEditingProfile(false);
       setProfileErr(null);
-      setRedeemFeedback(null);
       setSyncNotice(null);
       setConfirmLogout(false);
       return;
@@ -131,7 +118,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
   if (!open) return null;
 
-  const isPro = session.membership.tier === 'pro';
   const profile = session.profile;
 
   const startEditProfile = () => {
@@ -157,27 +143,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     setProfileErr(null);
   };
 
-  const handleSubmitRedeem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!session.isLoggedIn) {
-      setRedeemFeedback({ type: 'err', text: '请先登录账号，再兑换墨友 Pro 礼券' });
-      return;
-    }
-    const res = validateRedeemCode(redeemInput);
-    if (!res.ok) {
-      setRedeemFeedback({ type: 'err', text: res.error });
-      return;
-    }
-    const normalized = redeemInput.trim().toUpperCase();
-    if (session.membership.redeemedCodes.includes(normalized)) {
-      setRedeemFeedback({ type: 'err', text: '该体验码在本账号已核销，如需重新对比请使用上方开通按钮' });
-      return;
-    }
-    onRedeemMembershipCode(res.months, normalized);
-    setRedeemInput('');
-    setRedeemFeedback({ type: 'ok', text: `已激活：${res.label}` });
-  };
-
   const renderDeviceIcon = (platform: LinkedDevice['platform']) => {
     if (platform === 'mobile') return Smartphone;
     if (platform === 'desktop-mac' || platform === 'desktop-win') return Laptop;
@@ -189,16 +154,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: CloudOff,
         color: 'var(--xq-text-muted)',
-        title: '尚未登录账号',
-        detail: '登录后可自动同步本地棋谱、段位与错题复习进度至桌面端',
+        title: '尚未登录云端账号',
+        detail: '登录后可自动将珍藏棋谱、错题本与训练进度与桌面客户端实时互通',
       };
     }
     if (session.sync.status === 'syncing') {
       return {
         icon: RefreshCw,
         color: 'var(--xq-accent-gold)',
-        title: '正在与云端书房校验合并...',
-        detail: '采用增量补丁与幂等规则，确保不会覆盖本地对局',
+        title: '正在与桌面端云档案校验合并...',
+        detail: '采用增量合并规则，确保本地棋谱与错题记录安全对齐',
         spinning: true,
       };
     }
@@ -207,7 +172,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         icon: AlertTriangle,
         color: 'var(--xq-radar-warn)',
         title: `检测到多端版本冲突（来自 ${session.sync.conflict.sourceDeviceName}）`,
-        detail: '桌面端存在新产生的对局与残局进度，请在下方选择融合方式',
+        detail: '桌面端存在新产生的复盘与残局记录，请在下方选择合并策略',
       };
     }
     if (!isOnline || session.sync.status === 'offline') {
@@ -215,7 +180,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         icon: CloudOff,
         color: 'var(--xq-accent-amber)',
         title: `离线模式 · 待传变更 ${Math.max(1, session.sync.pendingChangesCount)} 项`,
-        detail: '所有落子与复盘已安全保存本机，联网后将自动续传',
+        detail: '所有练习与摆盘已安全保存本机，联网后将自动续传至桌面端',
       };
     }
     if (session.sync.status === 'synced') {
@@ -223,14 +188,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         icon: CheckCircle2,
         color: 'var(--xq-accent-jade)',
         title: `已云端备份 · ${formatSyncRelativeTime(session.sync.lastSyncedAt)}`,
-        detail: `已关联 ${session.sync.devices.length} 台设备 · 桌面版可随时拉取最新档案`,
+        detail: `已关联 ${session.sync.devices.length} 台设备 · 桌面版可随时拉取最新书房档案`,
       };
     }
     return {
       icon: Cloud,
       color: 'var(--xq-accent-gold)',
-      title: '本地与云端就绪',
-      detail: '点击下方按钮可立即触发一次双向增量校对',
+      title: '本地与云端书房就绪',
+      detail: '点击下方按钮可立即触发一次 Web 与桌面端双向增量校对',
     };
   };
 
@@ -238,16 +203,15 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const SyncIcon = syncSummary.icon;
 
   const sectionTabs: { id: PersonalCenterSection; label: string }[] = [
-    { id: 'card', label: '棋力名片' },
-    { id: 'sync', label: '云与设备' },
-    { id: 'membership', label: '墨友会员' },
+    { id: 'card', label: '学习档案' },
+    { id: 'sync', label: '云同步与设备' },
   ];
 
-  const comparisonRows: { feature: string; free: string; pro: string }[] = [
-    { feature: '本地 6 档棋力引擎 & 棋风陪练', free: '永久全开', pro: '永久全开' },
-    { feature: 'Web 与桌面端自动云同步', free: '手动导出文件', pro: '自动增量互通' },
-    { feature: '错题本间隔复习与深度复盘', free: '近 20 道错题', pro: '无限容量 · 深度报告' },
-    { feature: '典藏棋具（楠木 / 羊脂玉 / 金印）', free: '基础宣纸体验', pro: '全套工艺解锁' },
+  const syncScopeItems: { label: string; count: string; detail: string }[] = [
+    { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '对弈保存与研盘自摆棋谱' },
+    { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
+    { label: '残局与开局训练', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与开局掌握度' },
+    { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '人机自测段位成长与四维棋风画像' },
   ];
 
   return (
@@ -275,7 +239,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <div className="min-w-0">
-            <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">个人书房与账号中心</h2>
+            <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">个人书房与云同步中心</h2>
           </div>
           <button
             type="button"
@@ -303,9 +267,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   客
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-bold xq-text-primary truncate">本地游客档案</div>
+                  <div className="text-sm font-bold xq-text-primary truncate">本机离线档案</div>
                   <div className="text-[11px] xq-text-secondary mt-0.5 truncate">
-                    当前战绩与棋谱仅存本机 · 登录即刻上云
+                    登录即可与桌面端自动云互通棋谱与进度
                   </div>
                 </div>
               </div>
@@ -320,31 +284,23 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           ) : (
             <div
               className="p-3.5 rounded-2xl xq-surface border flex flex-col gap-3"
-              style={{ borderColor: isPro ? 'var(--xq-accent-gold)' : 'var(--xq-border-subtle)' }}
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center font-serif-sc text-xl font-bold shrink-0 select-none"
+                    className="w-12 h-12 rounded-xl flex items-center justify-center font-serif-sc text-xl font-bold shrink-0 select-none shadow-xs"
                     style={{
                       backgroundColor: 'var(--xq-eval-red)',
                       color: 'var(--xq-text-on-accent)',
-                      boxShadow: isPro
-                        ? '0 0 0 2px var(--xq-bg-surface), 0 0 0 4px var(--xq-accent-gold)'
-                        : '0 2px 6px rgba(45, 40, 33, 0.22)',
                     }}
                   >
                     {profile.sealChar}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-sm font-bold font-serif-sc xq-text-primary truncate">
-                        {profile.nickname}
-                      </span>
-                      {isPro && <Crown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
-                    </div>
+                    <div className="text-sm font-bold font-serif-sc xq-text-primary truncate">{profile.nickname}</div>
                     <div className="text-[11px] xq-text-secondary mt-0.5 truncate">
-                      <span>{isPro ? '墨友 Pro 会员' : '免费棋友'}</span>
+                      <span>云同步账号</span>
                       <span aria-hidden="true"> · </span>
                       <span className="font-mono-tabular">{profile.identifierMask}</span>
                       <span aria-hidden="true"> · </span>
@@ -416,12 +372,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           )}
 
-          {/* 三段式核心导航 */}
+          {/* 双段工具导航 */}
           <div
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl xq-surface border shrink-0"
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl xq-surface border shrink-0"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
             role="tablist"
-            aria-label="个人中心模块切换"
+            aria-label="个人中心板块切换"
           >
             {sectionTabs.map((tab) => {
               const active = activeSection === tab.id;
@@ -432,7 +388,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveSection(tab.id)}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`min-h-[42px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
                   }`}
                 >
@@ -442,14 +398,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             })}
           </div>
 
-          {/* 模块一：棋力名片 */}
+          {/* 板块一：学习档案名片 */}
           {activeSection === 'card' && (
             <div className="flex flex-col divide-y rounded-2xl xq-surface border" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              {/* 段位与 ELO 进度 */}
+              {/* 自测棋力与进度 */}
               <div className="p-4 flex flex-col gap-2.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <div>
-                    <div className="text-[11px] xq-text-muted">当前棋力段位</div>
+                    <div className="text-[11px] xq-text-muted">人机练棋自测段位</div>
                     <div className="text-lg font-bold font-serif-sc xq-text-primary mt-0.5">
                       {rankInfo.current.name}
                     </div>
@@ -459,7 +415,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       {digest.elo}
                     </div>
                     <div className="text-[11px] xq-text-muted font-mono-tabular">
-                      峰值 {progress.rankProfile.peakElo} 分
+                      历史峰值 {progress.rankProfile.peakElo} 分
                     </div>
                   </div>
                 </div>
@@ -481,7 +437,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               {/* 棋风画像 */}
               <div className="p-4 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[11px] xq-text-muted">象棋人格画像</div>
+                  <div className="text-[11px] xq-text-muted">象棋风格画像</div>
                   {hasStyleData ? (
                     <>
                       <div className="text-sm font-bold font-serif-sc xq-text-primary mt-0.5 truncate">
@@ -506,16 +462,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </button>
               </div>
 
-              {/* 四项核心战绩指标 */}
+              {/* 四项训练核心指标 */}
               <div className="grid grid-cols-2 divide-x divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                 <div className="p-3.5">
-                  <div className="text-[11px] xq-text-muted">排位对局</div>
+                  <div className="text-[11px] xq-text-muted">人机定级局数</div>
                   <div className="text-base font-bold font-mono-tabular xq-text-primary mt-0.5">
                     {digest.rankedGames} 局
                   </div>
                 </div>
                 <div className="p-3.5">
-                  <div className="text-[11px] xq-text-muted">对弈胜率</div>
+                  <div className="text-[11px] xq-text-muted">人机胜率</div>
                   <div className="text-base font-bold font-mono-tabular xq-text-primary mt-0.5">
                     {digest.rankedGames > 0 ? `${digest.winRatePct}%` : '--'}
                   </div>
@@ -527,14 +483,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
                 </div>
                 <div className="p-3.5">
-                  <div className="text-[11px] xq-text-muted">每日一题连胜</div>
+                  <div className="text-[11px] xq-text-muted">每日一局连胜</div>
                   <div className="text-base font-bold font-mono-tabular xq-text-primary mt-0.5">
                     {digest.dailyBestStreak} 天
                   </div>
                 </div>
               </div>
 
-              {/* 快捷跳转 */}
+              {/* 快捷工具直达 */}
               <div className="p-3.5 grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -560,10 +516,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           )}
 
-          {/* 模块二：云同步与多端设备矩阵 */}
+          {/* 板块二：Web 与桌面端云同步与设备矩阵 */}
           {activeSection === 'sync' && (
             <div className="flex flex-col gap-3.5">
-              {/* 同步状态卡片 */}
+              {/* 同步状态与触发操作 */}
               <div
                 className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -611,7 +567,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     onClick={onOpenLogin}
                     className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                   >
-                    登录解锁跨端自动同步
+                    登录开启 Web 与桌面端互通
                   </button>
                 )}
 
@@ -668,8 +624,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div>
-                    <div className="text-xs font-medium xq-text-primary">跨端同步对弈习惯与棋风偏好</div>
-                    <div className="text-[11px] xq-text-muted">护眼主题、音量与桌面布局默认按本机独立保存</div>
+                    <div className="text-xs font-medium xq-text-primary">跨端同步练习参数（AI 难度与雷达设置）</div>
+                    <div className="text-[11px] xq-text-muted">护眼主题、音量及桌面窗口布局按本机独立保存</div>
                   </div>
                   <input
                     type="checkbox"
@@ -678,6 +634,33 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
                   />
                 </label>
+              </div>
+
+              {/* 互通数据范围清单 */}
+              <div
+                className="rounded-2xl xq-surface border overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div
+                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <span className="text-xs font-semibold xq-text-primary">桌面端与 Web 互通数据清单</span>
+                  <span className="text-[11px] xq-text-muted">全功能免费同步</span>
+                </div>
+                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  {syncScopeItems.map((item) => (
+                    <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium xq-text-primary">{item.label}</div>
+                        <div className="text-[11px] xq-text-muted truncate">{item.detail}</div>
+                      </div>
+                      <span className="text-xs font-semibold font-mono-tabular xq-text-secondary whitespace-nowrap shrink-0">
+                        {item.count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* 关联设备列表 */}
@@ -699,7 +682,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       className="text-[11px] font-medium cursor-pointer hover:underline whitespace-nowrap"
                       style={{ color: 'var(--xq-accent-gold)' }}
                     >
-                      + 模拟新增桌面客户端
+                      + 模拟绑定桌面客户端
                     </button>
                   )}
                 </div>
@@ -745,156 +728,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     );
                   })}
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* 模块三：会员权益对比卡片与演示切换 */}
-          {activeSection === 'membership' && (
-            <div className="flex flex-col gap-3.5">
-              {/* 计费周期切换 */}
-              <div
-                className="grid grid-cols-2 gap-1 p-1 rounded-xl xq-surface border"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSetBillingCycle('monthly')}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
-                    session.membership.billingCycle === 'monthly'
-                      ? 'xq-btn-primary font-semibold'
-                      : 'xq-text-secondary'
-                  }`}
-                >
-                  月度订阅 · ¥18/月
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetBillingCycle('yearly')}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
-                    session.membership.billingCycle === 'yearly'
-                      ? 'xq-btn-primary font-semibold'
-                      : 'xq-text-secondary'
-                  }`}
-                >
-                  年度特惠 · ¥138/年 (省36%)
-                </button>
-              </div>
-
-              {/* 权益对比表 */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: isPro ? 'var(--xq-accent-gold)' : 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="px-4 py-3 border-b grid grid-cols-[1.3fr_0.85fr_0.95fr] gap-2 items-center text-[11px] font-semibold"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="xq-text-muted">权益维度</span>
-                  <span className="xq-text-secondary text-center">免费棋友</span>
-                  <span className="text-center" style={{ color: 'var(--xq-accent-gold)' }}>
-                    墨友 Pro
-                  </span>
-                </div>
-                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  {comparisonRows.map((row) => (
-                    <div
-                      key={row.feature}
-                      className="px-4 py-2.5 grid grid-cols-[1.3fr_0.85fr_0.95fr] gap-2 items-center text-[11px]"
-                    >
-                      <span className="xq-text-primary font-medium leading-snug">{row.feature}</span>
-                      <span className="xq-text-muted text-center leading-snug">{row.free}</span>
-                      <span
-                        className="text-center font-semibold leading-snug"
-                        style={{ color: isPro ? 'var(--xq-accent-jade)' : 'var(--xq-text-primary)' }}
-                      >
-                        {row.pro}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 演示激活与身份切换控制 */}
-              <div
-                className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                {isPro ? (
-                  <>
-                    <div className="flex items-start gap-2">
-                      <Crown className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                      <div>
-                        <div className="text-xs font-semibold xq-text-primary">已启用「墨友 Pro」全部特权</div>
-                        <div className="text-[11px] xq-text-secondary mt-0.5 font-mono-tabular">
-                          有效期至 {session.membership.expiresAt ? new Date(session.membership.expiresAt).toLocaleDateString() : '长期体验'}
-                          {session.membership.redeemedCodes.length > 0 && ` · 礼券 ${session.membership.redeemedCodes[0]}`}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onToggleMembershipTier('free')}
-                      className="w-full min-h-[42px] rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
-                    >
-                      切回「免费棋友」对比界面状态
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!session.isLoggedIn) {
-                          onOpenLogin();
-                          return;
-                        }
-                        onToggleMembershipTier('pro');
-                      }}
-                      className="w-full min-h-[46px] rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Crown className="w-4 h-4 shrink-0" />
-                      <span>
-                        {session.isLoggedIn
-                          ? `模拟开通墨友 Pro（${session.membership.billingCycle === 'yearly' ? '¥138/年' : '¥18/月'}）`
-                          : '登录后体验开通墨友 Pro'}
-                      </span>
-                    </button>
-
-                    <form onSubmit={handleSubmitRedeem} className="flex items-center gap-2 pt-0.5">
-                      <input
-                        type="text"
-                        value={redeemInput}
-                        onChange={(e) => setRedeemInput(e.target.value)}
-                        placeholder="输入体验兑换码（如 XQXPRO）"
-                        aria-label="会员兑换码"
-                        className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                        style={{ borderColor: 'var(--xq-border-strong)' }}
-                      />
-                      <button
-                        type="submit"
-                        className="min-h-[42px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Gift className="w-3.5 h-3.5" />
-                        <span>兑换</span>
-                      </button>
-                    </form>
-                  </>
-                )}
-
-                {redeemFeedback && (
-                  <div
-                    className="text-xs flex items-center gap-1.5"
-                    style={{ color: redeemFeedback.type === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-accent-crimson)' }}
-                  >
-                    {redeemFeedback.type === 'ok' ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{redeemFeedback.text}</span>
-                  </div>
-                )}
               </div>
             </div>
           )}

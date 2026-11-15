@@ -20,7 +20,6 @@ import {
   AccountAuthMethod,
   AccountSessionState,
   AppTheme,
-  BillingCycle,
   ChessStyleProfile,
   DifficultyLevel,
   MistakePuzzleItem,
@@ -154,7 +153,7 @@ export default function App() {
     setActiveTab('play');
   }, []);
 
-  // 启动时解析 URL 中的约战二维码/口令参数 (?xqx=XQX1_...)
+  // 启动时解析 URL 中的局面分享二维码/口令参数 (?xqx=XQX1_...)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const duel = extractDuelFromTextOrUrl(window.location.href);
@@ -166,8 +165,8 @@ export default function App() {
       handleRouteToPlay({
         baseFen: duel.fen,
         movesIccs: duel.movesIccs,
-        redName: duel.redName || '约战红方',
-        blackName: duel.blackName || '约战黑方',
+        redName: duel.redName || '红方',
+        blackName: duel.blackName || '黑方',
         enableAnalysis: true,
         opponentMode: 'local-pvp',
       });
@@ -560,52 +559,6 @@ export default function App() {
     }));
   }, []);
 
-  const handleSetBillingCycle = useCallback((cycle: BillingCycle) => {
-    setAccountSession((prev) => ({
-      ...prev,
-      membership: { ...prev.membership, billingCycle: cycle },
-    }));
-  }, []);
-
-  const handleToggleMembershipTier = useCallback((tier: 'free' | 'pro') => {
-    setAccountSession((prev) => {
-      if (!prev.isLoggedIn && tier === 'pro') return prev;
-      return {
-        ...prev,
-        membership: {
-          ...prev.membership,
-          tier,
-          expiresAt:
-            tier === 'pro'
-              ? prev.membership.expiresAt || Date.now() + 365 * 24 * 60 * 60 * 1000
-              : null,
-        },
-      };
-    });
-  }, []);
-
-  const handleRedeemMembershipCode = useCallback((months: number, code: string) => {
-    const addMs = months * 30 * 24 * 60 * 60 * 1000;
-    setAccountSession((prev) => {
-      if (!prev.isLoggedIn || prev.membership.redeemedCodes.includes(code)) {
-        return prev;
-      }
-      const baseExpiry =
-        prev.membership.expiresAt && prev.membership.expiresAt > Date.now()
-          ? prev.membership.expiresAt
-          : Date.now();
-      return {
-        ...prev,
-        membership: {
-          ...prev.membership,
-          tier: 'pro',
-          expiresAt: baseExpiry + addMs,
-          redeemedCodes: [code, ...prev.membership.redeemedCodes],
-        },
-      };
-    });
-  }, []);
-
   const handleLogout = useCallback(() => {
     if (syncTimerRef.current) {
       window.clearTimeout(syncTimerRef.current);
@@ -615,12 +568,6 @@ export default function App() {
       ...prev,
       isLoggedIn: false,
       profile: null,
-      membership: {
-        ...prev.membership,
-        tier: 'free',
-        expiresAt: null,
-        redeemedCodes: [],
-      },
       sync: {
         ...prev.sync,
         status: 'idle',
@@ -641,7 +588,6 @@ export default function App() {
       isLoggedIn={accountSession.isLoggedIn}
       nickname={accountSession.profile?.nickname}
       sealChar={accountSession.profile?.sealChar}
-      isPro={accountSession.membership.tier === 'pro'}
       syncStatus={accountSession.sync.status}
       onChangeTab={setActiveTab}
       onCycleTheme={handleCycleTheme}
@@ -747,9 +693,6 @@ export default function App() {
         onResolveConflict={handleResolveConflict}
         onRemoveDevice={handleRemoveDevice}
         onAddSimulatedDesktop={handleAddSimulatedDesktop}
-        onSetBillingCycle={handleSetBillingCycle}
-        onToggleMembershipTier={handleToggleMembershipTier}
-        onRedeemMembershipCode={handleRedeemMembershipCode}
         onLogout={handleLogout}
         onOpenSettings={() => setSettingsOpen(true)}
         onNavigateTab={setActiveTab}

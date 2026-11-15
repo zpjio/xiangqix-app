@@ -281,8 +281,6 @@ export interface UserPreferences {
 }
 
 export type AccountAuthMethod = 'phone' | 'email' | 'desktop-qr';
-export type MembershipTier = 'free' | 'pro';
-export type BillingCycle = 'monthly' | 'yearly';
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'conflict' | 'offline';
 export type DevicePlatform = 'web' | 'desktop-mac' | 'desktop-win' | 'mobile';
 
@@ -305,13 +303,6 @@ export interface AccountProfile {
   createdAt: number;
 }
 
-export interface MembershipState {
-  tier: MembershipTier;
-  billingCycle: BillingCycle;
-  expiresAt: number | null;
-  redeemedCodes: string[];
-}
-
 export interface SyncConflictPreview {
   sourceDeviceName: string;
   remoteElo: number;
@@ -332,7 +323,6 @@ export interface CloudSyncState {
 export interface AccountSessionState {
   isLoggedIn: boolean;
   profile: AccountProfile | null;
-  membership: MembershipState;
   sync: CloudSyncState;
 }
 

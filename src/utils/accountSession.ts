@@ -18,6 +18,7 @@ export interface LocalArchiveDigest {
   winRatePct: number;
   savedGamesCount: number;
   solvedPuzzlesCount: number;
+  openingDrillsCount: number;
   mistakeCount: number;
   dueMistakeCount: number;
   puzzleStreakBest: number;
@@ -31,7 +32,8 @@ export function detectCurrentDevice(): LinkedDevice {
   const isWin = /Windows/i.test(ua);
   const isStandalone =
     typeof window !== 'undefined' &&
-    (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone === true);
 
   let platform: DevicePlatform = 'web';
   let name = '当前浏览器端';
@@ -62,12 +64,6 @@ export function createDefaultAccountSession(): AccountSessionState {
   return {
     isLoggedIn: false,
     profile: null,
-    membership: {
-      tier: 'free',
-      billingCycle: 'yearly',
-      expiresAt: null,
-      redeemedCodes: [],
-    },
     sync: {
       status: 'idle',
       lastSyncedAt: null,
@@ -92,12 +88,6 @@ export function loadAccountSession(): AccountSessionState {
     return {
       isLoggedIn: Boolean(parsed.isLoggedIn && parsed.profile),
       profile: parsed.profile || null,
-      membership: {
-        tier: parsed.membership?.tier === 'pro' ? 'pro' : 'free',
-        billingCycle: parsed.membership?.billingCycle === 'monthly' ? 'monthly' : 'yearly',
-        expiresAt: typeof parsed.membership?.expiresAt === 'number' ? parsed.membership.expiresAt : null,
-        redeemedCodes: Array.isArray(parsed.membership?.redeemedCodes) ? parsed.membership.redeemedCodes : [],
-      },
       sync: {
         status:
           parsed.sync?.status === 'syncing'
@@ -141,7 +131,7 @@ export function maskIdentifier(method: AccountAuthMethod, raw: string): string {
     }
     return clean || 'chess***@xiangqix.app';
   }
-  return '桌面端扫码直连';
+  return '桌面端扫码授权';
 }
 
 export function deriveSealChar(nickname: string): string {
@@ -173,10 +163,10 @@ export function buildLoginSession(
     id: params.authMethod === 'desktop-qr' ? 'device-desktop-paired' : 'device-desktop-mac',
     name: params.authMethod === 'desktop-qr' ? '象棋X 桌面客户端' : 'MacBook Studio 桌面端',
     platform: 'desktop-mac',
-    appLabel: '桌面端 v1.0 · 已互通',
+    appLabel: '桌面书房端 · 云端互通',
     lastActiveAt: params.authMethod === 'desktop-qr' ? now : now - 14 * 60 * 1000,
     isCurrent: false,
-    locationHint: params.authMethod === 'desktop-qr' ? '刚刚扫码配对' : '最近云同步节点',
+    locationHint: params.authMethod === 'desktop-qr' ? '刚刚扫码配对' : '最近同步节点',
   };
 
   const existingOthers = prev.sync.devices.filter((d) => !d.isCurrent && d.id !== desktopCompanion.id);
@@ -208,12 +198,12 @@ export function createSimulatedDesktopDevice(): LinkedDevice {
   const isWin = Math.random() > 0.5;
   return {
     id: `device-desktop-${now.toString(36)}`,
-    name: isWin ? 'Windows 台式机客户端' : 'macOS 桌面书房端',
+    name: isWin ? 'Windows 桌面客户端' : 'macOS 桌面客户端',
     platform: isWin ? 'desktop-win' : 'desktop-mac',
-    appLabel: '桌面版 · 离线双端同步',
+    appLabel: '桌面版 · 数据互通',
     lastActiveAt: now,
     isCurrent: false,
-    locationHint: '刚刚配对授权',
+    locationHint: '刚刚配对绑定',
   };
 }
 
@@ -234,6 +224,7 @@ export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDig
     winRatePct,
     savedGamesCount: progress.savedGames.length,
     solvedPuzzlesCount: Object.keys(progress.solvedPuzzles).length,
+    openingDrillsCount: Object.keys(progress.openingDrills).length,
     mistakeCount: progress.mistakeBook.length,
     dueMistakeCount,
     puzzleStreakBest: progress.puzzleStreakBest || 0,
@@ -250,20 +241,6 @@ export function generateMockSyncConflict(progress: UserProgress, devices: Linked
     remoteSolvedPuzzlesCount: Object.keys(progress.solvedPuzzles).length + 3,
     detectedAt: Date.now(),
   };
-}
-
-export function validateRedeemCode(raw: string): { ok: true; label: string; months: number } | { ok: false; error: string } {
-  const code = raw.trim().toUpperCase();
-  if (!code) {
-    return { ok: false, error: '请输入兑换码或体验口令' };
-  }
-  if (code === 'XQXPRO' || code === 'XIANGQIX') {
-    return { ok: true, label: '墨友 Pro 体验礼遇（+1 年）', months: 12 };
-  }
-  if (code === 'XQX30') {
-    return { ok: true, label: '墨友 Pro 月卡体验（+30 天）', months: 1 };
-  }
-  return { ok: false, error: '兑换码无效，可尝试输入体验码 XQXPRO' };
 }
 
 export function formatSyncRelativeTime(ts: number | null): string {

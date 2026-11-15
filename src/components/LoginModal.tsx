@@ -180,7 +180,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="登录或绑定象棋X 账号"
+      title="登录象棋X 云书房"
       closeLabel="关闭登录窗口"
       maxWidthClass="sm:max-w-[440px]"
     >
@@ -192,9 +192,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         >
           <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-jade)' }} />
           <div className="min-w-0">
-            <div className="text-xs font-semibold xq-text-primary">本机游客档案将自动合并上云</div>
+            <div className="text-xs font-semibold xq-text-primary">本机学习档案自动合并，与桌面版实时互通</div>
             <div className="text-[11px] xq-text-secondary font-mono-tabular mt-0.5">
-              {digest.rankName} · {digest.elo} 分 · 珍藏 {digest.savedGamesCount} 局 · 破关 {digest.solvedPuzzlesCount} 题
+              自测 {digest.rankName} ({digest.elo} 分) · 珍藏 {digest.savedGamesCount} 局 · 破关 {digest.solvedPuzzlesCount} 题
             </div>
           </div>
         </div>

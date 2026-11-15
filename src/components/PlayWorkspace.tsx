@@ -1993,7 +1993,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     startNewGame('ai', humanCamp, handicap, prefs.clockPreset);
                   });
                 } else {
-                  requestSafeReset('切换为双人同屏', '当前人机对局尚未结束，切换模式将开启新局。', '确认切换', () => {
+                  requestSafeReset('切换为双人摆盘', '当前人机对局尚未结束，切换模式将开启新局。', '确认切换', () => {
                     setOpponentMode('local-pvp');
                     startNewGame('local-pvp', 'red', handicap, prefs.clockPreset);
                   });
@@ -2012,7 +2012,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   id: 'local-pvp',
                   label: (
                     <>
-                      双人<span className="hidden sm:inline">同屏</span>
+                      双人<span className="hidden sm:inline">摆盘</span>
                     </>
                   ),
                 },
@@ -2849,7 +2849,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <QrCode className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>约战码</span>
+                <span>局面码</span>
               </button>
             </div>
             <button
@@ -3198,7 +3198,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             className="col-span-2 min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
           >
             <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-            <span>生成残局口令与扫码约战图</span>
+            <span>生成局面口令与扫码海报</span>
           </button>
 
           {prefs.clockPreset !== 'none' && clockRunning && !endState && (
