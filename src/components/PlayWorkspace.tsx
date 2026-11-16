@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Sliders,
   Trophy,
+  Undo2,
   X,
 } from 'lucide-react';
 import { getChessMbtiArchetype, updateStyleProfileFromGame } from '../data/chessMbti';
@@ -2111,39 +2112,54 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <span>{clockPaused ? '继续' : '暂停'}</span>
               </button>
             )}
+            {!isZenMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSetupSheetOpen(true)}
+                  title="选择执子、电脑棋力档位、让子与棋钟"
+                  className="min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Sliders className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    <span className="hidden min-[390px]:inline">棋局</span>设定
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalysisEnabled((v) => !v)}
+                  title="当前页面引擎分析开关（默认关闭）"
+                  className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                    analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+                  }`}
+                >
+                  <Activity className="w-3.5 h-3.5 shrink-0" />
+                  <span>{analysisEnabled ? '分析开' : '分析关'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRadarEnabled((v) => !v)}
+                  title="当前页面危险雷达开关（高亮白送威胁、可白吃目标与高危落点）"
+                  className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                    radarEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+                  }`}
+                >
+                  <Radar className="w-3.5 h-3.5 shrink-0" />
+                  <span>{radarEnabled ? '雷达开' : '雷达关'}</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => onUpdatePrefs({ zenModeEnabled: !isZenMode })}
               className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                 isZenMode ? 'xq-btn-primary' : 'xq-btn-secondary'
               }`}
-              title="隐藏胜率条与辅助点评条，专注纯棋盘对弈"
+              title="隐藏胜率条与辅助伴读条，专注纯棋盘对弈"
             >
-              {isZenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              {isZenMode ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
               <span>{isZenMode ? '退出静心' : '静心'}</span>
             </button>
-            {!isZenMode && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setSetupSheetOpen(true)}
-                  className="min-h-[40px] sm:min-h-[38px] px-2 sm:px-3 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>设置</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAnalysisEnabled((v) => !v)}
-                  className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                    analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
-                  }`}
-                >
-                  <Activity className="w-3.5 h-3.5" />
-                  <span>{analysisEnabled ? '分析开' : '分析关'}</span>
-                </button>
-              </>
-            )}
           </div>
         </div>
 
@@ -2367,144 +2383,166 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {renderSeatBar(bottomCamp)}
 
-        {/* 危险雷达 · 教练语态 · 棋风 MBTI 快捷伴读条 */}
-        {!isZenMode && !guidedActive && (
-          <div className="xq-board-stage flex items-center justify-between gap-1.5 text-xs">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setRadarEnabled((v) => !v)}
-                className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                  radarEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
-                }`}
-                title="高亮白送威胁、可白吃目标与高危落点"
+        {/* 零位移固定单行伴读槽（整合棋规预警 · 雷达警报 · 教练点评 · 教练语态与棋风名片，彻底消除按钮跳动） */}
+        {!isZenMode && !guidedActive ? (
+          (() => {
+            const threats = radarEnabled && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
+            const hasThreatAlert = threats.length > 0;
+            const visibleCoach = prefs.coachPersona !== 'off' ? coachComment : null;
+
+            const borderColor = turnFoulRisk
+              ? 'var(--xq-eval-red)'
+              : hasThreatAlert
+              ? 'var(--xq-radar-warn)'
+              : visibleCoach?.tone === 'blunder'
+              ? 'var(--xq-eval-red)'
+              : visibleCoach?.tone === 'praise'
+              ? 'var(--xq-accent-jade)'
+              : 'var(--xq-border-subtle)';
+
+            const fullDetailTip = turnFoulRisk
+              ? `棋规预警：${turnFoulRisk.label}（选子后棋盘将标注「禁/警」警示环）`
+              : hasThreatAlert
+              ? `雷达警报：${threats[0].reason}${threats.length > 1 ? `（另有 ${threats.length - 1} 处子力受攻）` : ''}`
+              : visibleCoach
+              ? `${visibleCoach.tag} · ${visibleCoach.headline}${visibleCoach.detail ? ` —— ${visibleCoach.detail}` : ''}`
+              : '';
+
+            return (
+              <div
+                className="xq-board-stage min-h-[42px] px-2.5 py-1 rounded-xl border xq-elevated flex items-center justify-between gap-2 text-xs"
+                style={{ borderColor }}
               >
-                <Radar className="w-3.5 h-3.5 shrink-0" />
-                <span>{radarEnabled ? '雷达开' : '雷达关'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const cycle: CoachPersona[] = ['sharp', 'classic', 'off'];
-                  const cur = prefs.coachPersona || 'sharp';
-                  const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
-                  onUpdatePrefs({ coachPersona: next });
-                  showToast(
-                    next === 'sharp' ? '已切换：毒舌锐评教练' : next === 'classic' ? '已切换：国风温雅教练' : '白话教练已静音'
-                  );
-                }}
-                className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <MessageSquareQuote className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>
-                  {prefs.coachPersona === 'classic' ? '国风教练' : prefs.coachPersona === 'off' ? '教练关' : '毒舌教练'}
-                </span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setStyleModalOpen(true)}
-              className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Compass className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
-              <span>棋风·</span>
-              <span className="font-mono-tabular font-bold" style={{ color: 'var(--xq-accent-gold)' }}>
-                {mbtiArchetype.code}
-              </span>
-            </button>
-          </div>
-        )}
-
-        {/* 白话教练点评 & 危险雷达实时警报条 */}
-        {!isZenMode && !guidedActive && (() => {
-          const threats = radarEnabled && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
-          const hasThreatAlert = threats.length > 0;
-          const visibleCoach = prefs.coachPersona !== 'off' ? coachComment : null;
-          if (!hasThreatAlert && !visibleCoach) return null;
-
-          return (
-            <div
-              className="xq-board-stage px-3 py-2 rounded-xl border xq-elevated flex items-start gap-2.5 text-xs"
-              style={{
-                borderColor: hasThreatAlert
-                  ? 'var(--xq-radar-warn)'
-                  : visibleCoach?.tone === 'blunder'
-                  ? 'var(--xq-eval-red)'
-                  : visibleCoach?.tone === 'praise'
-                  ? 'var(--xq-accent-jade)'
-                  : 'var(--xq-border-subtle)',
-              }}
-            >
-              {hasThreatAlert ? (
-                <Radar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-eval-red)' }} />
-              ) : (
-                <MessageSquareQuote
-                  className="w-4 h-4 shrink-0 mt-0.5"
-                  style={{
-                    color:
-                      visibleCoach?.tone === 'blunder'
-                        ? 'var(--xq-eval-red)'
-                        : visibleCoach?.tone === 'praise'
-                        ? 'var(--xq-accent-jade)'
-                        : 'var(--xq-accent-gold)',
+                <div
+                  role={fullDetailTip ? 'button' : undefined}
+                  tabIndex={fullDetailTip ? 0 : undefined}
+                  onClick={() => {
+                    if (fullDetailTip) showToast(fullDetailTip);
                   }}
-                />
-              )}
-              <div className="min-w-0 flex-1 leading-relaxed">
-                {hasThreatAlert ? (
-                  <>
-                    <span className="font-semibold" style={{ color: 'var(--xq-eval-red)' }}>
-                      雷达警报
-                    </span>
-                    <span className="mx-1.5 xq-text-muted">·</span>
-                    <span className="font-medium xq-text-primary">{threats[0].reason}</span>
-                    {threats.length > 1 && (
-                      <span className="ml-1.5 text-[11px] font-mono-tabular xq-text-muted">
-                        （另有 {threats.length - 1} 处子力受攻）
+                  onKeyDown={(e) => {
+                    if (fullDetailTip && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      showToast(fullDetailTip);
+                    }
+                  }}
+                  title={fullDetailTip || undefined}
+                  className={`flex items-center gap-1.5 min-w-0 flex-1 truncate ${fullDetailTip ? 'cursor-pointer' : ''}`}
+                >
+                  {turnFoulRisk ? (
+                    <>
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                      <span className="font-semibold truncate" style={{ color: 'var(--xq-eval-red)' }}>
+                        棋规预警：{turnFoulRisk.label}
                       </span>
-                    )}
-                    {visibleCoach && (
-                      <div className="text-[11px] xq-text-secondary mt-0.5">{visibleCoach.headline}</div>
-                    )}
-                  </>
-                ) : visibleCoach ? (
-                  <>
-                    <span
-                      className="font-semibold"
-                      style={{
-                        color:
-                          visibleCoach.tone === 'blunder'
-                            ? 'var(--xq-eval-red)'
-                            : visibleCoach.tone === 'praise'
-                            ? 'var(--xq-accent-jade)'
-                            : 'var(--xq-accent-gold)',
-                      }}
-                    >
-                      {visibleCoach.tag}
+                    </>
+                  ) : hasThreatAlert ? (
+                    <>
+                      <Radar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                      <span className="font-semibold shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
+                        雷达警报
+                      </span>
+                      <span className="xq-text-muted shrink-0">·</span>
+                      <span className="font-medium xq-text-primary truncate">{threats[0].reason}</span>
+                      {threats.length > 1 && (
+                        <span className="text-[11px] font-mono-tabular xq-text-muted shrink-0">
+                          +{threats.length - 1}
+                        </span>
+                      )}
+                    </>
+                  ) : visibleCoach ? (
+                    <>
+                      <MessageSquareQuote
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{
+                          color:
+                            visibleCoach.tone === 'blunder'
+                              ? 'var(--xq-eval-red)'
+                              : visibleCoach.tone === 'praise'
+                              ? 'var(--xq-accent-jade)'
+                              : 'var(--xq-accent-gold)',
+                        }}
+                      />
+                      <span
+                        className="font-semibold shrink-0"
+                        style={{
+                          color:
+                            visibleCoach.tone === 'blunder'
+                              ? 'var(--xq-eval-red)'
+                              : visibleCoach.tone === 'praise'
+                              ? 'var(--xq-accent-jade)'
+                              : 'var(--xq-accent-gold)',
+                        }}
+                      >
+                        {visibleCoach.tag}
+                      </span>
+                      <span className="xq-text-muted shrink-0">·</span>
+                      <span className="font-medium xq-text-primary truncate">
+                        {visibleCoach.headline}
+                        {visibleCoach.detail ? ` · ${visibleCoach.detail}` : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="xq-text-muted truncate">
+                      {endState
+                        ? `${endState.label} · 可点击复盘或再来一局`
+                        : isBotThinking
+                        ? '电脑思考应手中…'
+                        : currentPosition.turn === 'red'
+                        ? '红方行棋 · 轻点选子或拖拽落子'
+                        : '黑方行棋 · 轻点选子或拖拽落子'}
                     </span>
-                    <span className="mx-1.5 xq-text-muted">·</span>
-                    <span className="font-medium xq-text-primary">{visibleCoach.headline}</span>
-                    <div className="text-[11px] xq-text-secondary mt-0.5">{visibleCoach.detail}</div>
-                  </>
-                ) : null}
-              </div>
-            </div>
-          );
-        })()}
+                  )}
+                </div>
 
-        {/* 棋规违例事前预警 */}
-        {turnFoulRisk && (
-          <div
-            className="xq-board-stage px-3 py-1.5 rounded-xl border flex items-center gap-2 xq-elevated text-xs"
-            style={{ borderColor: 'var(--xq-eval-red)' }}
-          >
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-            <span className="font-medium truncate" style={{ color: 'var(--xq-eval-red)' }}>
-              棋规预警：{turnFoulRisk.label}（选子后棋盘将标注「禁/警」警示环）
-            </span>
-          </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cycle: CoachPersona[] = ['sharp', 'classic', 'off'];
+                      const cur = prefs.coachPersona || 'sharp';
+                      const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+                      onUpdatePrefs({ coachPersona: next });
+                      showToast(
+                        next === 'sharp' ? '已切换：毒舌锐评教练' : next === 'classic' ? '已切换：国风温雅教练' : '白话教练已静音'
+                      );
+                    }}
+                    title="切换白话教练点评风格"
+                    className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <MessageSquareQuote className="w-3 h-3 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span>
+                      {prefs.coachPersona === 'classic' ? '国风' : prefs.coachPersona === 'off' ? '教练关' : '毒舌'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setStyleModalOpen(true)}
+                    title="查看我的棋风四维图谱与 MBTI 称号"
+                    className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Compass className="w-3 h-3 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
+                    <span className="hidden min-[380px]:inline">棋风·</span>
+                    <span className="font-mono-tabular font-bold" style={{ color: 'var(--xq-accent-gold)' }}>
+                      {mbtiArchetype.code}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          turnFoulRisk && (
+            <div
+              className="xq-board-stage px-3 py-1.5 rounded-xl border flex items-center gap-2 xq-elevated text-xs"
+              style={{ borderColor: 'var(--xq-eval-red)' }}
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+              <span className="font-medium truncate" style={{ color: 'var(--xq-eval-red)' }}>
+                棋规预警：{turnFoulRisk.label}（选子后棋盘将标注「禁/警」警示环）
+              </span>
+            </div>
+          )
         )}
 
         {/* 二次确认落子提醒 */}
@@ -2803,7 +2841,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </div>
         )}
 
-        {/* 拇指热区操作带 */}
+        {/* 拇指热区主操作栏（高频优先：悔棋 · 支招 · 上步 · 下步 · 棋谱/翻转 · 更多/重开） */}
         <div className="xq-board-stage grid grid-cols-6 gap-1 sm:gap-1.5">
           <button
             type="button"
@@ -2811,7 +2849,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             onClick={handleUndo}
             className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
           >
-            <RotateCcw className="w-4 h-4" />
+            <Undo2 className="w-4 h-4" />
             <span>{sandboxBranch ? '退步' : '悔棋'}</span>
           </button>
           <button
@@ -2880,7 +2918,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             className="lg:hidden min-h-[44px] rounded-xl xq-btn-primary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
           >
             <ListOrdered className="w-4 h-4" />
-            <span>复盘</span>
+            <span>{analysisEnabled ? '复盘' : '棋谱'}</span>
           </button>
           <button
             type="button"
@@ -2891,7 +2929,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <span>更多</span>
           </button>
 
-          {/* 桌面端直接展开翻转与珍藏 */}
+          {/* 桌面端高频操作直接呈现：翻转与重开 */}
           <button
             type="button"
             onClick={() => setFlipped((f) => !f)}
@@ -2902,15 +2940,19 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            onClick={handleSaveToArchive}
+            onClick={() =>
+              requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
+                startNewGame();
+              })
+            }
             className="hidden lg:flex min-h-[44px] rounded-xl xq-btn-secondary flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
           >
-            <BookmarkPlus className="w-4 h-4" />
-            <span>珍藏</span>
+            <RotateCcw className="w-4 h-4" />
+            <span>重开</span>
           </button>
         </div>
 
-        {/* 桌面端对局辅助控制（静心模式隐藏） */}
+        {/* 桌面端二级低频操作栏（静心模式隐藏） */}
         {!isZenMode && (
           <div className="hidden lg:flex xq-board-stage items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5">
@@ -2932,6 +2974,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <Flag className="w-3.5 h-3.5" />
                 <span>认输</span>
               </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSaveToArchive}
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5" />
+                <span>珍藏棋谱</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShareModalOpen(true)}
@@ -2941,17 +2993,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <span>局面码</span>
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
-                  startNewGame();
-                })
-              }
-              className="min-h-[38px] px-3 rounded-lg xq-btn-secondary font-medium cursor-pointer whitespace-nowrap"
-            >
-              重开新局
-            </button>
           </div>
         )}
       </div>

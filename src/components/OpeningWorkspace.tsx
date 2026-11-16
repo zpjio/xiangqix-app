@@ -387,7 +387,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               redName: '我方（红）',
               blackName: '象棋X 陪练',
               opponentMode: 'ai',
-              enableAnalysis: true,
+              enableAnalysis: false,
             });
           }
         }}
@@ -701,12 +701,12 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     redName: `${selectedOpening.name}·红`,
                     blackName: `${selectedOpening.name}·黑`,
                     opponentMode: 'local-pvp',
-                    enableAnalysis: true,
+                    enableAnalysis: false,
                   })
                 }
                 className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <span>携带定式分析</span>
+                <span>摆盘推演此定式</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
               <button

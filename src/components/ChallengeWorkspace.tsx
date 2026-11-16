@@ -1485,7 +1485,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               }
               className="min-h-[44px] px-2 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <span>导入研盘</span>
+              <span>拆解推演</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>
@@ -1567,7 +1567,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>返回</span>
+              <span>{streakState?.active ? '退出连击' : '返回题库'}</span>
             </button>
             {!streakState?.active && (
               <button
@@ -1818,7 +1818,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             }
             className="min-h-[44px] px-1.5 rounded-xl xq-btn-primary text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
           >
-            <span>分析</span>
+            <span>拆解推演</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>

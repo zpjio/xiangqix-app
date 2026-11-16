@@ -668,14 +668,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       movesIccs: [],
                       redName: '自摆局面·红',
                       blackName: '自摆局面·黑',
-                      enableAnalysis: true,
+                      enableAnalysis: false,
                       opponentMode: 'local-pvp',
                     })
                   }
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <Activity className="w-4 h-4 shrink-0" />
-                  <span>送入引擎分析</span>
+                  <span>送入摆盘推演</span>
                 </button>
                 <button
                   type="button"
@@ -1034,14 +1034,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       movesIccs: importPreview.parsed.movesIccs,
                       redName: importPreview.parsed.redName || '红方',
                       blackName: importPreview.parsed.blackName || '黑方',
-                      enableAnalysis: true,
+                      enableAnalysis: false,
                       opponentMode: 'local-pvp',
                     });
                   }}
                   className="flex-1 min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <Play className="w-4 h-4 shrink-0" />
-                  <span>载入至对弈/分析</span>
+                  <span>载入对弈推演</span>
                 </button>
                 <button
                   type="button"
@@ -1214,7 +1214,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                             movesIccs: item.movesIccs,
                             redName: item.redName,
                             blackName: item.blackName,
-                            enableAnalysis: true,
+                            enableAnalysis: false,
                             opponentMode: 'local-pvp',
                           })
                         }

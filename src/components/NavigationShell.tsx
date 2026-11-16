@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, BookOpen, Coins, Compass, Eye, Moon, PenTool, SlidersHorizontal, Sun, Swords, Trophy, User, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, BookOpen, Coins, Compass, Eye, Moon, PenTool, SlidersHorizontal, Sun, Swords, Trophy, User } from 'lucide-react';
 import { AppTheme, MobileTab, SyncStatus } from '../types/xiangqi';
 
 interface NavigationShellProps {
@@ -31,7 +31,6 @@ const TABS: { id: MobileTab; label: string; icon: React.ComponentType<{ classNam
 export const NavigationShell: React.FC<NavigationShellProps> = ({
   activeTab,
   theme,
-  soundEnabled,
   isOnline,
   isLoggedIn,
   nickname,
@@ -40,9 +39,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   pointsBalance = 0,
   onChangeTab,
   onCycleTheme,
-  onToggleSound,
   onOpenSettings,
-  onOpenWallet,
   onOpenAccount,
   children,
 }) => {
@@ -55,7 +52,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         className="sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0"
         style={{ backgroundColor: 'var(--xq-bg-glass)', borderColor: 'var(--xq-border-subtle)' }}
       >
-        <div className="max-w-6xl mx-auto h-11 sm:h-13 px-2 sm:px-6 flex items-center justify-between gap-1 sm:gap-8">
+        <div className="max-w-6xl mx-auto h-11 sm:h-13 px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-8">
           {/* Zone 1: 朱砂方印 Logo */}
           <a
             href="#play"
@@ -63,7 +60,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               e.preventDefault();
               onChangeTab('play');
             }}
-            className="font-serif-sc font-bold text-sm min-[375px]:text-base tracking-wide xq-text-primary whitespace-nowrap shrink-0 flex items-center gap-1 min-[375px]:gap-2 min-h-[40px] active:scale-[0.98] transition-transform"
+            className="font-serif-sc font-bold text-sm min-[375px]:text-base tracking-wide xq-text-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 min-[375px]:gap-2 min-h-[40px] active:scale-[0.98] transition-transform"
           >
             <span
               className="w-5 h-5 min-[375px]:w-6 min-[375px]:h-6 rounded-md inline-flex items-center justify-center text-[11px] min-[375px]:text-xs font-bold shadow-xs"
@@ -95,30 +92,18 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: 系统快捷控件 + 积分钱包 + 印章个人中心入口 */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Zone 3: 精简三件套（主题切换 + 系统设置 + 个人中心含积分） */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isOnline && (
-              <span className="hidden min-[360px]:inline text-[10px] font-medium px-1 sm:px-1.5 py-0.5 rounded xq-elevated xq-text-secondary whitespace-nowrap">
+              <span className="hidden min-[360px]:inline text-[10px] font-medium px-1.5 py-0.5 rounded xq-elevated xq-text-secondary whitespace-nowrap">
                 离线
               </span>
             )}
             <button
               type="button"
-              onClick={onToggleSound}
-              aria-label={soundEnabled ? '静音' : '开启音效'}
-              className="min-w-[34px] min-[375px]:min-w-[40px] min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-              ) : (
-                <VolumeX className="w-4 h-4 xq-text-muted" />
-              )}
-            </button>
-            <button
-              type="button"
               onClick={onCycleTheme}
               aria-label={`切换主题，当前${themeLabel}`}
-              className="min-w-[34px] min-[375px]:min-w-[40px] min-h-[40px] px-1.5 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-w-[38px] min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Moon className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -127,37 +112,32 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               ) : (
                 <Eye className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
               )}
-              <span className="hidden min-[420px]:inline">{themeLabel}</span>
+              <span className="hidden min-[390px]:inline">{themeLabel}</span>
             </button>
             <button
               type="button"
               onClick={onOpenSettings}
-              aria-label="打开设置"
-              className="min-w-[34px] min-[375px]:min-w-[40px] min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
+              aria-label="打开系统设置"
+              title="音效、棋盘画质与全局系统设置"
+              className="min-w-[38px] min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">系统设置</span>
             </button>
-            {onOpenWallet && (
-              <button
-                type="button"
-                onClick={onOpenWallet}
-                aria-label={`打开积分钱包（当前 ${pointsBalance} 积分）`}
-                className="min-h-[40px] px-1.5 min-[375px]:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1 text-xs font-mono-tabular font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>{pointsBalance}</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={onOpenAccount}
-              aria-label={isLoggedIn ? `打开个人中心（${nickname || '棋友'}）` : '登录或打开个人中心'}
-              className="min-w-[36px] min-[375px]:min-w-[40px] min-h-[40px] px-1.5 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={
+                isLoggedIn
+                  ? `打开个人中心（${nickname || '棋友'}，当前 ${pointsBalance} 积分）`
+                  : `个人中心与积分（当前 ${pointsBalance} 积分）`
+              }
+              className="min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isLoggedIn ? (
                 <>
                   <span
-                    className="w-5 h-5 sm:w-6 sm:h-6 rounded-[5px] inline-flex items-center justify-center text-[11px] sm:text-xs font-serif-sc font-bold shrink-0 shadow-xs"
+                    className="w-5 h-5 rounded-[5px] inline-flex items-center justify-center text-[11px] font-serif-sc font-bold shrink-0 shadow-xs"
                     style={{
                       backgroundColor: 'var(--xq-eval-red)',
                       color: 'var(--xq-text-on-accent)',
@@ -165,16 +145,25 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   >
                     {sealChar || '棋'}
                   </span>
-                  <span className="hidden sm:inline max-w-[72px] truncate">{nickname || '棋友'}</span>
-                  {syncStatus === 'conflict' && (
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-radar-warn)' }} />
-                  )}
+                  <span className="hidden md:inline max-w-[68px] truncate">{nickname || '棋友'}</span>
                 </>
               ) : (
                 <>
                   <User className="w-3.5 h-3.5 xq-text-secondary shrink-0" />
-                  <span className="hidden min-[360px]:inline">登录</span>
+                  <span className="hidden sm:inline">个人中心</span>
                 </>
+              )}
+              <span
+                aria-hidden="true"
+                className="w-[1px] h-3.5 mx-0.5"
+                style={{ backgroundColor: 'var(--xq-border-subtle)' }}
+              />
+              <span className="inline-flex items-center gap-1 font-mono-tabular font-semibold">
+                <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>{pointsBalance}</span>
+              </span>
+              {syncStatus === 'conflict' && (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-radar-warn)' }} />
               )}
             </button>
           </div>

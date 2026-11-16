@@ -19,6 +19,11 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
   openingName,
   analysisEnabled = false,
 }) => {
+  const totalCaptured = capturedByTop.length + capturedByBottom.length;
+  if (!analysisEnabled && totalCaptured === 0) {
+    return null;
+  }
+
   const formatAdv = () => {
     if (Math.abs(netRedAdvantage) < 0.1) return '子力均势';
     const absVal = Math.abs(netRedAdvantage);
