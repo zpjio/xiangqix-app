@@ -5,15 +5,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChallengeWorkspace } from './components/ChallengeWorkspace';
+import { InsufficientPointsModal } from './components/InsufficientPointsModal';
 import { LoginModal } from './components/LoginModal';
 import { NavigationShell } from './components/NavigationShell';
 import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
 import { OpeningWorkspace } from './components/OpeningWorkspace';
 import { PersonalCenterDrawer, PersonalCenterSection } from './components/PersonalCenterDrawer';
 import { ExternalLoadPayload, PlayWorkspace } from './components/PlayWorkspace';
+import { PointsFeedbackToast, PointsToastPayload } from './components/PointsFeedbackToast';
 import { SettingsModal } from './components/SettingsModal';
 import { StudioWorkspace } from './components/StudioWorkspace';
-import { recordDailyPuzzleSolve } from './data/dailyPuzzles';
+import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
+import { PUZZLE_CHALLENGES } from './data/puzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
@@ -26,6 +29,7 @@ import {
   DifficultyLevel,
   MistakePuzzleItem,
   MobileTab,
+  PointsActionId,
   RankTier,
   SavedGameItem,
   UserPreferences,
@@ -40,6 +44,16 @@ import {
   saveAccountSession,
 } from './utils/accountSession';
 import { decodeAssignmentPack } from './utils/assignmentProtocol';
+import {
+  consumeFeatureQuotaOrPoints,
+  FEATURE_DISPLAY_META,
+  grantIdempotentReward,
+  normalizePointsWallet,
+  performDailyCheckIn,
+  POINTS_CONFIG,
+  QuotaFeatureId,
+  syncPointsWalletWithMockDb,
+} from './utils/pointsLedger';
 import { DuelSharePayload, extractDuelFromTextOrUrl } from './utils/shareProtocol';
 import {
   loadPreferences,
@@ -81,6 +95,31 @@ export default function App() {
       : false
   );
   const isOnline = useOnlineStatus();
+  const [dayKey, setDayKey] = useState(() => getLocalDateKey());
+  const [challengeShortcut, setChallengeShortcut] = useState<{ id: number; target: 'daily' | 'mistakes' } | null>(null);
+  const [pointsToast, setPointsToast] = useState<PointsToastPayload | null>(null);
+  const pointsToastTimerRef = useRef<number | null>(null);
+  const lastEarnToastRef = useRef<{ at: number; title: string; amount: number } | null>(null);
+  const [insufficientFeature, setInsufficientFeature] = useState<QuotaFeatureId | null>(null);
+
+  const activeWallet = normalizePointsWallet(progress.pointsWallet, false, dayKey);
+
+  // 跨夜切日或后台唤醒时自动刷新当日免费额度与签到状态
+  useEffect(() => {
+    const syncDay = () => {
+      const next = getLocalDateKey();
+      setDayKey((cur) => (cur === next ? cur : next));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncDay();
+    };
+    window.addEventListener('focus', syncDay);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', syncDay);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   // 同步三态主题到 <html> data-theme、Tailwind dark class 与浏览器 theme-color
   useEffect(() => {
@@ -135,7 +174,203 @@ export default function App() {
       if (syncTimerRef.current) {
         window.clearTimeout(syncTimerRef.current);
       }
+      if (pointsToastTimerRef.current) {
+        window.clearTimeout(pointsToastTimerRef.current);
+      }
     };
+  }, []);
+
+  const pushPointsToast = useCallback((payload: Omit<PointsToastPayload, 'id'>, earnAmount = 0) => {
+    if (pointsToastTimerRef.current) {
+      window.clearTimeout(pointsToastTimerRef.current);
+    }
+    const now = Date.now();
+    let finalPayload = payload;
+    if (payload.kind === 'earn' && earnAmount > 0) {
+      const prev = lastEarnToastRef.current;
+      if (prev && now - prev.at <= 500) {
+        const combinedAmount = prev.amount + earnAmount;
+        const combinedTitle = `${prev.title} + ${payload.title}`;
+        finalPayload = {
+          kind: 'earn',
+          title: combinedTitle,
+          deltaText: `+${combinedAmount} 积分`,
+        };
+        lastEarnToastRef.current = { at: now, title: combinedTitle, amount: combinedAmount };
+      } else {
+        lastEarnToastRef.current = { at: now, title: payload.title, amount: earnAmount };
+      }
+    } else {
+      lastEarnToastRef.current = null;
+    }
+
+    setPointsToast({ ...finalPayload, id: now + Math.floor(Math.random() * 100) });
+    pointsToastTimerRef.current = window.setTimeout(() => {
+      setPointsToast(null);
+      lastEarnToastRef.current = null;
+      pointsToastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  // 首次获赠迎新礼包（或老棋友升级补发）时展示一次轻量到账浮窗
+  const welcomeToastShownRef = useRef(false);
+  useEffect(() => {
+    if (welcomeToastShownRef.current) return;
+    welcomeToastShownRef.current = true;
+    const w = normalizePointsWallet(progressRef.current.pointsWallet);
+    const firstTx = w.ledger[0];
+    if (
+      w.ledger.length === 1 &&
+      firstTx?.action === 'welcome_bonus' &&
+      Date.now() - firstTx.createdAt < 6000
+    ) {
+      pushPointsToast(
+        {
+          kind: 'earn',
+          title: firstTx.title,
+          deltaText: `+${firstTx.amount} 积分`,
+        },
+        firstTx.amount
+      );
+    }
+  }, [pushPointsToast]);
+
+  const awardPoints = useCallback(
+    (params: {
+      action: PointsActionId;
+      title: string;
+      amount: number;
+      idempotencyKey: string;
+      dailyTaskId?: 'daily_play' | 'daily_puzzle' | 'daily_mistake';
+    }) => {
+      const curProgress = progressRef.current;
+      const curWallet = normalizePointsWallet(curProgress.pointsWallet);
+      const res = grantIdempotentReward(curWallet, params);
+      if (!res.granted) return false;
+      const nextProgress: UserProgress = {
+        ...curProgress,
+        pointsWallet: res.nextWallet,
+      };
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      pushPointsToast(
+        {
+          kind: 'earn',
+          title: params.title,
+          deltaText: `+${res.amount} 积分`,
+        },
+        res.amount
+      );
+      return true;
+    },
+    [pushPointsToast]
+  );
+
+  const handleCheckIn = useCallback(() => {
+    const curProgress = progressRef.current;
+    const curWallet = normalizePointsWallet(curProgress.pointsWallet);
+    const res = performDailyCheckIn(curWallet);
+    if (res.alreadyCheckedIn || res.awarded <= 0) {
+      return {
+        awarded: 0,
+        consecutiveDays: res.consecutiveDays,
+        alreadyCheckedIn: true,
+      };
+    }
+    const nextProgress: UserProgress = {
+      ...curProgress,
+      pointsWallet: res.nextWallet,
+    };
+    progressRef.current = nextProgress;
+    setProgress(nextProgress);
+    pushPointsToast(
+      {
+        kind: 'earn',
+        title: res.transaction?.title || `每日签到（连续第 ${res.consecutiveDays} 天）`,
+        deltaText: `+${res.awarded} 积分`,
+      },
+      res.awarded
+    );
+    return {
+      awarded: res.awarded,
+      consecutiveDays: res.consecutiveDays,
+      alreadyCheckedIn: false,
+    };
+  }, [pushPointsToast]);
+
+  const handleConsumePointsFeature = useCallback(
+    (params: {
+      feature: QuotaFeatureId;
+      gameFingerprint?: string;
+      isExemptFree?: boolean;
+      exemptReason?: string;
+      customTitle?: string;
+    }): boolean => {
+      const curProgress = progressRef.current;
+      const curWallet = normalizePointsWallet(curProgress.pointsWallet);
+      const outcome = consumeFeatureQuotaOrPoints(curWallet, params);
+
+      if (!outcome.allowed) {
+        setInsufficientFeature(params.feature);
+        return false;
+      }
+
+      if (outcome.nextWallet !== curWallet) {
+        const nextProgress: UserProgress = {
+          ...curProgress,
+          pointsWallet: outcome.nextWallet,
+        };
+        progressRef.current = nextProgress;
+        setProgress(nextProgress);
+      }
+
+      const meta = FEATURE_DISPLAY_META[params.feature];
+      if (outcome.source === 'points') {
+        pushPointsToast({
+          kind: 'spend',
+          title: `${params.customTitle || meta.name}（余 ${outcome.nextWallet.balance}）`,
+          deltaText: `-${outcome.spent} 积分`,
+        });
+      } else if (outcome.source === 'quota') {
+        pushPointsToast({
+          kind: 'quota',
+          title: `${params.customTitle || meta.name} · 今日免费余 ${outcome.remainingQuota} ${meta.unitLabel}`,
+          deltaText: '免费额度',
+        });
+      } else if (params.isExemptFree) {
+        pushPointsToast({
+          kind: 'quota',
+          title: outcome.message,
+          deltaText: '护航免扣',
+        });
+      }
+      return true;
+    },
+    [pushPointsToast]
+  );
+
+  const handleCompletePlayMatch = useCallback(
+    (plyCount: number) => {
+      if (plyCount < 10) return;
+      const todayKey = getLocalDateKey();
+      awardPoints({
+        action: 'daily_play',
+        title: '每日对弈完赛任务',
+        amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
+        idempotencyKey: `daily_play:${todayKey}`,
+        dailyTaskId: 'daily_play',
+      });
+    },
+    [awardPoints]
+  );
+
+  const handleOpenChallengeShortcut = useCallback((target: 'daily' | 'mistakes') => {
+    setChallengeShortcut({ id: Date.now(), target });
+    setActiveTab('challenge');
+  }, []);
+
+  const handleConsumeChallengeShortcut = useCallback(() => {
+    setChallengeShortcut(null);
   }, []);
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
@@ -185,7 +420,6 @@ export default function App() {
         movesIccs: duel.movesIccs,
         redName: duel.redName || '红方',
         blackName: duel.blackName || '黑方',
-        enableAnalysis: true,
         opponentMode: 'local-pvp',
       });
     }
@@ -239,33 +473,63 @@ export default function App() {
     }));
   }, []);
 
-  const handleMarkPuzzleSolved = useCallback((puzzleId: string, steps: number) => {
-    setProgress((prev) => {
-      const existing = prev.solvedPuzzles[puzzleId];
+  const handleMarkPuzzleSolved = useCallback(
+    (puzzleId: string, steps: number) => {
+      const cur = progressRef.current;
+      const existing = cur.solvedPuzzles[puzzleId];
       const bestMoves = existing ? Math.min(existing.bestMoves, steps) : steps;
-      return {
-        ...prev,
+      const nextProgress: UserProgress = {
+        ...cur,
         solvedPuzzles: {
-          ...prev.solvedPuzzles,
+          ...cur.solvedPuzzles,
           [puzzleId]: { bestMoves, solvedAt: Date.now() },
         },
       };
-    });
-  }, []);
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
 
-  const handleCompleteOpeningDrill = useCallback((openingId: string, accuracy: number) => {
-    setProgress((prev) => {
-      const existing = prev.openingDrills[openingId];
+      const puzzle = PUZZLE_CHALLENGES.find((p) => p.id === puzzleId);
+      const stars = puzzle?.stars ?? 1;
+      const amount =
+        stars >= 3
+          ? POINTS_CONFIG.MILESTONE_REWARDS.puzzle_star_3
+          : stars === 2
+          ? POINTS_CONFIG.MILESTONE_REWARDS.puzzle_star_2
+          : POINTS_CONFIG.MILESTONE_REWARDS.puzzle_star_1;
+      awardPoints({
+        action: 'puzzle_first',
+        title: `首破古谱「${puzzle?.title || puzzleId}」`,
+        amount,
+        idempotencyKey: `puzzle_first:${puzzleId}`,
+      });
+    },
+    [awardPoints]
+  );
+
+  const handleCompleteOpeningDrill = useCallback(
+    (openingId: string, accuracy: number) => {
+      const cur = progressRef.current;
+      const existing = cur.openingDrills[openingId];
       const bestAccuracy = existing ? Math.max(existing.bestAccuracy, accuracy) : accuracy;
-      return {
-        ...prev,
+      const nextProgress: UserProgress = {
+        ...cur,
         openingDrills: {
-          ...prev.openingDrills,
+          ...cur.openingDrills,
           [openingId]: { bestAccuracy, completedAt: Date.now() },
         },
       };
-    });
-  }, []);
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+
+      awardPoints({
+        action: 'opening_first',
+        title: '首通开局定式演练',
+        amount: POINTS_CONFIG.MILESTONE_REWARDS.opening_first,
+        idempotencyKey: `opening_first:${openingId}`,
+      });
+    },
+    [awardPoints]
+  );
 
   const handleAddMistakes = useCallback((items: MistakePuzzleItem[]) => {
     if (items.length === 0) return;
@@ -280,36 +544,53 @@ export default function App() {
     });
   }, []);
 
-  const handleReviewMistakeOutcome = useCallback((id: string, success: boolean) => {
-    const now = Date.now();
-    const dayMs = 24 * 60 * 60 * 1000;
-    const intervals = [dayMs, 3 * dayMs, 7 * dayMs];
-    setProgress((prev) => ({
-      ...prev,
-      reviewCompletedCount: success ? (prev.reviewCompletedCount || 0) + 1 : prev.reviewCompletedCount || 0,
-      mistakeBook: prev.mistakeBook.map((m) => {
-        if (m.id !== id) return m;
-        if (success) {
-          const nextBox = Math.min(3, (m.reviewBox ?? 0) + 1) as 0 | 1 | 2 | 3;
-          const intervalMs = intervals[Math.max(0, nextBox - 1)] ?? 7 * dayMs;
+  const handleReviewMistakeOutcome = useCallback(
+    (id: string, success: boolean) => {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const intervals = [dayMs, 3 * dayMs, 7 * dayMs];
+      const cur = progressRef.current;
+      const nextProgress: UserProgress = {
+        ...cur,
+        reviewCompletedCount: success ? (cur.reviewCompletedCount || 0) + 1 : cur.reviewCompletedCount || 0,
+        mistakeBook: cur.mistakeBook.map((m) => {
+          if (m.id !== id) return m;
+          if (success) {
+            const nextBox = Math.min(3, (m.reviewBox ?? 0) + 1) as 0 | 1 | 2 | 3;
+            const intervalMs = intervals[Math.max(0, nextBox - 1)] ?? 7 * dayMs;
+            return {
+              ...m,
+              solved: true,
+              reviewBox: nextBox,
+              lastReviewedAt: now,
+              nextReviewAt: now + intervalMs,
+            };
+          }
           return {
             ...m,
-            solved: true,
-            reviewBox: nextBox,
+            solved: false,
+            reviewBox: 0,
             lastReviewedAt: now,
-            nextReviewAt: now + intervalMs,
+            nextReviewAt: 0,
           };
-        }
-        return {
-          ...m,
-          solved: false,
-          reviewBox: 0,
-          lastReviewedAt: now,
-          nextReviewAt: 0,
-        };
-      }),
-    }));
-  }, []);
+        }),
+      };
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+
+      if (success) {
+        const todayKey = getLocalDateKey();
+        awardPoints({
+          action: 'daily_mistake',
+          title: '每日错题本巩固（练对 1 题）',
+          amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake,
+          idempotencyKey: `daily_mistake:${todayKey}`,
+          dailyTaskId: 'daily_mistake',
+        });
+      }
+    },
+    [awardPoints]
+  );
 
   const handleRecordStreakResult = useCallback((score: number) => {
     setProgress((prev) => ({
@@ -335,12 +616,13 @@ export default function App() {
     }));
   }, []);
 
-  const handleMasterTactic = useCallback((tacticId: string, attempts: number) => {
-    setProgress((prev) => {
-      const map = prev.masteredTactics || {};
+  const handleMasterTactic = useCallback(
+    (tacticId: string, attempts: number) => {
+      const cur = progressRef.current;
+      const map = cur.masteredTactics || {};
       const existing = map[tacticId];
-      return {
-        ...prev,
+      const nextProgress: UserProgress = {
+        ...cur,
         masteredTactics: {
           ...map,
           [tacticId]: {
@@ -349,15 +631,25 @@ export default function App() {
           },
         },
       };
-    });
-  }, []);
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      awardPoints({
+        action: 'tactic_first',
+        title: '掌握基本杀法图鉴',
+        amount: POINTS_CONFIG.MILESTONE_REWARDS.tactic_first,
+        idempotencyKey: `tactic_first:${tacticId}`,
+      });
+    },
+    [awardPoints]
+  );
 
-  const handleClearEndgame = useCallback((endgameId: string, steps: number) => {
-    setProgress((prev) => {
-      const map = prev.endgameClears || {};
+  const handleClearEndgame = useCallback(
+    (endgameId: string, steps: number) => {
+      const cur = progressRef.current;
+      const map = cur.endgameClears || {};
       const existing = map[endgameId];
-      return {
-        ...prev,
+      const nextProgress: UserProgress = {
+        ...cur,
         endgameClears: {
           ...map,
           [endgameId]: {
@@ -366,15 +658,25 @@ export default function App() {
           },
         },
       };
-    });
-  }, []);
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      awardPoints({
+        action: 'endgame_first',
+        title: '首破实用残局定式',
+        amount: POINTS_CONFIG.MILESTONE_REWARDS.endgame_first,
+        idempotencyKey: `endgame_first:${endgameId}`,
+      });
+    },
+    [awardPoints]
+  );
 
-  const handleClearBlindfold = useCallback((drillId: string, attempts: number) => {
-    setProgress((prev) => {
-      const map = prev.blindfoldCleared || {};
+  const handleClearBlindfold = useCallback(
+    (drillId: string, attempts: number) => {
+      const cur = progressRef.current;
+      const map = cur.blindfoldCleared || {};
       const existing = map[drillId];
-      return {
-        ...prev,
+      const nextProgress: UserProgress = {
+        ...cur,
         blindfoldCleared: {
           ...map,
           [drillId]: {
@@ -383,18 +685,39 @@ export default function App() {
           },
         },
       };
-    });
-  }, []);
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      awardPoints({
+        action: 'blindfold_first',
+        title: '完成盲棋读谱心算',
+        amount: POINTS_CONFIG.MILESTONE_REWARDS.blindfold_first,
+        idempotencyKey: `blindfold_first:${drillId}`,
+      });
+    },
+    [awardPoints]
+  );
 
-  const handleSaveClubReceipt = useCallback((receipt: ClubAssignmentReceipt) => {
-    setProgress((prev) => ({
-      ...prev,
-      clubReceipts: {
-        ...(prev.clubReceipts || {}),
-        [receipt.packId]: receipt,
-      },
-    }));
-  }, []);
+  const handleSaveClubReceipt = useCallback(
+    (receipt: ClubAssignmentReceipt) => {
+      const cur = progressRef.current;
+      const nextProgress: UserProgress = {
+        ...cur,
+        clubReceipts: {
+          ...(cur.clubReceipts || {}),
+          [receipt.packId]: receipt,
+        },
+      };
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      awardPoints({
+        action: 'club_assignment',
+        title: `完成棋社作业「${receipt.packTitle}」`,
+        amount: POINTS_CONFIG.MILESTONE_REWARDS.club_assignment,
+        idempotencyKey: `club_assignment:${receipt.packId}`,
+      });
+    },
+    [awardPoints]
+  );
 
   const handleRecordRankedResult = useCallback(
     (
@@ -406,18 +729,36 @@ export default function App() {
       const nextProgress = { ...progressRef.current, rankProfile: res.nextProfile };
       progressRef.current = nextProgress;
       setProgress(nextProgress);
+      if (res.promotedTo) {
+        awardPoints({
+          action: 'rank_promotion',
+          title: `段位晋升「${res.promotedTo.name}」`,
+          amount: POINTS_CONFIG.MILESTONE_REWARDS.rank_promotion,
+          idempotencyKey: `rank_promotion:${res.promotedTo.id}`,
+        });
+      }
       return { delta: res.delta, promotedTo: res.promotedTo };
     },
-    []
+    [awardPoints]
   );
 
-  const handleRecordDailySolve = useCallback((dateKey: string, steps: number, parSteps: number): number => {
-    const res = recordDailyPuzzleSolve(progressRef.current.dailyChallenge, dateKey, steps, parSteps);
-    const nextProgress = { ...progressRef.current, dailyChallenge: res.nextState };
-    progressRef.current = nextProgress;
-    setProgress(nextProgress);
-    return res.percentile;
-  }, []);
+  const handleRecordDailySolve = useCallback(
+    (dateKey: string, steps: number, parSteps: number): number => {
+      const res = recordDailyPuzzleSolve(progressRef.current.dailyChallenge, dateKey, steps, parSteps);
+      const nextProgress = { ...progressRef.current, dailyChallenge: res.nextState };
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      awardPoints({
+        action: 'daily_puzzle',
+        title: '每日一局通关奖励',
+        amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
+        idempotencyKey: `daily_puzzle:${dateKey}`,
+        dailyTaskId: 'daily_puzzle',
+      });
+      return res.percentile;
+    },
+    [awardPoints]
+  );
 
   const handleCompleteOnboarding = useCallback((lessonId: string, attempts: number) => {
     setProgress((prev) => {
@@ -461,8 +802,6 @@ export default function App() {
       difficulty: 'novice',
       humanCamp: 'red',
       escortMode: true,
-      enableRadar: true,
-      enableAnalysis: true,
       enableBlunderGuard: true,
       redName: '我方（红）',
       blackName: '护航陪练 · 初学童子',
@@ -545,7 +884,16 @@ export default function App() {
     if (syncTimerRef.current) {
       window.clearTimeout(syncTimerRef.current);
     }
-    syncTimerRef.current = window.setTimeout(() => {
+    syncTimerRef.current = window.setTimeout(async () => {
+      const syncedWallet = await syncPointsWalletWithMockDb(
+        normalizePointsWallet(progressRef.current.pointsWallet),
+        isOnline
+      );
+      setProgress((prev) => {
+        const next = { ...prev, pointsWallet: syncedWallet };
+        progressRef.current = next;
+        return next;
+      });
       setAccountSession((prev) => ({
         ...prev,
         sync: {
@@ -556,7 +904,7 @@ export default function App() {
           conflict: null,
         },
       }));
-    }, 520);
+    }, 360);
   }, [isOnline]);
 
   const handleToggleSyncPrefs = useCallback((enabled: boolean) => {
@@ -668,10 +1016,12 @@ export default function App() {
       nickname={accountSession.profile?.nickname}
       sealChar={accountSession.profile?.sealChar}
       syncStatus={accountSession.sync.status}
+      pointsBalance={activeWallet.balance}
       onChangeTab={setActiveTab}
       onCycleTheme={handleCycleTheme}
       onToggleSound={handleToggleSound}
       onOpenSettings={() => setSettingsOpen(true)}
+      onOpenWallet={() => handleOpenAccount('wallet')}
       onOpenAccount={() => handleOpenAccount('card')}
     >
       <div className={activeTab === 'play' ? 'block' : 'hidden'}>
@@ -684,6 +1034,9 @@ export default function App() {
           firstRunBannerDismissed={progress.firstRunBannerDismissed}
           externalLoad={externalLoad}
           savedMistakeBook={progress.mistakeBook}
+          pointsWallet={activeWallet}
+          onConsumeFeature={handleConsumePointsFeature}
+          onCompletePlayMatch={handleCompletePlayMatch}
           onAddMistakes={handleAddMistakes}
           onRecordRankedResult={handleRecordRankedResult}
           onUpdatePrefs={handleUpdatePrefs}
@@ -698,11 +1051,13 @@ export default function App() {
       {activeTab === 'challenge' && (
         <ChallengeWorkspace
           prefs={prefs}
-          progress={progress}
+          progress={{ ...progress, pointsWallet: activeWallet }}
           mysteryChallenge={mysteryChallenge}
           onClearMysteryChallenge={() => setMysteryChallenge(null)}
           incomingAssignmentPack={incomingAssignmentPack}
           onClearIncomingAssignmentPack={() => setIncomingAssignmentPack(null)}
+          quickShortcut={challengeShortcut}
+          onConsumeQuickShortcut={handleConsumeChallengeShortcut}
           onMarkSolved={handleMarkPuzzleSolved}
           onRecordDailySolve={handleRecordDailySolve}
           onReviewMistakeOutcome={handleReviewMistakeOutcome}
@@ -713,10 +1068,10 @@ export default function App() {
           onClearBlindfold={handleClearBlindfold}
           onSaveClubReceipt={handleSaveClubReceipt}
           onAddMistakes={handleAddMistakes}
+          onConsumeFeature={handleConsumePointsFeature}
           onSendToAnalysis={(p) =>
             handleRouteToPlay({
               ...p,
-              enableAnalysis: true,
               opponentMode: 'local-pvp',
             })
           }
@@ -735,7 +1090,6 @@ export default function App() {
           onStartGraduationMatch={handleStartEscortMatch}
           onSendToPlay={(p) =>
             handleRouteToPlay({
-              enableAnalysis: true,
               opponentMode: 'local-pvp',
               ...p,
             })
@@ -767,7 +1121,7 @@ export default function App() {
         open={accountDrawerOpen}
         isOnline={isOnline}
         session={accountSession}
-        progress={progress}
+        progress={{ ...progress, pointsWallet: activeWallet }}
         initialSection={accountInitialSection}
         suppressEscape={loginModalOpen}
         onClose={() => setAccountDrawerOpen(false)}
@@ -782,6 +1136,8 @@ export default function App() {
         onLogout={handleLogout}
         onOpenSettings={() => setSettingsOpen(true)}
         onNavigateTab={setActiveTab}
+        onOpenChallengeShortcut={handleOpenChallengeShortcut}
+        onCheckIn={handleCheckIn}
       />
 
       <LoginModal
@@ -796,6 +1152,19 @@ export default function App() {
         onSelect={handleTriageChoice}
         onClose={handleDismissTriage}
       />
+
+      <InsufficientPointsModal
+        open={Boolean(insufficientFeature)}
+        feature={insufficientFeature}
+        wallet={activeWallet}
+        onClose={() => setInsufficientFeature(null)}
+        onQuickCheckIn={handleCheckIn}
+        onNavigateTab={setActiveTab}
+        onOpenChallengeShortcut={handleOpenChallengeShortcut}
+        onOpenWallet={() => handleOpenAccount('wallet')}
+      />
+
+      <PointsFeedbackToast toast={pointsToast} />
     </NavigationShell>
   );
 }

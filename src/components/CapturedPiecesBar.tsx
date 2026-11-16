@@ -8,6 +8,7 @@ interface CapturedPiecesBarProps {
   topCamp: Camp;
   netRedAdvantage: number; // positive = Red ahead
   openingName?: string | null;
+  analysisEnabled?: boolean;
 }
 
 export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
@@ -16,6 +17,7 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
   topCamp,
   netRedAdvantage,
   openingName,
+  analysisEnabled = false,
 }) => {
   const formatAdv = () => {
     if (Math.abs(netRedAdvantage) < 0.1) return '子力均势';
@@ -56,14 +58,16 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
       ? 'var(--xq-text-primary)'
       : 'var(--xq-text-muted)';
 
+  const visibleOpening = analysisEnabled ? openingName : null;
+
   return (
     <div
       className="xq-board-stage px-1 py-0.5 flex items-center justify-between gap-2 text-[11px]"
     >
       <div className="flex items-center gap-2 min-w-0 truncate">
-        {openingName ? (
-          <span className="font-serif-sc font-medium xq-text-primary truncate" title={openingName}>
-            定式 · {openingName}
+        {visibleOpening ? (
+          <span className="font-serif-sc font-medium xq-text-primary truncate" title={visibleOpening}>
+            定式 · {visibleOpening}
           </span>
         ) : (
           <div className="flex items-center gap-1.5 min-w-0 truncate">
@@ -74,17 +78,26 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {openingName && capturedByBottom.length + capturedByTop.length > 0 && (
+        {visibleOpening && capturedByBottom.length + capturedByTop.length > 0 && (
           <>
             <span className="hidden sm:inline-flex items-center gap-1">
               {renderCapturedGlyphs(capturedByBottom, topCamp === 'red' ? 'black' : 'red')}
             </span>
-            <span aria-hidden="true" className="hidden sm:inline xq-text-muted">·</span>
+            {analysisEnabled && <span aria-hidden="true" className="hidden sm:inline xq-text-muted">·</span>}
           </>
         )}
-        <span className="font-mono-tabular font-semibold whitespace-nowrap" style={{ color: advColor }}>
-          {formatAdv()}
-        </span>
+        {analysisEnabled ? (
+          <span className="font-mono-tabular font-semibold whitespace-nowrap" style={{ color: advColor }}>
+            {formatAdv()}
+          </span>
+        ) : (
+          capturedByTop.length > 0 && (
+            <div className="flex items-center gap-1.5 min-w-0 truncate">
+              <span className="xq-text-muted shrink-0">对方吃子</span>
+              {renderCapturedGlyphs(capturedByTop, topCamp)}
+            </div>
+          )
+        )}
       </div>
     </div>
   );

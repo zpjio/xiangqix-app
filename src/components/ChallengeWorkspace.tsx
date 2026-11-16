@@ -32,6 +32,7 @@ import {
   UserProgress,
 } from '../types/xiangqi';
 import { engineClient } from '../utils/engineClient';
+import { getRemainingFreeQuota, POINTS_CONFIG, QuotaFeatureId } from '../utils/pointsLedger';
 import { shareOrDownloadDailyStreakCard } from '../utils/shareCardCanvas';
 import { buildDuelShareUrl, DuelSharePayload, encodeDuelToken } from '../utils/shareProtocol';
 import {
@@ -69,6 +70,8 @@ interface ChallengeWorkspaceProps {
   onClearMysteryChallenge?: () => void;
   incomingAssignmentPack?: ClubAssignmentPack | null;
   onClearIncomingAssignmentPack?: () => void;
+  quickShortcut?: { id: number; target: 'daily' | 'mistakes' } | null;
+  onConsumeQuickShortcut?: () => void;
   onMarkSolved: (puzzleId: string, steps: number) => void;
   onRecordDailySolve: (dateKey: string, steps: number, parSteps: number) => number;
   onReviewMistakeOutcome: (id: string, success: boolean) => void;
@@ -79,6 +82,13 @@ interface ChallengeWorkspaceProps {
   onClearBlindfold: (drillId: string, attempts: number) => void;
   onSaveClubReceipt: (receipt: ClubAssignmentReceipt) => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
+  onConsumeFeature?: (params: {
+    feature: QuotaFeatureId;
+    gameFingerprint?: string;
+    isExemptFree?: boolean;
+    exemptReason?: string;
+    customTitle?: string;
+  }) => boolean;
   onSendToAnalysis: (payload: { baseFen: string; movesIccs: string[]; redName: string; blackName: string }) => void;
   onGoToPlay?: () => void;
 }
@@ -124,6 +134,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onClearMysteryChallenge,
   incomingAssignmentPack,
   onClearIncomingAssignmentPack,
+  quickShortcut,
+  onConsumeQuickShortcut,
   onMarkSolved,
   onRecordDailySolve,
   onReviewMistakeOutcome,
@@ -134,6 +146,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onClearBlindfold,
   onSaveClubReceipt,
   onAddMistakes,
+  onConsumeFeature,
   onSendToAnalysis,
   onGoToPlay,
 }) => {
@@ -308,6 +321,22 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     setSelectedMistake(null);
     setLibraryMode('assignments');
   }, [incomingAssignmentPack, clearStreakTimer]);
+
+  // 积分钱包 / 补给引导直达每日一局或错题本
+  useEffect(() => {
+    if (!quickShortcut) return;
+    clearStreakTimer();
+    setStreakState(null);
+    if (quickShortcut.target === 'daily') {
+      setLibraryMode('puzzles');
+      loadPuzzle(todayInfo.puzzle, true, false);
+    } else {
+      setSelectedPuzzle(null);
+      setSelectedMistake(null);
+      setLibraryMode('mistakes');
+    }
+    onConsumeQuickShortcut?.();
+  }, [quickShortcut, clearStreakTimer, loadPuzzle, todayInfo.puzzle, onConsumeQuickShortcut]);
 
   const loadMistake = useCallback(
     (item: MistakePuzzleItem) => {
@@ -1645,11 +1674,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </span>
             <span>
               {hintDetails?.offScript
-                ? hintTier >= 2 && hintDetails.moveText
+                ? hintTier >= 3 && hintDetails.moveText
                   ? `建议走 ${hintDetails.moveText}（${activePuzzle.hintIdea}）`
+                  : hintTier === 2
+                  ? `已高亮关键出击棋子（${activePuzzle.hintIdea}）`
                   : isMysteryMode
                   ? activePuzzle.hintIdea
-                  : `当前已走出预置主线，再次点击「提示棋子」可唤醒本地引擎实时算杀引导（${activePuzzle.hintIdea}）`
+                  : `当前已走出预置主线，再次点击可按需提示关键棋子（${activePuzzle.hintIdea}）`
                 : hintTier === 3 && hintDetails?.moveText
                 ? `请走 ${hintDetails.moveText}（${activePuzzle.hintIdea}）`
                 : activePuzzle.hintIdea}
@@ -1743,12 +1774,37 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            disabled={solvedNow || !!streakState?.active}
-            onClick={() => setHintTier((t) => (t < 3 ? ((t + 1) as 1 | 2 | 3) : 3))}
+            disabled={solvedNow || !!streakState?.active || hintTier >= 3}
+            onClick={() => {
+              if (hintTier >= 3) return;
+              if (hintTier === 2 && onConsumeFeature) {
+                const ok = onConsumeFeature({
+                  feature: 'puzzle_hint',
+                  customTitle: `残局查看正着（${activePuzzle.title}）`,
+                });
+                if (!ok) return;
+              }
+              setHintTier((t) => (t < 3 ? ((t + 1) as 1 | 2 | 3) : 3));
+            }}
             className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
           >
             <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-            <span>{streakState?.active ? '无提示' : hintTier === 0 ? '提示' : hintTier === 1 ? '点子' : '正着'}</span>
+            <span>
+              {streakState?.active
+                ? '无提示'
+                : hintTier === 0
+                ? '提示'
+                : hintTier === 1
+                ? '点子'
+                : hintTier === 2
+                ? (() => {
+                    const rem = progress.pointsWallet
+                      ? getRemainingFreeQuota(progress.pointsWallet, 'puzzle_hint')
+                      : POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint;
+                    return rem > 0 ? '正着' : `正着(-${POINTS_CONFIG.FEATURE_COSTS.puzzle_hint})`;
+                  })()
+                : '已示正着'}
+            </span>
           </button>
           <button
             type="button"

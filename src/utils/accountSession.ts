@@ -23,6 +23,7 @@ export interface LocalArchiveDigest {
   dueMistakeCount: number;
   puzzleStreakBest: number;
   dailyBestStreak: number;
+  pointsBalance: number;
 }
 
 export function detectCurrentDevice(): LinkedDevice {
@@ -229,6 +230,7 @@ export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDig
     dueMistakeCount,
     puzzleStreakBest: progress.puzzleStreakBest || 0,
     dailyBestStreak: progress.dailyChallenge.bestStreak || 0,
+    pointsBalance: progress.pointsWallet?.balance ?? 0,
   };
 }
 

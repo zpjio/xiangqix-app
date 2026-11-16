@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarCheck2,
   Check,
   CheckCircle2,
   Cloud,
   CloudOff,
+  Coins,
   Laptop,
   LogOut,
   Monitor,
@@ -13,11 +15,13 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
 import { getChessMbtiArchetype } from '../data/chessMbti';
+import { getLocalDateKey } from '../data/dailyPuzzles';
 import { getRankForElo } from '../data/rankSystem';
 import {
   AccountSessionState,
@@ -29,8 +33,16 @@ import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
 } from '../utils/accountSession';
+import {
+  getEffectiveConsecutiveDays,
+  getNextCheckInReward,
+  getRemainingFreeQuota,
+  isCheckedInToday,
+  normalizePointsWallet,
+  POINTS_CONFIG,
+} from '../utils/pointsLedger';
 
-export type PersonalCenterSection = 'card' | 'sync';
+export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 
 interface PersonalCenterDrawerProps {
   open: boolean;
@@ -51,6 +63,8 @@ interface PersonalCenterDrawerProps {
   onLogout: () => void;
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
+  onOpenChallengeShortcut?: (target: 'daily' | 'mistakes') => void;
+  onCheckIn: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
 export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
@@ -72,6 +86,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onLogout,
   onOpenSettings,
   onNavigateTab,
+  onOpenChallengeShortcut,
+  onCheckIn,
 }) => {
   const [activeSection, setActiveSection] = useState<PersonalCenterSection>(initialSection);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -83,6 +99,15 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
+  const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
+  const todayKey = getLocalDateKey();
+  const checkedInToday = useMemo(() => isCheckedInToday(wallet, todayKey), [wallet, todayKey]);
+  const consecutiveDays = useMemo(() => getEffectiveConsecutiveDays(wallet, todayKey), [wallet, todayKey]);
+  const nextCheckIn = useMemo(() => getNextCheckInReward(wallet, todayKey), [wallet, todayKey]);
+  const remHint = getRemainingFreeQuota(wallet, 'ai_hint', todayKey);
+  const remReview = getRemainingFreeQuota(wallet, 'game_review', todayKey);
+  const remPuzzleHint = getRemainingFreeQuota(wallet, 'puzzle_hint', todayKey);
+
   const rankInfo = useMemo(() => getRankForElo(progress.rankProfile.elo), [progress.rankProfile.elo]);
   const archetype = useMemo(() => getChessMbtiArchetype(progress.styleProfile), [progress.styleProfile]);
   const hasStyleData = progress.styleProfile.quizCompleted || progress.styleProfile.gamesSampled > 0;
@@ -204,14 +229,55 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
   const sectionTabs: { id: PersonalCenterSection; label: string }[] = [
     { id: 'card', label: '学习档案' },
+    { id: 'wallet', label: '积分钱包' },
     { id: 'sync', label: '云同步与设备' },
   ];
+
+  const dailyTasks = [
+    {
+      id: 'daily_play',
+      title: '完成 1 局对弈（≥10 手）',
+      reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
+      done: Boolean(wallet.dailyTasksClaimed[`${todayKey}:daily_play`]),
+      tab: 'play' as MobileTab,
+      shortcut: undefined,
+      cta: '去对弈',
+    },
+    {
+      id: 'daily_puzzle',
+      title: '攻克今日「每日一局」',
+      reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
+      done: Boolean(wallet.dailyTasksClaimed[`${todayKey}:daily_puzzle`]),
+      tab: 'challenge' as MobileTab,
+      shortcut: 'daily' as const,
+      cta: '去破关',
+    },
+    {
+      id: 'daily_mistake',
+      title: '错题本巩固练对 1 题',
+      reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake,
+      done: Boolean(wallet.dailyTasksClaimed[`${todayKey}:daily_mistake`]),
+      tab: 'challenge' as MobileTab,
+      shortcut: 'mistakes' as const,
+      cta: '去复习',
+    },
+  ];
+
+  const formatTxTime = (ts: number) => {
+    const d = new Date(ts);
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}-${dd} ${hh}:${mi}`;
+  };
 
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
     { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '对弈保存与研盘自摆棋谱' },
     { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
     { label: '残局与开局训练', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与开局掌握度' },
     { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '人机自测段位成长与四维棋风画像' },
+    { label: '积分钱包账本', count: `${wallet.balance} 分`, detail: `模拟库版本 v${wallet.syncMeta.version} · 收支与连签状态` },
   ];
 
   return (
@@ -239,7 +305,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <div className="min-w-0">
-            <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">个人书房与云同步中心</h2>
+            <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">个人书房 · 积分与云同步</h2>
           </div>
           <button
             type="button"
@@ -372,9 +438,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           )}
 
-          {/* 双段工具导航 */}
+          {/* 三段工具导航 */}
           <div
-            className="grid grid-cols-2 gap-1 p-1 rounded-xl xq-surface border shrink-0"
+            className="grid grid-cols-3 gap-1 p-1 rounded-xl xq-surface border shrink-0"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
             role="tablist"
             aria-label="个人中心板块切换"
@@ -388,7 +454,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveSection(tab.id)}
-                  className={`min-h-[42px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`min-h-[42px] px-1.5 sm:px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
                   }`}
                 >
@@ -496,7 +562,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   type="button"
                   onClick={() => {
                     onClose();
-                    onNavigateTab('challenge');
+                    if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
+                    else onNavigateTab('challenge');
                   }}
                   className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap truncate"
                 >
@@ -516,7 +583,231 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           )}
 
-          {/* 板块二：Web 与桌面端云同步与设备矩阵 */}
+          {/* 板块二：积分钱包与每日签到 */}
+          {activeSection === 'wallet' && (
+            <div className="flex flex-col gap-3.5">
+              {/* 余额与今日免费额度总览 */}
+              <div
+                className="rounded-2xl xq-surface border overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] xq-text-muted flex items-center gap-1">
+                      <Coins className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span>当前可用积分</span>
+                    </div>
+                    <div className="text-2xl font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-accent-gold)' }}>
+                      {wallet.balance}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono-tabular text-[11px] xq-text-secondary leading-relaxed">
+                    <div>累计获赠 {wallet.totalEarned}</div>
+                    <div>累计消耗 {wallet.totalSpent}</div>
+                  </div>
+                </div>
+
+                <div
+                  className="grid grid-cols-3 divide-x border-t text-center"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="py-2.5 px-1.5">
+                    <div className="text-[10px] xq-text-muted">今日支招免费</div>
+                    <div className="text-xs font-bold font-mono-tabular xq-text-primary mt-0.5">
+                      {remHint}/{POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint} 次
+                    </div>
+                  </div>
+                  <div className="py-2.5 px-1.5">
+                    <div className="text-[10px] xq-text-muted">今日复盘免费</div>
+                    <div className="text-xs font-bold font-mono-tabular xq-text-primary mt-0.5">
+                      {remReview}/{POINTS_CONFIG.DAILY_FREE_QUOTAS.game_review} 局
+                    </div>
+                  </div>
+                  <div className="py-2.5 px-1.5">
+                    <div className="text-[10px] xq-text-muted">今日正着免费</div>
+                    <div className="text-xs font-bold font-mono-tabular xq-text-primary mt-0.5">
+                      {remPuzzleHint}/{POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint} 次
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 七日连签日历 */}
+              <div
+                className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <CalendarCheck2 className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                    <span className="text-xs font-semibold xq-text-primary">七日连签阶梯礼</span>
+                  </div>
+                  <span className="text-[11px] font-mono-tabular xq-text-secondary">
+                    {consecutiveDays > 0 ? `已连续 ${consecutiveDays}/7 天` : '今日可领第 1 天奖励'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1">
+                  {POINTS_CONFIG.CHECKIN_CYCLE_REWARDS.map((amt, idx) => {
+                    const dayNum = idx + 1;
+                    const done = dayNum <= consecutiveDays;
+                    const isNextToday = !checkedInToday && dayNum === nextCheckIn.nextCycleDay;
+                    return (
+                      <div
+                        key={dayNum}
+                        className="py-2 px-0.5 rounded-lg border text-center flex flex-col items-center justify-center gap-0.5"
+                        style={{
+                          borderColor: isNextToday
+                            ? 'var(--xq-accent-gold)'
+                            : done
+                            ? 'var(--xq-accent-jade)'
+                            : 'var(--xq-border-subtle)',
+                          backgroundColor: done || isNextToday ? 'var(--xq-bg-elevated)' : 'transparent',
+                        }}
+                      >
+                        <span className="text-[10px] xq-text-muted">D{dayNum}</span>
+                        <span
+                          className="text-[11px] font-mono-tabular font-bold"
+                          style={{
+                            color: done
+                              ? 'var(--xq-accent-jade)'
+                              : isNextToday
+                              ? 'var(--xq-accent-gold)'
+                              : 'var(--xq-text-primary)',
+                          }}
+                        >
+                          +{amt}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={checkedInToday}
+                  onClick={() => onCheckIn()}
+                  className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-55 disabled:cursor-default"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {checkedInToday
+                      ? `今日已签到（已连签 ${consecutiveDays} 天）`
+                      : `立即每日签到 · 领取 +${nextCheckIn.rewardAmount} 积分`}
+                  </span>
+                </button>
+              </div>
+
+              {/* 每日任务 */}
+              <div
+                className="rounded-2xl xq-surface border overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div
+                  className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <span className="text-xs font-semibold xq-text-primary">每日赚分任务</span>
+                  <span className="text-[11px] xq-text-muted">00:00 自动刷新</span>
+                </div>
+                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  {dailyTasks.map((task) => (
+                    <div key={task.id} className="px-4 py-2.5 flex items-center justify-between gap-2 min-h-[52px]">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium xq-text-primary truncate">{task.title}</div>
+                        <div className="text-[11px] font-mono-tabular mt-0.5" style={{ color: 'var(--xq-accent-jade)' }}>
+                          +{task.reward} 积分
+                        </div>
+                      </div>
+                      {task.done ? (
+                        <span
+                          className="text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap"
+                          style={{ color: 'var(--xq-accent-jade)' }}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>已完成</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            if (task.shortcut && onOpenChallengeShortcut) {
+                              onOpenChallengeShortcut(task.shortcut);
+                            } else {
+                              onNavigateTab(task.tab);
+                            }
+                          }}
+                          className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {task.cta}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 永久免费护航说明 */}
+              <div className="px-1 text-[11px] xq-text-muted leading-relaxed">
+                棋道破冰 12 关、错题本复习、危险雷达、大子防白送与棋社作业保持永久免费，超额算力才消耗积分。
+              </div>
+
+              {/* 积分收支流水 */}
+              <div
+                className="rounded-2xl xq-surface border overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div
+                  className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <span className="text-xs font-semibold xq-text-primary">近期收支流水</span>
+                  <span className="text-[10px] font-mono-tabular xq-text-muted">
+                    模拟账本 v{wallet.syncMeta.version} · {wallet.syncMeta.pendingSync ? '待同步' : '已对齐'}
+                  </span>
+                </div>
+                {wallet.ledger.length === 0 ? (
+                  <div className="py-6 text-center text-xs xq-text-muted">暂无积分变动记录</div>
+                ) : (
+                  <div className="divide-y max-h-60 overflow-y-auto" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                    {wallet.ledger.slice(0, 30).map((tx) => {
+                      const isEarn = tx.type === 'earn';
+                      const isSpend = tx.type === 'spend';
+                      const amtColor = isEarn
+                        ? 'var(--xq-accent-jade)'
+                        : isSpend
+                        ? 'var(--xq-eval-red)'
+                        : 'var(--xq-accent-gold)';
+                      const amtLabel = isEarn
+                        ? `+${tx.amount}`
+                        : isSpend
+                        ? `${tx.amount}`
+                        : '免费额度';
+                      return (
+                        <div key={tx.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium xq-text-primary truncate">{tx.title}</div>
+                            <div className="text-[10px] font-mono-tabular xq-text-muted mt-0.5">
+                              {formatTxTime(tx.createdAt)} · 余 {tx.balanceAfter}
+                            </div>
+                          </div>
+                          <span
+                            className="text-xs font-mono-tabular font-bold shrink-0 whitespace-nowrap"
+                            style={{ color: amtColor }}
+                          >
+                            {amtLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 板块三：Web 与桌面端云同步与设备矩阵 */}
           {activeSection === 'sync' && (
             <div className="flex flex-col gap-3.5">
               {/* 同步状态与触发操作 */}
@@ -624,7 +915,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium xq-text-primary">跨端同步练习参数（AI 难度与雷达设置）</div>
+                    <div className="text-xs font-medium xq-text-primary">跨端同步练习参数（AI 难度与辅助设置）</div>
                     <div className="text-[11px] xq-text-muted">护眼主题、音量及桌面窗口布局按本机独立保存</div>
                   </div>
                   <input

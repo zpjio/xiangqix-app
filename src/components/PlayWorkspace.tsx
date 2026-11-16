@@ -47,6 +47,7 @@ import {
   MoveRepetitionTag,
   Piece,
   PlayOpponentMode,
+  PointsWalletState,
   RankProfile,
   RankTier,
   SandboxBranch,
@@ -55,6 +56,12 @@ import {
 import { engineClient, extractMistakeCandidates } from '../utils/engineClient';
 import { exportAnimatedGifReplay } from '../utils/gifExport';
 import { detectGameHighlights } from '../utils/highlights';
+import {
+  formatGameFingerprint,
+  getRemainingFreeQuota,
+  POINTS_CONFIG,
+  QuotaFeatureId,
+} from '../utils/pointsLedger';
 import { shareOrDownloadReport } from '../utils/shareCardCanvas';
 import {
   playCheckmateFanfareSound,
@@ -126,6 +133,15 @@ interface PlayWorkspaceProps {
   firstRunBannerDismissed?: boolean;
   externalLoad: ExternalLoadPayload | null;
   savedMistakeBook?: MistakePuzzleItem[];
+  pointsWallet?: PointsWalletState;
+  onConsumeFeature?: (params: {
+    feature: QuotaFeatureId;
+    gameFingerprint?: string;
+    isExemptFree?: boolean;
+    exemptReason?: string;
+    customTitle?: string;
+  }) => boolean;
+  onCompletePlayMatch?: (plyCount: number) => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
   onRecordRankedResult: (
     outcome: 1 | 0.5 | 0,
@@ -169,6 +185,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   firstRunBannerDismissed = false,
   externalLoad,
   savedMistakeBook = [],
+  pointsWallet,
+  onConsumeFeature,
+  onCompletePlayMatch,
   onAddMistakes,
   onRecordRankedResult,
   onUpdatePrefs,
@@ -242,6 +261,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [lastMatchDelta, setLastMatchDelta] = useState<number | null>(null);
   const [promotedBanner, setPromotedBanner] = useState<{ rankName: string; delta: number } | null>(null);
   const rankedRecordedRef = useRef(false);
+  const playMatchRewardedRef = useRef(false);
 
   // 棋钟状态
   const [redClockMs, setRedClockMs] = useState(CLOCK_PRESETS[prefs.clockPreset].initialMs);
@@ -249,7 +269,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [clockRunning, setClockRunning] = useState(false);
   const [clockPaused, setClockPaused] = useState(false);
 
-  // 分析、复盘、GIF 与约战弹窗状态
+  // 分析、雷达（仅当前页面独立控制，默认关闭）、复盘、GIF 与约战弹窗状态
+  const [analysisEnabled, setAnalysisEnabled] = useState(false);
+  const [radarEnabled, setRadarEnabled] = useState(false);
   const [evaluation, setEvaluation] = useState<EngineEvaluation | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -439,6 +461,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     const extEnd = evaluateBoardEndState(b, t, hm);
     rankedRecordedRef.current = !!extEnd;
     styleRecordedRef.current = !!extEnd;
+    playMatchRewardedRef.current = !!extEnd;
     humanThinkMsRef.current = [];
     evalScoreByPlyRef.current.clear();
     lastHumanMoveForEvalRef.current = null;
@@ -496,9 +519,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     if (externalLoad.blackName) setBlackName(externalLoad.blackName);
 
     const prefsPatch: Partial<UserPreferences> = {};
-    if (externalLoad.enableAnalysis !== undefined) prefsPatch.analysisEnabled = externalLoad.enableAnalysis;
     if (externalLoad.difficulty) prefsPatch.difficulty = externalLoad.difficulty;
-    if (externalLoad.enableRadar !== undefined) prefsPatch.radarEnabled = externalLoad.enableRadar;
     if (externalLoad.enableBlunderGuard !== undefined) prefsPatch.blunderGuardEnabled = externalLoad.enableBlunderGuard;
     if (Object.keys(prefsPatch).length > 0) {
       onUpdatePrefs(prefsPatch);
@@ -521,6 +542,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       const nextFen = serializeFen(board, turn, 0, 1);
       rankedRecordedRef.current = false;
       styleRecordedRef.current = false;
+      playMatchRewardedRef.current = false;
       humanThinkMsRef.current = [];
       evalScoreByPlyRef.current.clear();
       lastHumanMoveForEvalRef.current = null;
@@ -601,13 +623,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   // 危险雷达计算（受攻子力、送子陷阱、白吃/赚子高亮）
   const tacticalOverlay = useMemo(() => {
     if (guidedActive || isZenMode) return null;
-    if (prefs.radarEnabled === false || (endState && !isExploringVariation) || isBotThinking) return null;
+    if (!radarEnabled || (endState && !isExploringVariation) || isBotThinking) return null;
     if (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation) return null;
     return analyzeBoardTactics(currentPosition.board, currentPosition.turn, selectedSquare, legalTargets);
   }, [
     guidedActive,
     isZenMode,
-    prefs.radarEnabled,
+    radarEnabled,
     endState,
     isExploringVariation,
     isBotThinking,
@@ -928,6 +950,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     onUpdateStyleProfile(nextProfile);
   }, [endState, moves, opponentMode, humanCamp, styleProfile, onUpdateStyleProfile]);
 
+  // 终局后结算每日对弈完赛任务积分（需行棋 >= 10 手）
+  useEffect(() => {
+    if (!endState || playMatchRewardedRef.current || !onCompletePlayMatch) return;
+    if (moves.length < 10) return;
+    playMatchRewardedRef.current = true;
+    onCompletePlayMatch(moves.length);
+  }, [endState, moves.length, onCompletePlayMatch]);
+
   // 大子防白送前置拦截守卫（覆盖点选与拖拽落子，仅拦截车/马/炮净亏>=350）
   const tryInterceptBlunder = useCallback(
     (fromRow: number, fromCol: number, toRow: number, toCol: number): boolean => {
@@ -1179,7 +1209,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         setPendingTapTarget(null);
         setBlockedHint(null);
       } else if (selectedSquare) {
-        if (prefs.radarEnabled !== false) {
+        if (radarEnabled) {
           const diag = diagnoseBlockedMove(
             currentPosition.board,
             selectedSquare.row,
@@ -1212,7 +1242,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       selectedSquare,
       legalTargets,
       prefs.confirmMove,
-      prefs.radarEnabled,
+      radarEnabled,
       prefs.soundEnabled,
       prefs.hapticsEnabled,
       pendingTapTarget,
@@ -1255,7 +1285,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
       if (guidedActive || (endState && !isExploringVariation) || isBotThinking) return;
       if (!isExploringVariation && opponentMode === 'ai' && currentPosition.turn !== humanCamp) return;
-      if (prefs.radarEnabled !== false) {
+      if (radarEnabled) {
         const diag = diagnoseBlockedMove(currentPosition.board, fromRow, fromCol, toRow, toCol);
         if (diag) {
           setBlockedHint(diag);
@@ -1274,7 +1304,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       currentPosition.board,
       currentPosition.turn,
       humanCamp,
-      prefs.radarEnabled,
+      radarEnabled,
       prefs.soundEnabled,
       prefs.hapticsEnabled,
       showToast,
@@ -1435,7 +1465,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   isAiModeRef.current = opponentMode === 'ai';
 
   useEffect(() => {
-    if (!prefs.analysisEnabled) {
+    if (!analysisEnabled) {
+      setEvaluation(null);
+      setIsEvaluating(false);
       return;
     }
     let cancelled = false;
@@ -1488,11 +1520,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [prefs.analysisEnabled, currentPosition.fen, activePly, isExploringVariation, endState]);
+  }, [analysisEnabled, currentPosition.fen, activePly, isExploringVariation, endState]);
 
   // 一键全盘复盘
   const handleRunReview = async () => {
     if (moves.length === 0 || isReviewing) return;
+    const gameFingerprint = formatGameFingerprint(baseFen, moves.map((m) => m.iccs));
+    if (onConsumeFeature) {
+      const ok = onConsumeFeature({
+        feature: 'game_review',
+        gameFingerprint,
+        customTitle: '全盘深度复盘',
+      });
+      if (!ok) return;
+    }
     setIsReviewing(true);
     setReviewProgress({ completed: 0, total: moves.length + 1 });
     try {
@@ -1513,6 +1554,15 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     let sourceMoves = moves;
     const alreadyReviewed = moves.every((m) => m.deltaCp !== undefined && m.bestMoveIccs !== undefined);
     if (!alreadyReviewed) {
+      const gameFingerprint = formatGameFingerprint(baseFen, moves.map((m) => m.iccs));
+      if (onConsumeFeature) {
+        const ok = onConsumeFeature({
+          feature: 'game_review',
+          gameFingerprint,
+          customTitle: '带教复盘（AI 逐手算路）',
+        });
+        if (!ok) return;
+      }
       setIsReviewing(true);
       setReviewProgress({ completed: 0, total: moves.length + 1 });
       try {
@@ -1645,12 +1695,23 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   // 支招
   const handleHint = async () => {
     if (endState && !isExploringVariation) return;
-    if (!prefs.analysisEnabled) {
-      onUpdatePrefs({ analysisEnabled: true });
+    if (isBotThinking || (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)) {
+      showToast('请等待电脑应手后再使用支招');
+      return;
+    }
+    if (onConsumeFeature) {
+      const ok = onConsumeFeature({
+        feature: 'ai_hint',
+        isExemptFree: escortMode,
+        exemptReason: '护航首战支招免扣积分',
+      });
+      if (!ok) return;
     }
     setIsEvaluating(true);
     const res = await engineClient.analyze(currentPosition.fen, { maxDepth: 4, timeLimitMs: 480, multiPv: 3 });
-    setEvaluation(res);
+    if (analysisEnabled) {
+      setEvaluation(res);
+    }
     setIsEvaluating(false);
     if (res.bestMoveNotation) {
       showToast(`引擎推荐：${res.bestMoveNotation}`);
@@ -1671,7 +1732,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       }
       return [];
     }
-    if (!prefs.analysisEnabled || !evaluation || (endState && !isExploringVariation)) return [];
+    if (!analysisEnabled || !evaluation || (endState && !isExploringVariation)) return [];
     const arr: BoardArrow[] = [];
     if (evaluation.bestMoveIccs) {
       arr.push({
@@ -1694,7 +1755,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       });
     }
     return arr;
-  }, [guidedActive, currentGuidedNode, guidedReplay?.status, prefs.analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
+  }, [guidedActive, currentGuidedNode, guidedReplay?.status, analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
 
   const handlePlayPvMove = (iccs: string) => {
     if ((endState && !isExploringVariation) || isBotThinking) return;
@@ -1847,6 +1908,21 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   }, [moves, isExportingGif, redName, blackName, openingMatch, baseFen, flipped, prefs.boardMaterial, endState, showToast]);
 
   const highlights = useMemo(() => detectGameHighlights(moves, endState), [moves, endState]);
+
+  const hintQuotaRemaining = useMemo(
+    () => (pointsWallet ? getRemainingFreeQuota(pointsWallet, 'ai_hint') : POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint),
+    [pointsWallet]
+  );
+
+  const reviewCostHint = useMemo(() => {
+    if (!pointsWallet) return undefined;
+    const fp = formatGameFingerprint(baseFen, moves.map((m) => m.iccs));
+    if (moves.length > 0 && pointsWallet.reviewedGameKeys.includes(fp)) {
+      return '同局复盘免费';
+    }
+    const rem = getRemainingFreeQuota(pointsWallet, 'game_review');
+    return rem > 0 ? `今日免费余 ${rem} 局` : `-${POINTS_CONFIG.FEATURE_COSTS.game_review} 积分/局`;
+  }, [pointsWallet, baseFen, moves]);
 
   // 终局印章
   const sealStamp: SealStampInfo | null = useMemo(() => {
@@ -2058,13 +2134,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onUpdatePrefs({ analysisEnabled: !prefs.analysisEnabled })}
+                  onClick={() => setAnalysisEnabled((v) => !v)}
                   className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                    prefs.analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+                    analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5" />
-                  <span>{prefs.analysisEnabled ? '分析开' : '分析关'}</span>
+                  <span>{analysisEnabled ? '分析开' : '分析关'}</span>
                 </button>
               </>
             )}
@@ -2185,7 +2261,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         )}
 
         {/* 实时胜率条 */}
-        {!isZenMode && prefs.analysisEnabled && (
+        {!isZenMode && analysisEnabled && (
           <EvalBar
             winRateRed={evaluation?.winRateRed ?? 50}
             scoreCp={evaluation?.scoreCp ?? 0}
@@ -2204,6 +2280,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             topCamp={topCamp}
             netRedAdvantage={currentPosition.material.netRedAdvantage}
             openingName={openingMatch?.name}
+            analysisEnabled={analysisEnabled}
           />
         )}
 
@@ -2296,14 +2373,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
-                onClick={() => onUpdatePrefs({ radarEnabled: prefs.radarEnabled === false })}
+                onClick={() => setRadarEnabled((v) => !v)}
                 className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                  prefs.radarEnabled !== false ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+                  radarEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
                 }`}
                 title="高亮白送威胁、可白吃目标与高危落点"
               >
                 <Radar className="w-3.5 h-3.5 shrink-0" />
-                <span>{prefs.radarEnabled !== false ? '雷达开' : '雷达关'}</span>
+                <span>{radarEnabled ? '雷达开' : '雷达关'}</span>
               </button>
 
               <button
@@ -2342,7 +2419,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {/* 白话教练点评 & 危险雷达实时警报条 */}
         {!isZenMode && !guidedActive && (() => {
-          const threats = prefs.radarEnabled !== false && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
+          const threats = radarEnabled && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
           const hasThreatAlert = threats.length > 0;
           const visibleCoach = prefs.coachPersona !== 'off' ? coachComment : null;
           if (!hasThreatAlert && !visibleCoach) return null;
@@ -2739,8 +2816,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            disabled={guidedActive || (!!endState && !isExploringVariation)}
+            disabled={
+              guidedActive ||
+              (!!endState && !isExploringVariation) ||
+              isBotThinking ||
+              (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
+            }
             onClick={handleHint}
+            title={
+              escortMode
+                ? '护航首战支招免扣积分'
+                : hintQuotaRemaining > 0
+                ? `今日免费支招余 ${hintQuotaRemaining} 次`
+                : `今日免费支招已用尽，本次需 ${POINTS_CONFIG.FEATURE_COSTS.ai_hint} 积分`
+            }
             className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
           >
             <Lightbulb className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -2871,14 +2960,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       {!isZenMode && (
         <aside className="hidden lg:block rounded-2xl border p-4 xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold font-serif-sc xq-text-primary">棋局记录与本地引擎分析</h2>
+            <h2 className="text-sm font-bold font-serif-sc xq-text-primary">
+              {analysisEnabled ? '棋局记录与本地引擎分析' : '着法棋谱记录'}
+            </h2>
             <span className="text-xs font-mono-tabular xq-text-muted">第 {activePly}/{moves.length} 手</span>
           </div>
         <AnalysisPanel
           moves={moves}
           activePly={activePly}
           evaluation={evaluation}
-          analysisEnabled={prefs.analysisEnabled}
+          analysisEnabled={analysisEnabled}
           isEvaluating={isEvaluating}
           isReviewing={isReviewing}
           reviewProgress={reviewProgress}
@@ -2891,7 +2982,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           }}
           onPlayPvMove={handlePlayPvMove}
           onRunReview={handleRunReview}
-          onToggleAnalysis={() => onUpdatePrefs({ analysisEnabled: !prefs.analysisEnabled })}
+          onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
           onCollectAllMistakes={handleCollectAllMistakes}
           onCollectSingleMistake={handleCollectSingleMistake}
           onExportReport={handleExportReport}
@@ -2899,6 +2990,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           onExportGif={handleExportGif}
           isExportingGif={isExportingGif}
           gifProgress={gifProgress}
+          reviewCostHint={reviewCostHint}
         />
         </aside>
       )}
@@ -2908,7 +3000,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         open={mobileSheetOpen}
         onClose={() => setMobileSheetOpen(false)}
         mobileOnly
-        title="棋谱与复盘分析"
+        title={analysisEnabled ? '棋谱与复盘分析' : '着法棋谱记录'}
         closeLabel="关闭抽屉"
         headerExtra={
           <button
@@ -2925,7 +3017,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           moves={moves}
           activePly={activePly}
           evaluation={evaluation}
-          analysisEnabled={prefs.analysisEnabled}
+          analysisEnabled={analysisEnabled}
           isEvaluating={isEvaluating}
           isReviewing={isReviewing}
           reviewProgress={reviewProgress}
@@ -2938,7 +3030,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           }}
           onPlayPvMove={handlePlayPvMove}
           onRunReview={handleRunReview}
-          onToggleAnalysis={() => onUpdatePrefs({ analysisEnabled: !prefs.analysisEnabled })}
+          onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
           onCollectAllMistakes={handleCollectAllMistakes}
           onCollectSingleMistake={handleCollectSingleMistake}
           onExportReport={handleExportReport}
@@ -2946,6 +3038,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           onExportGif={handleExportGif}
           isExportingGif={isExportingGif}
           gifProgress={gifProgress}
+          reviewCostHint={reviewCostHint}
         />
       </BottomSheetModal>
 

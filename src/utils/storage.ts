@@ -1,5 +1,6 @@
 import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, UserPreferences, UserProgress } from '../types/xiangqi';
 import { DEFAULT_RANK_PROFILE, getRankForElo } from '../data/rankSystem';
+import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
 const PROGRESS_KEY = 'xiangqix_mobile_progress_v1';
@@ -26,9 +27,9 @@ export const DEFAULT_PREFS: UserPreferences = {
   hapticsEnabled: true,
   confirmMove: false,
   showCoordinates: true,
-  analysisEnabled: true,
+  analysisEnabled: false,
   showThreatArrow: true,
-  radarEnabled: true,
+  radarEnabled: false,
   blunderGuardEnabled: false,
   zenModeEnabled: false,
   aiBanterEnabled: true,
@@ -54,6 +55,7 @@ export const DEFAULT_PROGRESS: UserProgress = {
     bestStreak: 0,
   },
   styleProfile: DEFAULT_STYLE_PROFILE,
+  pointsWallet: createDefaultPointsWallet(true),
   firstRunBannerDismissed: false,
   onboardingTriageCompleted: false,
   puzzleStreakBest: 0,
@@ -161,6 +163,7 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
           },
         }
       : DEFAULT_STYLE_PROFILE,
+    pointsWallet: normalizePointsWallet(parsed.pointsWallet, hasLegacyActivity),
     firstRunBannerDismissed: !!parsed.firstRunBannerDismissed,
     onboardingTriageCompleted:
       typeof parsed.onboardingTriageCompleted === 'boolean'
@@ -201,6 +204,7 @@ export interface BackupSummary {
   onboardingCount: number;
   mistakeCount: number;
   puzzleStreakBest: number;
+  pointsBalance: number;
 }
 
 export interface ParsedBackupPackage {
@@ -251,6 +255,7 @@ export function parseBackupPayload(rawText: string): ParsedBackupPackage {
       onboardingCount: Object.keys(nextProgress.onboardingCompleted).length,
       mistakeCount: nextProgress.mistakeBook.length,
       puzzleStreakBest: nextProgress.puzzleStreakBest || 0,
+      pointsBalance: nextProgress.pointsWallet?.balance ?? 0,
     },
   };
 }
@@ -324,6 +329,7 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
       incoming.styleProfile.gamesSampled > current.styleProfile.gamesSampled
         ? incoming.styleProfile
         : current.styleProfile,
+    pointsWallet: mergePointsWallets(current.pointsWallet, incoming.pointsWallet),
     firstRunBannerDismissed: current.firstRunBannerDismissed || incoming.firstRunBannerDismissed,
     onboardingTriageCompleted: current.onboardingTriageCompleted || incoming.onboardingTriageCompleted,
     puzzleStreakBest: Math.max(current.puzzleStreakBest || 0, incoming.puzzleStreakBest || 0),

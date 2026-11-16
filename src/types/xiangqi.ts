@@ -357,6 +357,70 @@ export interface ClubAssignmentReceipt {
   receiptToken?: string;
 }
 
+export type PointsTransactionType = 'earn' | 'spend' | 'quota';
+
+export type PointsActionId =
+  | 'welcome_bonus'
+  | 'daily_checkin'
+  | 'daily_play'
+  | 'daily_puzzle'
+  | 'daily_mistake'
+  | 'puzzle_first'
+  | 'tactic_first'
+  | 'endgame_first'
+  | 'blindfold_first'
+  | 'opening_first'
+  | 'club_assignment'
+  | 'rank_promotion'
+  | 'ai_hint'
+  | 'game_review'
+  | 'puzzle_hint';
+
+export interface PointsTransaction {
+  id: string;
+  type: PointsTransactionType;
+  action: PointsActionId;
+  title: string;
+  amount: number; // positive for earn, negative for spend, 0 for free quota
+  balanceAfter: number;
+  createdAt: number;
+  idempotencyKey: string;
+}
+
+export interface PointsDailyQuotaState {
+  dateKey: string;
+  hintUsed: number;
+  reviewUsed: number;
+  puzzleHintUsed: number;
+}
+
+export interface PointsCheckInState {
+  lastCheckInDate: string | null;
+  consecutiveDays: number; // 0..7 cycle
+  historyDates: string[];
+}
+
+export interface PointsSyncMeta {
+  version: number;
+  lastSyncedAt: number | null;
+  pendingSync: boolean;
+  adapterMode: 'simulated-db';
+}
+
+export interface PointsWalletState {
+  balance: number;
+  totalEarned: number;
+  totalSpent: number;
+  welcomeClaimed: boolean;
+  checkIn: PointsCheckInState;
+  dailyQuota: PointsDailyQuotaState;
+  dailyTasksClaimed: Record<string, boolean>;
+  claimedMilestones: string[];
+  reviewedGameKeys: string[];
+  ledger: PointsTransaction[];
+  syncMeta: PointsSyncMeta;
+}
+
 export interface UserProgress {
   solvedPuzzles: Record<string, { bestMoves: number; solvedAt: number }>;
   openingDrills: Record<string, { bestAccuracy: number; completedAt: number }>;
@@ -370,6 +434,7 @@ export interface UserProgress {
   rankProfile: RankProfile;
   dailyChallenge: DailyChallengeState;
   styleProfile: ChessStyleProfile;
+  pointsWallet?: PointsWalletState;
   firstRunBannerDismissed?: boolean;
   onboardingTriageCompleted?: boolean;
   puzzleStreakBest?: number;
@@ -443,4 +508,5 @@ export interface AccountSessionState {
   profile: AccountProfile | null;
   sync: CloudSyncState;
 }
+
 

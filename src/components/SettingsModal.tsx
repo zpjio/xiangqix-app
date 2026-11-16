@@ -262,18 +262,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </label>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
             <div className="min-w-0 flex-1">
-              <div className="text-sm xq-text-primary">危险雷达与防送子预警</div>
-              <div className="text-[11px] xq-text-muted">高亮白送警告、可白吃目标与高危落点「险」提示</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={prefs.radarEnabled !== false}
-              onChange={(e) => onUpdatePrefs({ radarEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">大子防白送弹窗拦截</div>
               <div className="text-[11px] xq-text-muted">车/马/炮即将净亏白送时弹窗拉住提醒并推荐安全走法</div>
             </div>
@@ -339,7 +327,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div>
               <div className="text-xs font-semibold xq-text-primary">进度备份与跨设备迁移（.xqxbackup）</div>
               <div className="text-[11px] xq-text-muted">
-                离线存档包含段位、错题复习盒、棋风画像、珍藏棋谱与连击记录
+                离线存档包含段位、积分钱包、错题复习盒、棋风画像、珍藏棋谱与连击记录
               </div>
             </div>
           </div>
@@ -380,9 +368,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 备份预览 · {new Date(pendingBackup.summary.exportedAt).toLocaleDateString()}
               </div>
               <div className="text-[11px] xq-text-secondary font-mono-tabular">
-                {pendingBackup.summary.rankName} · {pendingBackup.summary.elo} ELO · 珍藏{' '}
-                {pendingBackup.summary.savedGamesCount} 局 · 破关 {pendingBackup.summary.solvedPuzzlesCount} 题 · 连击最高{' '}
-                {pendingBackup.summary.puzzleStreakBest}
+                {pendingBackup.summary.rankName} · {pendingBackup.summary.elo} ELO · 积分{' '}
+                {pendingBackup.summary.pointsBalance} · 珍藏 {pendingBackup.summary.savedGamesCount} 局 · 破关{' '}
+                {pendingBackup.summary.solvedPuzzlesCount} 题
               </div>
               <div className="flex flex-wrap gap-2 pt-0.5">
                 <button
