@@ -279,6 +279,71 @@ function findKingIdx(board: Int8Array, side: number): number {
   return -1;
 }
 
+const ORTHO_DIRS = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+] as const;
+
+const HORSE_CHECKS = [
+  [-2, -1, -1, -1],
+  [-2, 1, -1, 1],
+  [2, -1, 1, -1],
+  [2, 1, 1, 1],
+  [-1, -2, -1, -1],
+  [1, -2, 1, -1],
+  [-1, 2, -1, 1],
+  [1, 2, 1, 1],
+] as const;
+
+const ELEPHANT_DIRS = [
+  [-2, -2, -1, -1],
+  [-2, 2, -1, 1],
+  [2, -2, 1, -1],
+  [2, 2, 1, 1],
+] as const;
+
+const HORSE_JUMPS = [
+  [-2, -1, -1, 0],
+  [-2, 1, -1, 0],
+  [2, -1, 1, 0],
+  [2, 1, 1, 0],
+  [-1, -2, 0, -1],
+  [1, -2, 0, -1],
+  [-1, 2, 0, 1],
+  [1, 2, 0, 1],
+] as const;
+
+// Precomputed 1D piece+PST value tables for Red (side > 0) and Black (side < 0) across 90 squares
+const RED_SQUARE_VALUE: Int16Array[] = Array.from({ length: 8 }, () => new Int16Array(90));
+const BLACK_SQUARE_VALUE: Int16Array[] = Array.from({ length: 8 }, () => new Int16Array(90));
+
+for (let absP = 1; absP <= 7; absP++) {
+  const baseVal = PIECE_VALUES[absP];
+  const pstTable =
+    absP === 4
+      ? PST_HORSE_RED
+      : absP === 5
+      ? PST_ROOK_RED
+      : absP === 6
+      ? PST_CANNON_RED
+      : absP === 7
+      ? PST_PAWN_RED
+      : null;
+
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const idx = r * 9 + c;
+      RED_SQUARE_VALUE[absP][idx] = baseVal + (pstTable ? pstTable[r][c] : 0);
+      BLACK_SQUARE_VALUE[absP][idx] = baseVal + (pstTable ? pstTable[9 - r][c] : 0);
+    }
+  }
+}
+
+// Pre-allocated scratch buffer for move ordering scores (64 plies * 128 max moves)
+const MOVE_SCORE_SCRATCH = new Int32Array(64 * 128);
+
 function isInCheck(board: Int8Array, side: number): boolean {
   const kIdx = findKingIdx(board, side);
   if (kIdx < 0) return true;
@@ -291,13 +356,9 @@ function isInCheck(board: Int8Array, side: number): boolean {
   const enemyPawn = side === 1 ? B_PAWN : R_PAWN;
 
   // Orthogonal rays (rook, cannon, facing king)
-  const dirs = [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ];
-  for (const [dr, dc] of dirs) {
+  for (let d = 0; d < 4; d++) {
+    const dr = ORTHO_DIRS[d][0];
+    const dc = ORTHO_DIRS[d][1];
     let r = kr + dr;
     let c = kc + dc;
     let jumped = false;
@@ -318,21 +379,12 @@ function isInCheck(board: Int8Array, side: number): boolean {
   }
 
   // Horse attacks (reverse check: horse at (kr+dr, kc+dc), leg at (kr+lr, kc+lc))
-  const horseChecks = [
-    [-2, -1, -1, -1],
-    [-2, 1, -1, 1],
-    [2, -1, 1, -1],
-    [2, 1, 1, 1],
-    [-1, -2, -1, -1],
-    [1, -2, 1, -1],
-    [-1, 2, -1, 1],
-    [1, 2, 1, 1],
-  ];
-  for (const [dr, dc, lr, lc] of horseChecks) {
-    const hr = kr + dr;
-    const hc = kc + dc;
+  for (let i = 0; i < 8; i++) {
+    const hcEntry = HORSE_CHECKS[i];
+    const hr = kr + hcEntry[0];
+    const hc = kc + hcEntry[1];
     if (hr >= 0 && hr < 10 && hc >= 0 && hc < 9 && board[hr * 9 + hc] === enemyHorse) {
-      if (board[(kr + lr) * 9 + (kc + lc)] === 0) return true;
+      if (board[(kr + hcEntry[2]) * 9 + (kc + hcEntry[3])] === 0) return true;
     }
   }
 
@@ -355,82 +407,94 @@ function generatePseudoMoves(board: Int8Array, side: number, capturesOnly: boole
     const r = (idx / 9) | 0;
     const c = idx % 9;
 
-    const pushIfValid = (nr: number, nc: number) => {
-      const target = board[nr * 9 + nc];
-      if (target !== 0 && sameSide(target, side)) return;
-      if (capturesOnly && target === 0) return;
-      moves.push(encodeMove(idx, nr * 9 + nc));
-    };
-
     if (absP === 1) {
       // King
       const rMin = side === 1 ? 7 : 0;
       const rMax = side === 1 ? 9 : 2;
-      if (r > rMin) pushIfValid(r - 1, c);
-      if (r < rMax) pushIfValid(r + 1, c);
-      if (c > 3) pushIfValid(r, c - 1);
-      if (c < 5) pushIfValid(r, c + 1);
+      if (r > rMin) {
+        const to = (r - 1) * 9 + c;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
+      if (r < rMax) {
+        const to = (r + 1) * 9 + c;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
+      if (c > 3) {
+        const to = r * 9 + c - 1;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
+      if (c < 5) {
+        const to = r * 9 + c + 1;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
     } else if (absP === 2) {
       // Advisor
       const rMin = side === 1 ? 7 : 0;
       const rMax = side === 1 ? 9 : 2;
-      if (r > rMin && c > 3) pushIfValid(r - 1, c - 1);
-      if (r > rMin && c < 5) pushIfValid(r - 1, c + 1);
-      if (r < rMax && c > 3) pushIfValid(r + 1, c - 1);
-      if (r < rMax && c < 5) pushIfValid(r + 1, c + 1);
+      if (r > rMin && c > 3) {
+        const to = (r - 1) * 9 + c - 1;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
+      if (r > rMin && c < 5) {
+        const to = (r - 1) * 9 + c + 1;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
+      if (r < rMax && c > 3) {
+        const to = (r + 1) * 9 + c - 1;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
+      if (r < rMax && c < 5) {
+        const to = (r + 1) * 9 + c + 1;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
     } else if (absP === 3) {
       // Elephant
       const rMin = side === 1 ? 5 : 0;
       const rMax = side === 1 ? 9 : 4;
-      const dirs = [
-        [-2, -2, -1, -1],
-        [-2, 2, -1, 1],
-        [2, -2, 1, -1],
-        [2, 2, 1, 1],
-      ];
-      for (const [dr, dc, er, ec] of dirs) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (nr >= rMin && nr <= rMax && nc >= 0 && nc < 9 && board[(r + er) * 9 + (c + ec)] === 0) {
-          pushIfValid(nr, nc);
+      for (let d = 0; d < 4; d++) {
+        const ed = ELEPHANT_DIRS[d];
+        const nr = r + ed[0];
+        const nc = c + ed[1];
+        if (nr >= rMin && nr <= rMax && nc >= 0 && nc < 9 && board[(r + ed[2]) * 9 + (c + ed[3])] === 0) {
+          const to = nr * 9 + nc;
+          const t = board[to];
+          if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
         }
       }
     } else if (absP === 4) {
       // Horse
-      const jumps = [
-        [-2, -1, -1, 0],
-        [-2, 1, -1, 0],
-        [2, -1, 1, 0],
-        [2, 1, 1, 0],
-        [-1, -2, 0, -1],
-        [1, -2, 0, -1],
-        [-1, 2, 0, 1],
-        [1, 2, 0, 1],
-      ];
-      for (const [dr, dc, lr, lc] of jumps) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (nr >= 0 && nr < 10 && nc >= 0 && nc < 9 && board[(r + lr) * 9 + (c + lc)] === 0) {
-          pushIfValid(nr, nc);
+      for (let d = 0; d < 8; d++) {
+        const hj = HORSE_JUMPS[d];
+        const nr = r + hj[0];
+        const nc = c + hj[1];
+        if (nr >= 0 && nr < 10 && nc >= 0 && nc < 9 && board[(r + hj[2]) * 9 + (c + hj[3])] === 0) {
+          const to = nr * 9 + nc;
+          const t = board[to];
+          if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
         }
       }
     } else if (absP === 5) {
       // Rook
-      const dirs = [
-        [-1, 0],
-        [1, 0],
-        [0, -1],
-        [0, 1],
-      ];
-      for (const [dr, dc] of dirs) {
+      for (let d = 0; d < 4; d++) {
+        const dr = ORTHO_DIRS[d][0];
+        const dc = ORTHO_DIRS[d][1];
         let nr = r + dr;
         let nc = c + dc;
         while (nr >= 0 && nr < 10 && nc >= 0 && nc < 9) {
-          const t = board[nr * 9 + nc];
+          const to = nr * 9 + nc;
+          const t = board[to];
           if (t === 0) {
-            if (!capturesOnly) moves.push(encodeMove(idx, nr * 9 + nc));
+            if (!capturesOnly) moves.push((idx << 8) | to);
           } else {
-            if (!sameSide(t, side)) moves.push(encodeMove(idx, nr * 9 + nc));
+            if (!sameSide(t, side)) moves.push((idx << 8) | to);
             break;
           }
           nr += dr;
@@ -439,27 +503,24 @@ function generatePseudoMoves(board: Int8Array, side: number, capturesOnly: boole
       }
     } else if (absP === 6) {
       // Cannon
-      const dirs = [
-        [-1, 0],
-        [1, 0],
-        [0, -1],
-        [0, 1],
-      ];
-      for (const [dr, dc] of dirs) {
+      for (let d = 0; d < 4; d++) {
+        const dr = ORTHO_DIRS[d][0];
+        const dc = ORTHO_DIRS[d][1];
         let nr = r + dr;
         let nc = c + dc;
         let jumped = false;
         while (nr >= 0 && nr < 10 && nc >= 0 && nc < 9) {
-          const t = board[nr * 9 + nc];
+          const to = nr * 9 + nc;
+          const t = board[to];
           if (!jumped) {
             if (t === 0) {
-              if (!capturesOnly) moves.push(encodeMove(idx, nr * 9 + nc));
+              if (!capturesOnly) moves.push((idx << 8) | to);
             } else {
               jumped = true;
             }
           } else {
             if (t !== 0) {
-              if (!sameSide(t, side)) moves.push(encodeMove(idx, nr * 9 + nc));
+              if (!sameSide(t, side)) moves.push((idx << 8) | to);
               break;
             }
           }
@@ -472,10 +533,22 @@ function generatePseudoMoves(board: Int8Array, side: number, capturesOnly: boole
       const fwd = side === 1 ? -1 : 1;
       const crossed = side === 1 ? r <= 4 : r >= 5;
       const nr = r + fwd;
-      if (nr >= 0 && nr < 10) pushIfValid(nr, c);
+      if (nr >= 0 && nr < 10) {
+        const to = nr * 9 + c;
+        const t = board[to];
+        if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+      }
       if (crossed) {
-        if (c > 0) pushIfValid(r, c - 1);
-        if (c < 8) pushIfValid(r, c + 1);
+        if (c > 0) {
+          const to = r * 9 + c - 1;
+          const t = board[to];
+          if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+        }
+        if (c < 8) {
+          const to = r * 9 + c + 1;
+          const t = board[to];
+          if ((t === 0 && !capturesOnly) || (t !== 0 && !sameSide(t, side))) moves.push((idx << 8) | to);
+        }
       }
     }
   }
@@ -493,30 +566,16 @@ function evaluateBoard(board: Int8Array, side: number): number {
   for (let i = 0; i < 90; i++) {
     const p = board[i];
     if (p === 0) continue;
-    const r = (i / 9) | 0;
-    const c = i % 9;
-    const absP = p < 0 ? -p : p;
-    const pstRow = p > 0 ? r : 9 - r;
-
-    let val = PIECE_VALUES[absP];
-    if (absP === 2) {
-      if (p > 0) redAdvisors++;
-      else blackAdvisors++;
-    } else if (absP === 3) {
-      if (p > 0) redElephants++;
-      else blackElephants++;
-    } else if (absP === 4) {
-      val += PST_HORSE_RED[pstRow][c];
-    } else if (absP === 5) {
-      val += PST_ROOK_RED[pstRow][c];
-    } else if (absP === 6) {
-      val += PST_CANNON_RED[pstRow][c];
-    } else if (absP === 7) {
-      val += PST_PAWN_RED[pstRow][c];
+    if (p > 0) {
+      redScore += RED_SQUARE_VALUE[p][i];
+      if (p === 2) redAdvisors++;
+      else if (p === 3) redElephants++;
+    } else {
+      const absP = -p;
+      blackScore += BLACK_SQUARE_VALUE[absP][i];
+      if (absP === 2) blackAdvisors++;
+      else if (absP === 3) blackElephants++;
     }
-
-    if (p > 0) redScore += val;
-    else blackScore += val;
   }
 
   // Linked defense bonus
@@ -554,18 +613,23 @@ function scoreMoveOrder(board: Int8Array, move: number, ttMove: number, ply: num
 }
 
 function orderMoves(board: Int8Array, moves: number[], ttMove: number, ply: number) {
-  const scores = moves.map((m) => scoreMoveOrder(board, m, ttMove, ply));
-  for (let i = 1; i < moves.length; i++) {
+  const len = moves.length;
+  if (len <= 1) return;
+  const baseOffset = (ply < 63 ? ply : 63) * 128;
+  for (let i = 0; i < len; i++) {
+    MOVE_SCORE_SCRATCH[baseOffset + i] = scoreMoveOrder(board, moves[i], ttMove, ply);
+  }
+  for (let i = 1; i < len; i++) {
     const m = moves[i];
-    const s = scores[i];
+    const s = MOVE_SCORE_SCRATCH[baseOffset + i];
     let j = i - 1;
-    while (j >= 0 && scores[j] < s) {
+    while (j >= 0 && MOVE_SCORE_SCRATCH[baseOffset + j] < s) {
       moves[j + 1] = moves[j];
-      scores[j + 1] = scores[j];
+      MOVE_SCORE_SCRATCH[baseOffset + j + 1] = MOVE_SCORE_SCRATCH[baseOffset + j];
       j--;
     }
     moves[j + 1] = m;
-    scores[j + 1] = s;
+    MOVE_SCORE_SCRATCH[baseOffset + j + 1] = s;
   }
 }
 

@@ -3,21 +3,37 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChallengeWorkspace } from './components/ChallengeWorkspace';
-import { InsufficientPointsModal } from './components/InsufficientPointsModal';
-import { LoginModal } from './components/LoginModal';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavigationShell } from './components/NavigationShell';
 import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
-import { OpeningWorkspace } from './components/OpeningWorkspace';
-import { PersonalCenterDrawer, PersonalCenterSection } from './components/PersonalCenterDrawer';
+import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
 import { ExternalLoadPayload, PlayWorkspace } from './components/PlayWorkspace';
 import { PointsFeedbackToast, PointsToastPayload } from './components/PointsFeedbackToast';
-import { SettingsModal } from './components/SettingsModal';
-import { StudioWorkspace } from './components/StudioWorkspace';
 import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from './data/puzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
+
+const ChallengeWorkspace = lazy(() =>
+  import('./components/ChallengeWorkspace').then((m) => ({ default: m.ChallengeWorkspace }))
+);
+const OpeningWorkspace = lazy(() =>
+  import('./components/OpeningWorkspace').then((m) => ({ default: m.OpeningWorkspace }))
+);
+const StudioWorkspace = lazy(() =>
+  import('./components/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const PersonalCenterDrawer = lazy(() =>
+  import('./components/PersonalCenterDrawer').then((m) => ({ default: m.PersonalCenterDrawer }))
+);
+const LoginModal = lazy(() =>
+  import('./components/LoginModal').then((m) => ({ default: m.LoginModal }))
+);
+const InsufficientPointsModal = lazy(() =>
+  import('./components/InsufficientPointsModal').then((m) => ({ default: m.InsufficientPointsModal }))
+);
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
   AccountAuthMethod,
@@ -121,7 +137,9 @@ export default function App() {
     };
   }, []);
 
-  // 同步三态主题到 <html> data-theme、Tailwind dark class 与浏览器 theme-color
+  // 同步三态主题到 <html> data-theme、Tailwind dark class 与浏览器 theme-color，防抖写入 localStorage
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', prefs.theme);
@@ -131,14 +149,15 @@ export default function App() {
     if (meta) {
       meta.setAttribute('content', THEME_COLOR_MAP[prefs.theme]);
     }
-    savePreferences(prefs);
+    const t = window.setTimeout(() => savePreferences(prefs), 80);
+    return () => window.clearTimeout(t);
   }, [prefs]);
 
   useEffect(() => {
-    saveProgress(progress);
+    const saveTimer = window.setTimeout(() => saveProgress(progress), 120);
     if (!hasMountedProgressRef.current) {
       hasMountedProgressRef.current = true;
-      return;
+      return () => window.clearTimeout(saveTimer);
     }
     setAccountSession((prev) => {
       if (!prev.isLoggedIn) return prev;
@@ -163,10 +182,21 @@ export default function App() {
         },
       };
     });
+    return () => window.clearTimeout(saveTimer);
   }, [progress, isOnline]);
 
   useEffect(() => {
-    saveAccountSession(accountSession);
+    const flushStorage = () => {
+      savePreferences(prefsRef.current);
+      saveProgress(progressRef.current);
+    };
+    window.addEventListener('pagehide', flushStorage);
+    return () => window.removeEventListener('pagehide', flushStorage);
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => saveAccountSession(accountSession), 100);
+    return () => window.clearTimeout(t);
   }, [accountSession]);
 
   useEffect(() => {
@@ -1048,120 +1078,138 @@ export default function App() {
         />
       </div>
 
-      {activeTab === 'challenge' && (
-        <ChallengeWorkspace
-          prefs={prefs}
-          progress={{ ...progress, pointsWallet: activeWallet }}
-          mysteryChallenge={mysteryChallenge}
-          onClearMysteryChallenge={() => setMysteryChallenge(null)}
-          incomingAssignmentPack={incomingAssignmentPack}
-          onClearIncomingAssignmentPack={() => setIncomingAssignmentPack(null)}
-          quickShortcut={challengeShortcut}
-          onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-          onMarkSolved={handleMarkPuzzleSolved}
-          onRecordDailySolve={handleRecordDailySolve}
-          onReviewMistakeOutcome={handleReviewMistakeOutcome}
-          onRecordStreakResult={handleRecordStreakResult}
-          onDeleteMistake={handleDeleteMistake}
-          onMasterTactic={handleMasterTactic}
-          onClearEndgame={handleClearEndgame}
-          onClearBlindfold={handleClearBlindfold}
-          onSaveClubReceipt={handleSaveClubReceipt}
-          onAddMistakes={handleAddMistakes}
-          onConsumeFeature={handleConsumePointsFeature}
-          onSendToAnalysis={(p) =>
-            handleRouteToPlay({
-              ...p,
-              opponentMode: 'local-pvp',
-            })
-          }
-          onGoToPlay={() => setActiveTab('play')}
-        />
-      )}
+      <Suspense
+        fallback={
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 py-8 flex items-center justify-center">
+            <span className="text-xs font-medium xq-text-muted">正在展开棋盘案头…</span>
+          </div>
+        }
+      >
+        {activeTab === 'challenge' && (
+          <ChallengeWorkspace
+            prefs={prefs}
+            progress={{ ...progress, pointsWallet: activeWallet }}
+            mysteryChallenge={mysteryChallenge}
+            onClearMysteryChallenge={() => setMysteryChallenge(null)}
+            incomingAssignmentPack={incomingAssignmentPack}
+            onClearIncomingAssignmentPack={() => setIncomingAssignmentPack(null)}
+            quickShortcut={challengeShortcut}
+            onConsumeQuickShortcut={handleConsumeChallengeShortcut}
+            onMarkSolved={handleMarkPuzzleSolved}
+            onRecordDailySolve={handleRecordDailySolve}
+            onReviewMistakeOutcome={handleReviewMistakeOutcome}
+            onRecordStreakResult={handleRecordStreakResult}
+            onDeleteMistake={handleDeleteMistake}
+            onMasterTactic={handleMasterTactic}
+            onClearEndgame={handleClearEndgame}
+            onClearBlindfold={handleClearBlindfold}
+            onSaveClubReceipt={handleSaveClubReceipt}
+            onAddMistakes={handleAddMistakes}
+            onConsumeFeature={handleConsumePointsFeature}
+            onSendToAnalysis={(p) =>
+              handleRouteToPlay({
+                ...p,
+                opponentMode: 'local-pvp',
+              })
+            }
+            onGoToPlay={() => setActiveTab('play')}
+          />
+        )}
 
-      {activeTab === 'opening' && (
-        <OpeningWorkspace
-          prefs={prefs}
-          progress={progress}
-          autoOpenOnboardingToken={autoOpenOnboardingToken}
-          onCompleteOnboarding={handleCompleteOnboarding}
-          onCompleteDrill={handleCompleteOpeningDrill}
-          onGoToPlay={() => setActiveTab('play')}
-          onStartGraduationMatch={handleStartEscortMatch}
-          onSendToPlay={(p) =>
-            handleRouteToPlay({
-              opponentMode: 'local-pvp',
-              ...p,
-            })
-          }
-        />
-      )}
+        {activeTab === 'opening' && (
+          <OpeningWorkspace
+            prefs={prefs}
+            progress={progress}
+            autoOpenOnboardingToken={autoOpenOnboardingToken}
+            onCompleteOnboarding={handleCompleteOnboarding}
+            onCompleteDrill={handleCompleteOpeningDrill}
+            onGoToPlay={() => setActiveTab('play')}
+            onStartGraduationMatch={handleStartEscortMatch}
+            onSendToPlay={(p) =>
+              handleRouteToPlay({
+                opponentMode: 'local-pvp',
+                ...p,
+              })
+            }
+          />
+        )}
 
-      {activeTab === 'studio' && (
-        <StudioWorkspace
-          prefs={prefs}
-          progress={progress}
-          onSendToPlay={(p) => handleRouteToPlay(p)}
-          onSaveToArchive={(p) => handleSaveGame(p)}
-          onRenameSavedGame={handleRenameSavedGame}
-          onDeleteSavedGame={handleDeleteSavedGame}
-        />
-      )}
+        {activeTab === 'studio' && (
+          <StudioWorkspace
+            prefs={prefs}
+            progress={progress}
+            onSendToPlay={(p) => handleRouteToPlay(p)}
+            onSaveToArchive={(p) => handleSaveGame(p)}
+            onRenameSavedGame={handleRenameSavedGame}
+            onDeleteSavedGame={handleDeleteSavedGame}
+          />
+        )}
+      </Suspense>
 
-      <SettingsModal
-        open={settingsOpen}
-        prefs={prefs}
-        progress={progress}
-        onUpdatePrefs={handleUpdatePrefs}
-        onImportBackup={handleImportBackup}
-        onClose={() => setSettingsOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            prefs={prefs}
+            progress={progress}
+            onUpdatePrefs={handleUpdatePrefs}
+            onImportBackup={handleImportBackup}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
 
-      <PersonalCenterDrawer
-        open={accountDrawerOpen}
-        isOnline={isOnline}
-        session={accountSession}
-        progress={{ ...progress, pointsWallet: activeWallet }}
-        initialSection={accountInitialSection}
-        suppressEscape={loginModalOpen}
-        onClose={() => setAccountDrawerOpen(false)}
-        onOpenLogin={() => setLoginModalOpen(true)}
-        onUpdateProfile={handleUpdateAccountProfile}
-        onTriggerSync={handleTriggerSync}
-        onToggleSyncPrefs={handleToggleSyncPrefs}
-        onSimulateConflict={handleSimulateConflict}
-        onResolveConflict={handleResolveConflict}
-        onRemoveDevice={handleRemoveDevice}
-        onAddSimulatedDesktop={handleAddSimulatedDesktop}
-        onLogout={handleLogout}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onNavigateTab={setActiveTab}
-        onOpenChallengeShortcut={handleOpenChallengeShortcut}
-        onCheckIn={handleCheckIn}
-      />
+        {accountDrawerOpen && (
+          <PersonalCenterDrawer
+            open={accountDrawerOpen}
+            isOnline={isOnline}
+            session={accountSession}
+            progress={{ ...progress, pointsWallet: activeWallet }}
+            initialSection={accountInitialSection}
+            suppressEscape={loginModalOpen}
+            onClose={() => setAccountDrawerOpen(false)}
+            onOpenLogin={() => setLoginModalOpen(true)}
+            onUpdateProfile={handleUpdateAccountProfile}
+            onTriggerSync={handleTriggerSync}
+            onToggleSyncPrefs={handleToggleSyncPrefs}
+            onSimulateConflict={handleSimulateConflict}
+            onResolveConflict={handleResolveConflict}
+            onRemoveDevice={handleRemoveDevice}
+            onAddSimulatedDesktop={handleAddSimulatedDesktop}
+            onLogout={handleLogout}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onNavigateTab={setActiveTab}
+            onOpenChallengeShortcut={handleOpenChallengeShortcut}
+            onCheckIn={handleCheckIn}
+          />
+        )}
 
-      <LoginModal
-        open={loginModalOpen}
-        progress={progress}
-        onClose={() => setLoginModalOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-      />
+        {loginModalOpen && (
+          <LoginModal
+            open={loginModalOpen}
+            progress={progress}
+            onClose={() => setLoginModalOpen(false)}
+            onLoginSuccess={handleLoginSuccess}
+          />
+        )}
+
+        {Boolean(insufficientFeature) && (
+          <InsufficientPointsModal
+            open={Boolean(insufficientFeature)}
+            feature={insufficientFeature}
+            wallet={activeWallet}
+            onClose={() => setInsufficientFeature(null)}
+            onQuickCheckIn={handleCheckIn}
+            onNavigateTab={setActiveTab}
+            onOpenChallengeShortcut={handleOpenChallengeShortcut}
+            onOpenWallet={() => handleOpenAccount('wallet')}
+          />
+        )}
+      </Suspense>
 
       <NewcomerTriageModal
         open={!progress.onboardingTriageCompleted && !triageSuppressedForDuel}
         onSelect={handleTriageChoice}
         onClose={handleDismissTriage}
-      />
-
-      <InsufficientPointsModal
-        open={Boolean(insufficientFeature)}
-        feature={insufficientFeature}
-        wallet={activeWallet}
-        onClose={() => setInsufficientFeature(null)}
-        onQuickCheckIn={handleCheckIn}
-        onNavigateTab={setActiveTab}
-        onOpenChallengeShortcut={handleOpenChallengeShortcut}
-        onOpenWallet={() => handleOpenAccount('wallet')}
       />
 
       <PointsFeedbackToast toast={pointsToast} />

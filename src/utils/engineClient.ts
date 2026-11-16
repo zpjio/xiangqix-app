@@ -83,6 +83,7 @@ function buildCoachComment(params: {
 class XiangqiEngineClient {
   private worker: Worker | null = null;
   private reqCounter = 1;
+  private evalCache = new Map<string, EngineEvaluation>();
   private pending = new Map<
     number,
     {
@@ -144,6 +145,15 @@ class XiangqiEngineClient {
     fen: string,
     options: { maxDepth?: number; timeLimitMs?: number; multiPv?: number } = {}
   ): Promise<EngineEvaluation> {
+    const maxDepth = options.maxDepth ?? 4;
+    const multiPv = options.multiPv ?? 3;
+    const posKey = fen.split(' ').slice(0, 2).join(' ');
+    const cacheKey = `${posKey}|${maxDepth}|${multiPv}`;
+    const cached = this.evalCache.get(cacheKey);
+    if (cached) {
+      return { ...cached, fen };
+    }
+
     const worker = this.ensureWorker();
     const requestId = this.reqCounter++;
 
@@ -153,9 +163,9 @@ class XiangqiEngineClient {
         type: 'analyze',
         requestId,
         fen,
-        maxDepth: options.maxDepth ?? 4,
-        timeLimitMs: options.timeLimitMs ?? 420,
-        multiPv: options.multiPv ?? 3,
+        maxDepth,
+        timeLimitMs: options.timeLimitMs ?? 380,
+        multiPv,
       });
     })) as { result: WorkerAnalysisRaw };
 
@@ -168,7 +178,7 @@ class XiangqiEngineClient {
       movesNotation: this.formatPvToChinese(fen, pv.movesIccs),
     }));
 
-    return {
+    const evaluation: EngineEvaluation = {
       fen: raw.fen,
       depth: raw.depth,
       nodes: raw.nodes,
@@ -182,6 +192,14 @@ class XiangqiEngineClient {
       pvs,
       mateIn: raw.mateIn ?? null,
     };
+
+    if (this.evalCache.size >= 160) {
+      const oldestKey = this.evalCache.keys().next().value;
+      if (oldestKey) this.evalCache.delete(oldestKey);
+    }
+    this.evalCache.set(cacheKey, evaluation);
+
+    return evaluation;
   }
 
   async pickBotMove(

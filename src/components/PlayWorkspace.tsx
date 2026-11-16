@@ -55,7 +55,6 @@ import {
   UserPreferences,
 } from '../types/xiangqi';
 import { engineClient, extractMistakeCandidates } from '../utils/engineClient';
-import { exportAnimatedGifReplay } from '../utils/gifExport';
 import { detectGameHighlights } from '../utils/highlights';
 import {
   formatGameFingerprint,
@@ -63,7 +62,6 @@ import {
   POINTS_CONFIG,
   QuotaFeatureId,
 } from '../utils/pointsLedger';
-import { shareOrDownloadReport } from '../utils/shareCardCanvas';
 import {
   playCheckmateFanfareSound,
   playClockWarningTickSound,
@@ -337,27 +335,71 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     return () => clearTimeout(t);
   }, [toastMsg]);
 
+  // 增量缓存主线各手棋盘快照与循环裁决标签，将步进回看与落子重算从 O(N) 降至 O(1)
+  const mainlineCacheRef = useRef<{
+    baseFen: string;
+    parsedBase: ReturnType<typeof parseFen> | null;
+    entries: {
+      moveId: string;
+      board: BoardMatrix;
+      turn: Camp;
+      halfmove: number;
+      repTag: MoveRepetitionTag;
+    }[];
+  }>({ baseFen: '', parsedBase: null, entries: [] });
+
   // 计算当前局面（主线或沙盒分支）对应的棋盘、亚象联循环裁决标签、吃子与子力差
   const currentPosition = useMemo(() => {
-    const parsed = parseFen(baseFen);
-    let board: BoardMatrix = parsed.board;
-    let turn: Camp = parsed.turn;
-    let halfmove = parsed.halfmove;
+    const cache = mainlineCacheRef.current;
+    if (cache.baseFen !== baseFen || !cache.parsedBase) {
+      cache.baseFen = baseFen;
+      cache.parsedBase = parseFen(baseFen);
+      cache.entries = [];
+    }
+
+    const parsed = cache.parsedBase;
+    const mainLimit = sandboxBranch ? Math.min(sandboxBranch.branchStartPly, moves.length) : Math.min(activePly, moves.length);
+
+    // 校验可复用的缓存前缀长度
+    let validLen = 0;
+    const maxCheck = Math.min(cache.entries.length, moves.length);
+    while (validLen < maxCheck && cache.entries[validLen].moveId === moves[validLen].id) {
+      validLen++;
+    }
+    if (validLen < cache.entries.length) {
+      cache.entries.length = validLen;
+    }
+
+    // 仅对新增未缓存的主线步做增量推演
+    for (let i = validLen; i < mainLimit; i++) {
+      const prevBoard = i === 0 ? parsed.board : cache.entries[i - 1].board;
+      const prevHalfmove = i === 0 ? parsed.halfmove : cache.entries[i - 1].halfmove;
+      const m = moves[i];
+      const res = applyMoveOnBoard(prevBoard, m.fromRow, m.fromCol, m.toRow, m.toCol);
+      const act = classifyMoveRepetitionAction(prevBoard, m.fromRow, m.fromCol, m.toRow, m.toCol, res.nextBoard);
+      const nextHalfmove = m.captured ? 0 : prevHalfmove + 1;
+      const opp: Camp = m.camp === 'red' ? 'black' : 'red';
+      const posKey = m.fenAfter
+        ? m.fenAfter.split(' ').slice(0, 2).join(' ')
+        : serializeFen(res.nextBoard, opp, 0, 1).split(' ').slice(0, 2).join(' ');
+      cache.entries.push({
+        moveId: m.id,
+        board: res.nextBoard,
+        turn: opp,
+        halfmove: nextHalfmove,
+        repTag: { camp: m.camp, posKey, action: act.action, chasedKeys: act.chasedKeys },
+      });
+    }
+
+    let board: BoardMatrix = mainLimit === 0 ? parsed.board : cache.entries[mainLimit - 1].board;
+    let turn: Camp = mainLimit === 0 ? parsed.turn : cache.entries[mainLimit - 1].turn;
+    let halfmove: number = mainLimit === 0 ? parsed.halfmove : cache.entries[mainLimit - 1].halfmove;
     const repetitionTags: MoveRepetitionTag[] = [];
     const playedMoves: MoveRecord[] = [];
 
-    const mainLimit = sandboxBranch ? Math.min(sandboxBranch.branchStartPly, moves.length) : Math.min(activePly, moves.length);
     for (let i = 0; i < mainLimit; i++) {
-      const m = moves[i];
-      const res = applyMoveOnBoard(board, m.fromRow, m.fromCol, m.toRow, m.toCol);
-      const act = classifyMoveRepetitionAction(board, m.fromRow, m.fromCol, m.toRow, m.toCol, res.nextBoard);
-      board = res.nextBoard;
-      halfmove = m.captured ? 0 : halfmove + 1;
-      const opp: Camp = m.camp === 'red' ? 'black' : 'red';
-      const posKey = serializeFen(board, opp, 0, 1).split(' ').slice(0, 2).join(' ');
-      repetitionTags.push({ camp: m.camp, posKey, action: act.action, chasedKeys: act.chasedKeys });
-      playedMoves.push(m);
-      turn = opp;
+      repetitionTags.push(cache.entries[i].repTag);
+      playedMoves.push(moves[i]);
     }
 
     if (sandboxBranch) {
@@ -369,7 +411,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         board = res.nextBoard;
         halfmove = m.captured ? 0 : halfmove + 1;
         const opp: Camp = m.camp === 'red' ? 'black' : 'red';
-        const posKey = serializeFen(board, opp, 0, 1).split(' ').slice(0, 2).join(' ');
+        const posKey = m.fenAfter
+          ? m.fenAfter.split(' ').slice(0, 2).join(' ')
+          : serializeFen(board, opp, 0, 1).split(' ').slice(0, 2).join(' ');
         repetitionTags.push({ camp: m.camp, posKey, action: act.action, chasedKeys: act.chasedKeys });
         playedMoves.push(m);
         turn = opp;
@@ -386,8 +430,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         }
       : null;
 
-    const fen = serializeFen(board, turn, halfmove, Math.floor(playedMoves.length / 2) + 1);
-    const inCheckCamp: Camp | null = isCampInCheck(board, turn) ? turn : null;
+    const fen =
+      lastPlayed?.fenAfter ??
+      serializeFen(board, turn, halfmove, Math.floor(playedMoves.length / 2) + 1);
+    const inCheckCamp: Camp | null = lastPlayed
+      ? lastPlayed.isCheck
+        ? turn
+        : null
+      : isCampInCheck(board, turn)
+      ? turn
+      : null;
     const material = computeCapturedAndMaterial(board, playedMoves);
 
     return {
@@ -1312,7 +1364,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     ]
   );
 
-  // 人机对弈 AI 自动应手（含 P1-B 自然思考节奏地板与拟人短语气泡）
+  // 人机对弈 AI 自动应手（低延迟启动 Worker + 干脆自然的落子节奏）
   useEffect(() => {
     if (opponentMode !== 'ai') return;
     if (endState) return;
@@ -1323,10 +1375,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     const thinkStartAt = Date.now();
     const minPaceMs =
       prefs.difficulty === 'novice'
-        ? 460
+        ? 180
         : prefs.difficulty === 'casual'
-        ? 580
-        : 760 + Math.floor(Math.random() * 260);
+        ? 220
+        : 260 + Math.floor(Math.random() * 80);
 
     setIsBotThinking(true);
     const recentFens = [baseFen, ...moves.slice(-12).map((m) => m.fenAfter)];
@@ -1385,7 +1437,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       } catch {
         if (!cancelled) setIsBotThinking(false);
       }
-    }, 120);
+    }, 16);
 
     return () => {
       cancelled = true;
@@ -1409,17 +1461,22 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     commitMove,
   ]);
 
-  // 棋钟倒计时（沙盒与设置弹窗期间自动挂起）
+  // 棋钟倒计时（仅在整秒变化或归零时触发状态更新，减少 75% 无效重渲染）
   const lastWarnSecRef = useRef<{ red: number; black: number }>({ red: -1, black: -1 });
   useEffect(() => {
     if (prefs.clockPreset === 'none' || !clockRunning || clockPaused || endState || setupSheetOpen || sandboxBranch) return;
+    let lastTick = performance.now();
     const interval = setInterval(() => {
+      const now = performance.now();
+      const dt = Math.max(0, Math.round(now - lastTick));
+      lastTick = now;
       if (currentPosition.turn === 'red') {
         setRedClockMs((prev) => {
-          const next = Math.max(0, prev - 250);
-          const sec = Math.ceil(next / 1000);
-          if (sec <= 10 && sec > 0 && sec !== lastWarnSecRef.current.red) {
-            lastWarnSecRef.current.red = sec;
+          const next = Math.max(0, prev - dt);
+          const prevSec = Math.ceil(prev / 1000);
+          const nextSec = Math.ceil(next / 1000);
+          if (nextSec <= 10 && nextSec > 0 && nextSec !== lastWarnSecRef.current.red) {
+            lastWarnSecRef.current.red = nextSec;
             playClockWarningTickSound(prefs.soundEnabled);
           }
           if (next === 0) {
@@ -1430,15 +1487,17 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               label: '黑方胜',
               detail: '红方超时判负',
             });
+            return 0;
           }
-          return next;
+          return nextSec !== prevSec ? next : prev;
         });
       } else {
         setBlackClockMs((prev) => {
-          const next = Math.max(0, prev - 250);
-          const sec = Math.ceil(next / 1000);
-          if (sec <= 10 && sec > 0 && sec !== lastWarnSecRef.current.black) {
-            lastWarnSecRef.current.black = sec;
+          const next = Math.max(0, prev - dt);
+          const prevSec = Math.ceil(prev / 1000);
+          const nextSec = Math.ceil(next / 1000);
+          if (nextSec <= 10 && nextSec > 0 && nextSec !== lastWarnSecRef.current.black) {
+            lastWarnSecRef.current.black = nextSec;
             playClockWarningTickSound(prefs.soundEnabled);
           }
           if (next === 0) {
@@ -1449,8 +1508,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               label: '红方胜',
               detail: '黑方超时判负',
             });
+            return 0;
           }
-          return next;
+          return nextSec !== prevSec ? next : prev;
         });
       }
     }, 250);
@@ -1480,7 +1540,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setIsEvaluating(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await engineClient.analyze(snapFen, { maxDepth: 4, timeLimitMs: 380, multiPv: 3 });
+        const res = await engineClient.analyze(snapFen, { maxDepth: 4, timeLimitMs: 340, multiPv: 3 });
         if (cancelled) return;
         setEvaluation(res);
         setIsEvaluating(false);
@@ -1515,7 +1575,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       } catch {
         if (!cancelled) setIsEvaluating(false);
       }
-    }, 120);
+    }, 45);
 
     return () => {
       cancelled = true;
@@ -1860,11 +1920,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     [onAddMistakes, baseFen, moves, redName, blackName, showToast]
   );
 
-  // 战报长图导出
+  // 战报长图导出（按需动态加载 Canvas 渲染模块）
   const handleExportReport = useCallback(async () => {
     if (moves.length === 0 || isExportingReport) return;
     setIsExportingReport(true);
     try {
+      const { shareOrDownloadReport } = await import('../utils/shareCardCanvas');
       const outcome = await shareOrDownloadReport({
         redName,
         blackName,
@@ -1883,12 +1944,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     }
   }, [moves, isExportingReport, redName, blackName, openingMatch, currentPosition.board, flipped, prefs.boardMaterial, endState, showToast]);
 
-  // 多帧动态 GIF 复盘导出
+  // 多帧动态 GIF 复盘导出（按需动态加载 gifenc 编码模块）
   const handleExportGif = useCallback(async () => {
     if (moves.length === 0 || isExportingGif) return;
     setIsExportingGif(true);
     setGifProgress(0);
     try {
+      const { exportAnimatedGifReplay } = await import('../utils/gifExport');
       const outcome = await exportAnimatedGifReplay({
         redName,
         blackName,

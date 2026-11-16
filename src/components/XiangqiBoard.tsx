@@ -85,7 +85,178 @@ const CANNON_PAWN_STARS: [number, number][] = [
 const RED_FILES_LABEL = ['九', '八', '七', '六', '五', '四', '三', '二', '一'];
 const BLACK_FILES_LABEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
-export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
+const BoardStaticGrid: React.FC<{
+  boardMaterial: BoardMaterial;
+  flipped: boolean;
+  showCoordinates: boolean;
+}> = React.memo(({ boardMaterial, flipped, showCoordinates }) => {
+  const topCoords = flipped ? [...RED_FILES_LABEL].reverse() : BLACK_FILES_LABEL;
+  const bottomCoords = flipped ? [...BLACK_FILES_LABEL].reverse() : RED_FILES_LABEL;
+
+  return (
+    <>
+      <defs>
+        <pattern id="xuanFiber" width="120" height="120" patternUnits="userSpaceOnUse">
+          <path
+            d="M8 22 Q 36 18, 64 24 M52 68 Q 84 63, 112 70 M16 98 Q 48 103, 78 96"
+            stroke="#5C4428"
+            strokeWidth="0.7"
+            strokeOpacity="0.06"
+            fill="none"
+          />
+          <circle cx="28" cy="44" r="0.8" fill="#5C4428" fillOpacity="0.05" />
+          <circle cx="88" cy="30" r="0.7" fill="#5C4428" fillOpacity="0.045" />
+          <circle cx="64" cy="92" r="0.9" fill="#5C4428" fillOpacity="0.05" />
+        </pattern>
+        <pattern id="nanmuGrain" width="900" height="44" patternUnits="userSpaceOnUse">
+          <path
+            d="M0 10 Q 225 4, 450 11 T 900 9 M0 28 Q 300 34, 600 26 T 900 30"
+            stroke="#6D4316"
+            strokeWidth="1.2"
+            strokeOpacity="0.11"
+            fill="none"
+          />
+        </pattern>
+        <pattern id="qinghuaGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+          <circle cx="20" cy="20" r="0.9" fill="#2A4C60" fillOpacity="0.1" />
+        </pattern>
+      </defs>
+
+      {boardMaterial === 'nanmu' ? (
+        <rect x="0" y="0" width="900" height="1000" fill="url(#nanmuGrain)" />
+      ) : boardMaterial === 'qinghua' ? (
+        <rect x="0" y="0" width="900" height="1000" fill="url(#qinghuaGrid)" />
+      ) : (
+        <rect x="0" y="0" width="900" height="1000" fill="url(#xuanFiber)" />
+      )}
+
+      {/* 外粗框 */}
+      <rect
+        x="41"
+        y="41"
+        width="818"
+        height="918"
+        fill="none"
+        stroke="var(--xq-board-line)"
+        strokeWidth="4.2"
+        strokeOpacity="0.88"
+      />
+      {/* 内细框 */}
+      <rect
+        x="50"
+        y="50"
+        width="800"
+        height="900"
+        fill="none"
+        stroke="var(--xq-board-line)"
+        strokeWidth="2.2"
+        strokeOpacity="0.86"
+      />
+
+      {/* 10 条横线 */}
+      {Array.from({ length: 10 }, (_, r) => (
+        <line
+          key={`h-${r}`}
+          x1="50"
+          y1={50 + r * 100}
+          x2="850"
+          y2={50 + r * 100}
+          stroke="var(--xq-board-line)"
+          strokeWidth="1.9"
+          strokeOpacity="0.84"
+        />
+      ))}
+
+      {/* 7 条内纵线（楚河汉界断开） */}
+      {Array.from({ length: 7 }, (_, i) => {
+        const c = i + 1;
+        const x = 50 + c * 100;
+        return (
+          <g key={`v-${c}`}>
+            <line x1={x} y1="50" x2={x} y2="450" stroke="var(--xq-board-line)" strokeWidth="1.9" strokeOpacity="0.84" />
+            <line x1={x} y1="550" x2={x} y2="950" stroke="var(--xq-board-line)" strokeWidth="1.9" strokeOpacity="0.84" />
+          </g>
+        );
+      })}
+
+      {/* 南北九宫米字斜线 */}
+      <g stroke="var(--xq-board-line)" strokeWidth="1.8" strokeOpacity="0.82">
+        <line x1="350" y1="50" x2="550" y2="250" />
+        <line x1="550" y1="50" x2="350" y2="250" />
+        <line x1="350" y1="750" x2="550" y2="950" />
+        <line x1="550" y1="750" x2="350" y2="950" />
+      </g>
+
+      {/* 14 处炮/兵卒直角星位折角花标 */}
+      {CANNON_PAWN_STARS.map(([r, c]) => {
+        const cx = 50 + c * 100;
+        const cy = 50 + r * 100;
+        const g = 10;
+        const len = 18;
+        const showLeft = c > 0;
+        const showRight = c < 8;
+        return (
+          <g key={`star-${r}-${c}`} stroke="var(--xq-board-line)" strokeWidth="2" strokeOpacity="0.78" fill="none">
+            {showLeft && (
+              <>
+                <polyline points={`${cx - g - len},${cy - g} ${cx - g},${cy - g} ${cx - g},${cy - g - len}`} />
+                <polyline points={`${cx - g - len},${cy + g} ${cx - g},${cy + g} ${cx - g},${cy + g + len}`} />
+              </>
+            )}
+            {showRight && (
+              <>
+                <polyline points={`${cx + g + len},${cy - g} ${cx + g},${cy - g} ${cx + g},${cy - g - len}`} />
+                <polyline points={`${cx + g + len},${cy + g} ${cx + g},${cy + g} ${cx + g},${cy + g + len}`} />
+              </>
+            )}
+          </g>
+        );
+      })}
+
+      {/* 楚河 · 汉界碑刻铭文与河界方印 */}
+      <g fill="var(--xq-board-line)" fillOpacity="0.78" className="font-serif-sc" fontWeight="700" fontSize="42">
+        <text x="240" y="514" textAnchor="middle" letterSpacing="10">
+          {flipped ? '漢 界' : '楚 河'}
+        </text>
+        <text x="660" y="514" textAnchor="middle" letterSpacing="10">
+          {flipped ? '楚 河' : '漢 界'}
+        </text>
+      </g>
+      <g opacity="0.34" transform="translate(450, 500)">
+        <rect x="-15" y="-15" width="30" height="30" rx="4" fill="none" stroke="var(--xq-eval-red)" strokeWidth="2.2" />
+        <text
+          x="0"
+          y="6"
+          textAnchor="middle"
+          fill="var(--xq-eval-red)"
+          fontSize="18"
+          fontWeight="700"
+          className="font-serif-sc"
+        >
+          象
+        </text>
+      </g>
+
+      {/* 纵线坐标标尺 */}
+      {showCoordinates && (
+        <g fill="var(--xq-board-line)" fillOpacity="0.62" fontSize="22" fontWeight="600" className="font-mono-tabular">
+          {topCoords.map((lbl, idx) => (
+            <text key={`tc-${idx}`} x={50 + idx * 100} y="27" textAnchor="middle">
+              {lbl}
+            </text>
+          ))}
+          {bottomCoords.map((lbl, idx) => (
+            <text key={`bc-${idx}`} x={50 + idx * 100} y="986" textAnchor="middle">
+              {lbl}
+            </text>
+          ))}
+        </g>
+      )}
+    </>
+  );
+});
+
+export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
   board,
   flipped,
   craftStyle,
@@ -119,6 +290,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   blindfoldMode = 'none',
 }) => {
   const boardInnerRef = useRef<HTMLDivElement | null>(null);
+  const dragGhostRef = useRef<HTMLDivElement | null>(null);
+  const dragPosRef = useRef<{ xPct: number; yPct: number }>({ xPct: 50, yPct: 50 });
   const suppressNextClickRef = useRef(false);
   const [checkShakeActive, setCheckShakeActive] = useState(false);
   const [mateShakeActive, setMateShakeActive] = useState(false);
@@ -157,6 +330,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     startX: number;
     startY: number;
     active: boolean;
+    lastHoverKey: string;
     dragLegalTargets: { toRow: number; toCol: number }[];
   } | null>(null);
 
@@ -193,18 +367,29 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
       const dist = Math.hypot(ev.clientX - cand.startX, ev.clientY - cand.startY);
       if (!cand.active && dist < 8) return;
 
-      cand.active = true;
       const pos = computePos(ev.clientX, ev.clientY, dragCallbacksRef.current.flipped);
       if (!pos) return;
-      setDragState({
-        piece: cand.piece,
-        fromRow: cand.fromRow,
-        fromCol: cand.fromCol,
-        xPct: pos.xPct,
-        yPct: pos.yPct,
-        hoverTarget: pos.hoverTarget,
-        dragLegalTargets: cand.dragLegalTargets,
-      });
+
+      dragPosRef.current = { xPct: pos.xPct, yPct: pos.yPct };
+      if (dragGhostRef.current) {
+        dragGhostRef.current.style.left = `${pos.xPct}%`;
+        dragGhostRef.current.style.top = `${pos.yPct}%`;
+      }
+
+      const hoverKey = pos.hoverTarget ? `${pos.hoverTarget.row},${pos.hoverTarget.col}` : 'none';
+      if (!cand.active || cand.lastHoverKey !== hoverKey) {
+        cand.active = true;
+        cand.lastHoverKey = hoverKey;
+        setDragState({
+          piece: cand.piece,
+          fromRow: cand.fromRow,
+          fromCol: cand.fromCol,
+          xPct: pos.xPct,
+          yPct: pos.yPct,
+          hoverTarget: pos.hoverTarget,
+          dragLegalTargets: cand.dragLegalTargets,
+        });
+      }
     };
 
     const handlePointerUp = (ev: PointerEvent) => {
@@ -280,9 +465,6 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     return list;
   }, [board]);
 
-  const topCoords = flipped ? [...RED_FILES_LABEL].reverse() : BLACK_FILES_LABEL;
-  const bottomCoords = flipped ? [...BLACK_FILES_LABEL].reverse() : RED_FILES_LABEL;
-
   const handleSafeSquareClick = (r: number, c: number) => {
     if (suppressNextClickRef.current) return;
     unlockAudioContext();
@@ -337,155 +519,11 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
       >
         {/* Layer 1: 盘面材质纹理与九路十线矢量底盘 */}
         <svg viewBox="0 0 900 1000" className="w-full h-full block pointer-events-none" aria-hidden="true">
-          <defs>
-            <filter id="xuanNoise" x="0%" y="0%" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch" result="noise" />
-              <feColorMatrix type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.25  0 0 0 0 0.14  0 0 0 0.045 0" />
-            </filter>
-            <pattern id="nanmuGrain" width="900" height="44" patternUnits="userSpaceOnUse">
-              <path
-                d="M0 10 Q 225 4, 450 11 T 900 9 M0 28 Q 300 34, 600 26 T 900 30"
-                stroke="#6D4316"
-                strokeWidth="1.2"
-                strokeOpacity="0.11"
-                fill="none"
-              />
-            </pattern>
-            <pattern id="qinghuaGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <circle cx="20" cy="20" r="0.9" fill="#2A4C60" fillOpacity="0.1" />
-            </pattern>
-          </defs>
-
-          {boardMaterial === 'nanmu' ? (
-            <rect x="0" y="0" width="900" height="1000" fill="url(#nanmuGrain)" />
-          ) : boardMaterial === 'qinghua' ? (
-            <rect x="0" y="0" width="900" height="1000" fill="url(#qinghuaGrid)" />
-          ) : (
-            <rect x="0" y="0" width="900" height="1000" filter="url(#xuanNoise)" opacity="0.7" />
-          )}
-
-          {/* 外粗框 */}
-          <rect
-            x="41"
-            y="41"
-            width="818"
-            height="918"
-            fill="none"
-            stroke="var(--xq-board-line)"
-            strokeWidth="4.2"
-            strokeOpacity="0.88"
+          <BoardStaticGrid
+            boardMaterial={boardMaterial}
+            flipped={flipped}
+            showCoordinates={showCoordinates}
           />
-          {/* 内细框 */}
-          <rect
-            x="50"
-            y="50"
-            width="800"
-            height="900"
-            fill="none"
-            stroke="var(--xq-board-line)"
-            strokeWidth="2.2"
-            strokeOpacity="0.86"
-          />
-
-          {/* 10 条横线 */}
-          {Array.from({ length: 10 }, (_, r) => (
-            <line
-              key={`h-${r}`}
-              x1="50"
-              y1={50 + r * 100}
-              x2="850"
-              y2={50 + r * 100}
-              stroke="var(--xq-board-line)"
-              strokeWidth="1.9"
-              strokeOpacity="0.84"
-            />
-          ))}
-
-          {/* 7 条内纵线（楚河汉界断开） */}
-          {Array.from({ length: 7 }, (_, i) => {
-            const c = i + 1;
-            const x = 50 + c * 100;
-            return (
-              <g key={`v-${c}`}>
-                <line x1={x} y1="50" x2={x} y2="450" stroke="var(--xq-board-line)" strokeWidth="1.9" strokeOpacity="0.84" />
-                <line x1={x} y1="550" x2={x} y2="950" stroke="var(--xq-board-line)" strokeWidth="1.9" strokeOpacity="0.84" />
-              </g>
-            );
-          })}
-
-          {/* 南北九宫米字斜线 */}
-          <g stroke="var(--xq-board-line)" strokeWidth="1.8" strokeOpacity="0.82">
-            <line x1="350" y1="50" x2="550" y2="250" />
-            <line x1="550" y1="50" x2="350" y2="250" />
-            <line x1="350" y1="750" x2="550" y2="950" />
-            <line x1="550" y1="750" x2="350" y2="950" />
-          </g>
-
-          {/* 14 处炮/兵卒直角星位折角花标 */}
-          {CANNON_PAWN_STARS.map(([r, c]) => {
-            const cx = 50 + c * 100;
-            const cy = 50 + r * 100;
-            const g = 10;
-            const len = 18;
-            const showLeft = c > 0;
-            const showRight = c < 8;
-            return (
-              <g key={`star-${r}-${c}`} stroke="var(--xq-board-line)" strokeWidth="2" strokeOpacity="0.78" fill="none">
-                {showLeft && (
-                  <>
-                    <polyline points={`${cx - g - len},${cy - g} ${cx - g},${cy - g} ${cx - g},${cy - g - len}`} />
-                    <polyline points={`${cx - g - len},${cy + g} ${cx - g},${cy + g} ${cx - g},${cy + g + len}`} />
-                  </>
-                )}
-                {showRight && (
-                  <>
-                    <polyline points={`${cx + g + len},${cy - g} ${cx + g},${cy - g} ${cx + g},${cy - g - len}`} />
-                    <polyline points={`${cx + g + len},${cy + g} ${cx + g},${cy + g} ${cx + g},${cy + g + len}`} />
-                  </>
-                )}
-              </g>
-            );
-          })}
-
-          {/* 楚河 · 汉界碑刻铭文与河界方印 */}
-          <g fill="var(--xq-board-line)" fillOpacity="0.78" className="font-serif-sc" fontWeight="700" fontSize="42">
-            <text x="240" y="514" textAnchor="middle" letterSpacing="10">
-              {flipped ? '漢 界' : '楚 河'}
-            </text>
-            <text x="660" y="514" textAnchor="middle" letterSpacing="10">
-              {flipped ? '楚 河' : '漢 界'}
-            </text>
-          </g>
-          <g opacity="0.34" transform="translate(450, 500)">
-            <rect x="-15" y="-15" width="30" height="30" rx="4" fill="none" stroke="var(--xq-eval-red)" strokeWidth="2.2" />
-            <text
-              x="0"
-              y="6"
-              textAnchor="middle"
-              fill="var(--xq-eval-red)"
-              fontSize="18"
-              fontWeight="700"
-              className="font-serif-sc"
-            >
-              象
-            </text>
-          </g>
-
-          {/* 纵线坐标标尺 */}
-          {showCoordinates && (
-            <g fill="var(--xq-board-line)" fillOpacity="0.62" fontSize="22" fontWeight="600" className="font-mono-tabular">
-              {topCoords.map((lbl, idx) => (
-                <text key={`tc-${idx}`} x={50 + idx * 100} y="27" textAnchor="middle">
-                  {lbl}
-                </text>
-              ))}
-              {bottomCoords.map((lbl, idx) => (
-                <text key={`bc-${idx}`} x={50 + idx * 100} y="986" textAnchor="middle">
-                  {lbl}
-                </text>
-              ))}
-            </g>
-          )}
 
           {/* 引擎推荐着法与威胁矢量箭头 */}
           <defs>
@@ -777,11 +815,12 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     startX: e.clientX,
                     startY: e.clientY,
                     active: false,
+                    lastHoverKey: '',
                     dragLegalTargets: dragTargets,
                   };
                 }}
                 onClick={() => handleSafeSquareClick(p.row, p.col)}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-[left,top,transform,opacity] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-[left,top,transform,opacity] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[left,top,transform] ${
                   isDraggingThis ? 'opacity-20' : isSelected ? 'scale-[1.07]' : 'hover:scale-[1.04]'
                 }`}
                 style={{
@@ -831,13 +870,14 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             );
           })}
 
-          {/* 拖拽中的浮起棋子 */}
+          {/* 拖拽中的浮起棋子（通过 dragGhostRef 120fps 直接更新坐标，零 React 重渲染） */}
           {blindfoldMode !== 'hide-pieces' && dragState && (
             <div
-              className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-40 scale-115 drop-shadow-2xl"
+              ref={dragGhostRef}
+              className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-40 scale-115 drop-shadow-2xl will-change-[left,top]"
               style={{
-                left: `${dragState.xPct}%`,
-                top: `${dragState.yPct}%`,
+                left: `${dragPosRef.current.xPct}%`,
+                top: `${dragPosRef.current.yPct}%`,
                 width: '10.4%',
                 aspectRatio: '1 / 1',
               }}
@@ -1217,4 +1257,4 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
       </div>
     </div>
   );
-};
+});
