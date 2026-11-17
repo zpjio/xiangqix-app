@@ -370,10 +370,12 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
       const pos = computePos(ev.clientX, ev.clientY, dragCallbacksRef.current.flipped);
       if (!pos) return;
 
-      dragPosRef.current = { xPct: pos.xPct, yPct: pos.yPct };
+      // 移动端/小程序手指触控时将浮起棋子向上微提 5.2%，避免拇指遮挡落点准星
+      const visualYPct = ev.pointerType === 'touch' ? Math.max(-6, pos.yPct - 5.2) : pos.yPct;
+      dragPosRef.current = { xPct: pos.xPct, yPct: visualYPct };
       if (dragGhostRef.current) {
         dragGhostRef.current.style.left = `${pos.xPct}%`;
-        dragGhostRef.current.style.top = `${pos.yPct}%`;
+        dragGhostRef.current.style.top = `${visualYPct}%`;
       }
 
       const hoverKey = pos.hoverTarget ? `${pos.hoverTarget.row},${pos.hoverTarget.col}` : 'none';
@@ -385,7 +387,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
           fromRow: cand.fromRow,
           fromCol: cand.fromCol,
           xPct: pos.xPct,
-          yPct: pos.yPct,
+          yPct: visualYPct,
           hoverTarget: pos.hoverTarget,
           dragLegalTargets: cand.dragLegalTargets,
         });
@@ -471,15 +473,25 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
     onSquareClick(r, c);
   };
 
+  const handleDelegatedCellClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = Number(e.currentTarget.dataset.row);
+    const c = Number(e.currentTarget.dataset.col);
+    if (!Number.isNaN(r) && !Number.isNaN(c)) {
+      handleSafeSquareClick(r, c);
+    }
+  };
+
   return (
     <div
       data-board-material={boardMaterial}
+      onContextMenu={(e) => e.preventDefault()}
       className="relative xq-board-stage rounded-2xl p-1.5 sm:p-2.5 select-none"
       style={{
         background: 'var(--xq-frame-zitan-bg)',
         boxShadow: sandboxActive
           ? '0 0 0 2.5px var(--xq-accent-gold), var(--xq-frame-shadow)'
           : 'var(--xq-frame-shadow)',
+        WebkitTouchCallout: 'none',
       }}
     >
       {/* 紫檀外框四角鎏金榫卯包角饰件 */}
@@ -619,7 +631,9 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
                 <button
                   key={`cell-${r}-${c}`}
                   type="button"
-                  onClick={() => handleSafeSquareClick(r, c)}
+                  data-row={r}
+                  data-col={c}
+                  onClick={handleDelegatedCellClick}
                   aria-label={`棋盘交叉点 ${r + 1}行${c + 1}列`}
                   className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--xq-accent-gold)]"
                   style={{
@@ -820,9 +834,9 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
                   };
                 }}
                 onClick={() => handleSafeSquareClick(p.row, p.col)}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-[left,top,transform,opacity] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[left,top,transform] ${
-                  isDraggingThis ? 'opacity-20' : isSelected ? 'scale-[1.07]' : 'hover:scale-[1.04]'
-                }`}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-[left,top,transform,opacity] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  isSelected || isLast || isDraggingThis ? 'will-change-[left,top,transform]' : ''
+                } ${isDraggingThis ? 'opacity-20' : isSelected ? 'scale-[1.07]' : 'hover:scale-[1.04]'}`}
                 style={{
                   left: `${xPct}%`,
                   top: `${yPct}%`,

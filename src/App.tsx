@@ -9,6 +9,7 @@ import { NewcomerTriageChoice, NewcomerTriageModal } from './components/Newcomer
 import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
 import { ExternalLoadPayload, PlayWorkspace } from './components/PlayWorkspace';
 import { PointsFeedbackToast, PointsToastPayload } from './components/PointsFeedbackToast';
+import { PosterPreviewModal } from './components/ui/PosterPreviewModal';
 import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from './data/puzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
@@ -72,6 +73,10 @@ import {
   POINTS_CONFIG,
   QuotaFeatureId,
 } from './utils/pointsLedger';
+import {
+  applyPlatformShellAttributes,
+  syncShareStateToContainer,
+} from './utils/platformBridge';
 import { DuelSharePayload, extractDuelFromTextOrUrl } from './utils/shareProtocol';
 import {
   loadPreferences,
@@ -107,16 +112,29 @@ export default function App() {
 
   useEffect(() => {
     setVisitedTabs((prev) => (prev[activeTab] ? prev : { ...prev, [activeTab]: true }));
+    syncShareStateToContainer({
+      title: `象棋X · 东方器物美学与智能提分工作台`,
+      queryOrUrl: typeof window !== 'undefined' ? window.location.href : '/',
+      mode: 'play',
+    });
   }, [activeTab]);
 
   useEffect(() => {
+    const env = applyPlatformShellAttributes();
+    const conn = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const isSlowNet = Boolean(conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g');
+
+    // 在弱网或低端小程序/WebView 容器内延后后台分包预热，确保首屏棋盘 60fps 零卡顿交互
+    const delay1 = env.isLowEndDevice || isSlowNet ? 1200 : 260;
+    const delay2 = env.isLowEndDevice || isSlowNet ? 2400 : 750;
+
     const t1 = window.setTimeout(() => {
       void loadOpeningWorkspace();
       void loadChallengeWorkspace();
-    }, 180);
+    }, delay1);
     const t2 = window.setTimeout(() => {
       void loadStudioWorkspace();
-    }, 600);
+    }, delay2);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -1332,6 +1350,8 @@ export default function App() {
         onSelect={handleTriageChoice}
         onClose={handleDismissTriage}
       />
+
+      <PosterPreviewModal />
 
       <PointsFeedbackToast toast={pointsToast} />
     </NavigationShell>

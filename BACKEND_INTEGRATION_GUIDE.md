@@ -275,3 +275,30 @@ CREATE TABLE shared_puzzle_packs (
    - 已登录的移动端或 Web 端扫描后调用确认接口，桌面端轮询拿到 `accessToken` 后立即执行一次 `POST /api/v1/account/sync` 拉取全量书房档案。
 2. **Web 端一键唤醒桌面客户端深度拆谱**：
    - 前端支持通过自定义 URI 协议 `xiangqix-desktop://open?fen=<url_encoded_fen>&pgn=<base64_pgn>` 直接唤醒本机已安装的象棋X 桌面版客户端。
+
+---
+
+## 6. 微信小程序 (`<web-view>`) 与原生 App (iOS / Android) 容器接入契约
+
+前端已内置跨端容器桥接与性能自适应层（`src/utils/platformBridge.ts` + `src/components/ui/PosterPreviewModal.tsx`），小程序与客户端工程师按以下规范即可实现零缝隙嵌套：
+
+### 6.1 微信小程序胶囊避让与状态栏安全区传参
+- 当小程序使用自定义顶栏（`navigationStyle: "custom"`）嵌套 WebView 时，在 `<web-view>` 的 `src` 中附带胶囊与状态栏参数：
+  ```text
+  https://your-domain.com/?mp=1&customNav=1&capsuleRight=94&statusBarTop=44
+  ```
+- 前端 `applyPlatformShellAttributes()` 会自动解析并注入 CSS 变量 `--xq-capsule-right-inset: 94px` 与 `--xq-status-bar-top: 44px`，顶栏右侧的「主题 / 设置 / 个人中心」按钮组将自动左移避开微信右上角胶囊按钮。
+
+### 6.2 微信小程序转发卡片同步 (`wx.miniProgram.postMessage`)
+- 前端在切换功能模块或载入残局挑战时，会自动调用 `wx.miniProgram.postMessage({ data: { type: 'XIANGQIX_SHARE_SNAPSHOT', title, url, mode } })`。
+- 小程序端只需在 `<web-view bindmessage="onWebviewMessage">` 中缓存最新消息，并在 `onShareAppMessage` 中返回对应 `title` 与 `path` 即可实现微信好友卡片一键直达残局。
+
+### 6.3 微信与 App 内高清海报长按保存与相册桥接
+- 针对微信内置浏览器、小程序与 App WebView 普遍拦截 `<a download="blob:...">` 的限制，前端在生成「对局战报 / 三步杀招长图 / 每日一局 / 棋风名片」时会自动转换为 `data:image/png;base64,...` 并弹出 **`PosterPreviewModal` 高清预览层**：
+  1. **微信 / 小程序内**：用户直接 **长按预览图** 即可调起微信原生「发送给朋友 / 保存图片」菜单；
+  2. **原生 App 内**：若宿主注入了 `window.XiangqiNativeBridge.saveImageBase64({ base64, filename, title })`，点击「存入手机相册」将直接通过 Native Bridge 写入系统相册。
+
+### 6.4 音效解锁 (`WeixinJSBridgeReady`) 与跨端触觉振动 (`wx.vibrateShort` / Native Bridge)
+- **音效**：`src/utils/soundEffects.ts` 已自动监听微信 `WeixinJSBridgeReady` 事件唤醒 `AudioContext`，确保 iOS / Android 微信内落子第一手即有清脆紫檀木击声。
+- **振动**：落子、吃子、将军与绝杀优先调用 `window.XiangqiNativeBridge.vibrate(style)`、`window.ReactNativeWebView.postMessage` 或微信 `wx.vibrateShort({ type })`，再平滑回退至标准 `navigator.vibrate`。
+

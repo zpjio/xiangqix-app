@@ -234,14 +234,29 @@ html[data-theme="dark"] {
 }
 
 @layer base {
+  :root {
+    --xq-capsule-right-inset: 0px;
+    --xq-status-bar-top: 0px;
+  }
+
   html,
   body {
     background-color: var(--xq-bg-canvas);
     color: var(--xq-text-primary);
     font-family: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
     overscroll-behavior-y: contain;
     overflow-x: clip;
+    touch-action: manipulation;
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
   }
 
   button:focus-visible,
@@ -313,11 +328,18 @@ html[data-theme="dark"] {
   contain-intrinsic-size: auto 168px;
 }
 
-/* 响应式棋盘动态视口尺度（320px/360px 窄屏至 1440px 宽屏一屏完整呈现） */
+/* 响应式棋盘动态视口尺度（兼容微信小程序紧凑 WebView、全面屏 App 与 1440px 宽屏一屏完整呈现） */
 .xq-board-stage {
   width: 100%;
-  max-width: clamp(276px, min(100%, calc((100dvh - 242px) * 0.9)), 540px);
+  max-width: clamp(272px, min(100%, calc((100dvh - 236px - var(--xq-status-bar-top, 0px)) * 0.9)), 540px);
   margin-inline: auto;
+}
+
+@media (max-height: 700px) and (max-width: 639px) {
+  /* 针对微信小程序顶栏+底栏压缩后的紧凑视口或小屏手机（如 iPhone SE / 紧凑安卓屏）自动收敛棋盘高度 */
+  .xq-board-stage {
+    max-width: clamp(256px, min(100%, calc((100dvh - 216px) * 0.89)), 420px);
+  }
 }
 
 @media (min-width: 1024px) {
@@ -520,11 +542,18 @@ html[data-theme="dark"] [data-board-material="qinghua"] {
 }
 
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--xq-safe-bottom, 0px));
 }
 
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: max(env(safe-area-inset-top, 0px), var(--xq-status-bar-top, 0px));
+}
+
+/* 中低端安卓/微信 WebView 合成层减负：关闭高开销毛玻璃模糊，改用高不透明度实色表面 */
+html[data-perf-tier="low"] .backdrop-blur-md,
+html[data-perf-tier="low"] .backdrop-blur-sm {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 @keyframes dustScatter {

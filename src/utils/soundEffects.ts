@@ -1,7 +1,10 @@
 // 空间物理木纹声学合成引擎 (Web Audio API)
 // 区分盘心空腔共鸣 (低沉温润) 与边廓实木刚音 (清脆)，支持吃子双木交击与将军提示音
 
+import { triggerCrossPlatformHaptic } from './platformBridge';
+
 let sharedAudioCtx: AudioContext | null = null;
+let wechatAudioUnlockBound = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -282,22 +285,27 @@ export function unlockAudioContext() {
   if (ctx && ctx.state === 'suspended') {
     ctx.resume().catch(() => {});
   }
+  if (!wechatAudioUnlockBound && typeof document !== 'undefined') {
+    wechatAudioUnlockBound = true;
+    document.addEventListener(
+      'WeixinJSBridgeReady',
+      () => {
+        const c = getAudioContext();
+        if (c && c.state === 'suspended') {
+          c.resume().catch(() => {});
+        }
+      },
+      { once: true }
+    );
+  }
 }
 
 export function triggerHapticFeedback(
   kind: 'move' | 'capture' | 'check' | 'mate' | 'invalid',
   enabled = true
 ) {
-  if (!enabled || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
-  try {
-    if (kind === 'move') navigator.vibrate(12);
-    else if (kind === 'capture') navigator.vibrate([16, 28, 16]);
-    else if (kind === 'check') navigator.vibrate([22, 32, 22]);
-    else if (kind === 'mate') navigator.vibrate([36, 40, 56, 38, 84]);
-    else navigator.vibrate([8, 22, 8]);
-  } catch {
-    // ignore unsupported vibration environments
-  }
+  if (!enabled) return;
+  triggerCrossPlatformHaptic(kind);
 }
 
 function normalizeSpokenNotation(notation: string): string {

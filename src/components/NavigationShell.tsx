@@ -46,12 +46,17 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
 
   return (
     <div className="min-h-dvh flex flex-col xq-canvas overflow-x-clip">
-      {/* Top Bar: 3-Zone 契约 & 全面屏刘海/灵动岛安全区适配 */}
+      {/* Top Bar: 3-Zone 契约 & 全面屏刘海/灵动岛 + 微信小程序右上角胶囊避让安全区适配 */}
       <header
-        className="sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0"
+        className="sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0 xq-shell-header"
         style={{ backgroundColor: 'var(--xq-bg-glass)', borderColor: 'var(--xq-border-subtle)' }}
       >
-        <div className="max-w-6xl mx-auto h-11 sm:h-13 px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-8">
+        <div
+          className="max-w-6xl mx-auto h-11 sm:h-13 pl-2.5 sm:pl-6 pr-2.5 sm:pr-6 flex items-center justify-between gap-2 sm:gap-8"
+          style={{
+            paddingRight: 'max(0.625rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
+          }}
+        >
           {/* Zone 1: 朱砂方印 Logo */}
           <a
             href="#play"

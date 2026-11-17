@@ -1,5 +1,10 @@
 import { BoardMaterial, ClubAssignmentReceipt, GameEndState, MoveRecord } from '../types/xiangqi';
 import { computePhaseAccuracy } from './engineClient';
+import {
+  blobToDataUrl,
+  detectPlatformEnvironment,
+  openPosterPreviewModal,
+} from './platformBridge';
 import { BoardMatrix, PIECE_LABELS } from './xiangqiRules';
 
 export interface ShareCardPayload {
@@ -315,14 +320,42 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
 }
 
 async function triggerShareOrDownloadBlob(blob: Blob, filename: string, title: string): Promise<'shared' | 'downloaded'> {
+  const env = detectPlatformEnvironment();
   const file = new File([blob], filename, { type: 'image/png' });
 
+  // 1. 在微信内置浏览器 / 微信小程序 / 原生 App WebView 中，<a download="blob:..."> 常被拦截，
+  //    优先弹出高清 Base64 海报预览层，支持微信原生长按转发好友/保存相册及 Native 相册桥接
+  if (env.isWeChat || env.isNativeApp) {
+    try {
+      const dataUrl = await blobToDataUrl(blob);
+      openPosterPreviewModal({ dataUrl, filename, title });
+      return 'shared';
+    } catch {
+      // ignore and continue fallback
+    }
+  }
+
+  // 2. 支持系统级 Web Share API Level 2 文件分享的现代移动端浏览器
   if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ title, files: [file] });
       return 'shared';
+    } catch (err) {
+      // 用户主动取消分享时不额外报错，但在移动端依然提供长按预览兜底
+      if ((err as Error)?.name === 'AbortError') {
+        return 'shared';
+      }
+    }
+  }
+
+  // 3. 移动端触屏浏览器同时弹出长按保存预览窗，避免手机浏览器下载目录深藏找不到图
+  if (env.isMobileTouch) {
+    try {
+      const dataUrl = await blobToDataUrl(blob);
+      openPosterPreviewModal({ dataUrl, filename, title });
+      return 'downloaded';
     } catch {
-      // 回退至下载
+      // fallback to anchor download
     }
   }
 

@@ -44,6 +44,7 @@ import {
   POINTS_CONFIG,
 } from '../utils/pointsLedger';
 import { getBackendConnectionInfo } from '../services/backendApi';
+import { detectPlatformEnvironment } from '../utils/platformBridge';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 
@@ -116,6 +117,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const archetype = useMemo(() => getChessMbtiArchetype(progress.styleProfile), [progress.styleProfile]);
   const hasStyleData = progress.styleProfile.quizCompleted || progress.styleProfile.gamesSampled > 0;
   const connInfo = useMemo(() => getBackendConnectionInfo(), []);
+  const platformEnv = useMemo(() => detectPlatformEnvironment(), []);
 
   // 今日智能提分处方（基于到期错题、开局背谱、定级实战自动生成下一步最高效训练动作）
   const trainingPrescription = useMemo(() => {
@@ -1097,7 +1099,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     桌面版统一账号桥接 · 已绑定终端 ({session.sync.devices.length})
                   </span>
                   <span className="text-[11px] font-mono-tabular xq-text-muted">
-                    {connInfo.protocolVersion} · {connInfo.endpointLabel}
+                    {platformEnv.label} · {connInfo.protocolVersion}
                   </span>
                 </div>
 
