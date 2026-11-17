@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Brain,
   CheckCircle2,
-  ChevronLeft,
   Eye,
   EyeOff,
   RotateCcw,
@@ -30,6 +29,7 @@ import {
   parseFen,
   serializeFen,
 } from '../utils/xiangqiRules';
+import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
@@ -416,27 +416,18 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
       <div className="flex flex-col gap-2.5 sm:gap-3">
-        <div className="xq-board-stage flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectedDrill(null)}
-            className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>返回盲棋</span>
-          </button>
-
-          <div className="text-right min-w-0">
-            <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">{selectedDrill.title}</div>
-            <div className="text-[11px] xq-text-muted truncate">
-              {selectedDrill.mode === 'full-blind'
-                ? isPeeking
-                  ? '先记忆子力方位'
-                  : '隐子盲走中（轻点交叉点选子/落子）'
-                : '读谱推演后在底盘点出目标位置'}
-            </div>
-          </div>
-        </div>
+        <BoardStageHeader
+          backLabel="返回盲棋"
+          onBack={() => setSelectedDrill(null)}
+          title={selectedDrill.title}
+          subtitle={
+            selectedDrill.mode === 'full-blind'
+              ? isPeeking
+                ? '先记忆子力方位'
+                : '隐子盲走中 · 轻点交叉点选子/落子'
+              : '读谱推演后在底盘点出目标位置'
+          }
+        />
 
         {/* 任务提示卡片 */}
         <div
@@ -484,42 +475,42 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
           onSquareClick={handleBoardClick}
         />
 
-        {/* 全盲记忆控制按钮 */}
+        {/* Layer 4 · 全盲记忆统一控制坞 */}
         {selectedDrill.mode === 'full-blind' && !solvedNow && !failedNow && (
-          <div className="xq-board-stage grid grid-cols-2 gap-2">
-            {isPeeking ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsPeeking(false);
-                  setStatusMessage(null);
-                }}
-                className="col-span-2 min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <EyeOff className="w-4 h-4 shrink-0" />
-                <span>我记住了 · 隐藏棋子开始盲走</span>
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={peekBriefly}
-                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <Eye className="w-4 h-4 shrink-0" />
-                  <span>偷看 1.8 秒</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => loadDrill(selectedDrill)}
-                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <RotateCcw className="w-4 h-4 shrink-0" />
-                  <span>重头记忆</span>
-                </button>
-              </>
-            )}
-          </div>
+          <BoardActionDock
+            columns={2}
+            items={
+              isPeeking
+                ? [
+                    {
+                      key: 'hide-start',
+                      label: '我记住了 · 隐藏棋子开始盲走',
+                      icon: <EyeOff className="w-4 h-4 shrink-0" />,
+                      variant: 'primary',
+                      colSpan: 2,
+                      onClick: () => {
+                        setIsPeeking(false);
+                        setStatusMessage(null);
+                      },
+                    },
+                  ]
+                : [
+                    {
+                      key: 'reset',
+                      label: '重头记忆',
+                      icon: <RotateCcw className="w-4 h-4 shrink-0" />,
+                      onClick: () => loadDrill(selectedDrill),
+                    },
+                    {
+                      key: 'peek',
+                      label: '偷看 1.8 秒',
+                      icon: <Eye className="w-4 h-4 shrink-0" />,
+                      variant: 'primary',
+                      onClick: peekBriefly,
+                    },
+                  ]
+            }
+          />
         )}
 
         {/* 读谱模式核对滑块 */}

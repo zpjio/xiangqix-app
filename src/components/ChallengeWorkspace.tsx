@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookMarked,
   CalendarDays,
   CheckCircle2,
-  ChevronLeft,
   Flame,
   Heart,
   ImageDown,
@@ -19,12 +18,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { getDailyPuzzleForDate, getLocalDateKey } from '../data/dailyPuzzles';
+import { ONBOARDING_LESSONS } from '../data/onboardingLessons';
 import { PUZZLE_CHALLENGES } from '../data/puzzles';
 import { getRankForElo } from '../data/rankSystem';
+import { TACTIC_ENCYCLOPEDIA } from '../data/tacticEncyclopedia';
 import {
   Camp,
-  ClubAssignmentPack,
-  ClubAssignmentReceipt,
   MistakePuzzleItem,
   Piece,
   PuzzleChallenge,
@@ -55,22 +54,33 @@ import {
   parseFen,
   serializeFen,
 } from '../utils/xiangqiRules';
-import { BlindfoldTrainView } from './BlindfoldTrainView';
-import { ClubAssignmentView } from './ClubAssignmentView';
-import { EndgameTheoryView } from './EndgameTheoryView';
-import { ShareChallengeModal } from './ShareChallengeModal';
-import { TacticEncyclopediaView } from './TacticEncyclopediaView';
+import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
+
+const loadTacticEncyclopediaView = () =>
+  import('./TacticEncyclopediaView').then((m) => ({ default: m.TacticEncyclopediaView }));
+const loadEndgameTheoryView = () =>
+  import('./EndgameTheoryView').then((m) => ({ default: m.EndgameTheoryView }));
+const loadBlindfoldTrainView = () =>
+  import('./BlindfoldTrainView').then((m) => ({ default: m.BlindfoldTrainView }));
+const loadOnboardingStage = () =>
+  import('./OnboardingStage').then((m) => ({ default: m.OnboardingStage }));
+const loadShareChallengeModal = () =>
+  import('./ShareChallengeModal').then((m) => ({ default: m.ShareChallengeModal }));
+
+const TacticEncyclopediaView = lazy(loadTacticEncyclopediaView);
+const EndgameTheoryView = lazy(loadEndgameTheoryView);
+const BlindfoldTrainView = lazy(loadBlindfoldTrainView);
+const OnboardingStage = lazy(loadOnboardingStage);
+const ShareChallengeModal = lazy(loadShareChallengeModal);
 
 interface ChallengeWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
   mysteryChallenge?: DuelSharePayload | null;
   onClearMysteryChallenge?: () => void;
-  incomingAssignmentPack?: ClubAssignmentPack | null;
-  onClearIncomingAssignmentPack?: () => void;
-  quickShortcut?: { id: number; target: 'daily' | 'mistakes' } | null;
+  quickShortcut?: { id: number; target: 'daily' | 'mistakes' | 'onboarding' } | null;
   onConsumeQuickShortcut?: () => void;
   onMarkSolved: (puzzleId: string, steps: number) => void;
   onRecordDailySolve: (dateKey: string, steps: number, parSteps: number) => number;
@@ -80,8 +90,7 @@ interface ChallengeWorkspaceProps {
   onMasterTactic: (tacticId: string, attempts: number) => void;
   onClearEndgame: (endgameId: string, steps: number) => void;
   onClearBlindfold: (drillId: string, attempts: number) => void;
-  onSaveClubReceipt: (receipt: ClubAssignmentReceipt) => void;
-  onAddMistakes?: (items: MistakePuzzleItem[]) => void;
+  onCompleteOnboarding: (lessonId: string, attempts: number) => void;
   onConsumeFeature?: (params: {
     feature: QuotaFeatureId;
     gameFingerprint?: string;
@@ -91,6 +100,7 @@ interface ChallengeWorkspaceProps {
   }) => boolean;
   onSendToAnalysis: (payload: { baseFen: string; movesIccs: string[]; redName: string; blackName: string }) => void;
   onGoToPlay?: () => void;
+  onStartGraduationMatch?: () => void;
 }
 
 interface StreakState {
@@ -132,8 +142,6 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   progress,
   mysteryChallenge,
   onClearMysteryChallenge,
-  incomingAssignmentPack,
-  onClearIncomingAssignmentPack,
   quickShortcut,
   onConsumeQuickShortcut,
   onMarkSolved,
@@ -144,13 +152,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onMasterTactic,
   onClearEndgame,
   onClearBlindfold,
-  onSaveClubReceipt,
-  onAddMistakes,
+  onCompleteOnboarding,
   onConsumeFeature,
   onSendToAnalysis,
   onGoToPlay,
+  onStartGraduationMatch,
 }) => {
-  const [libraryMode, setLibraryMode] = useState<'puzzles' | 'tactics' | 'endgame' | 'blindfold' | 'assignments' | 'mistakes'>('puzzles');
+  const [libraryMode, setLibraryMode] = useState<'puzzles' | 'tactics' | 'endgame' | 'blindfold' | 'onboarding' | 'mistakes'>('puzzles');
   const [selectedPuzzle, setSelectedPuzzle] = useState<PuzzleChallenge | null>(null);
   const [selectedMistake, setSelectedMistake] = useState<MistakePuzzleItem | null>(null);
   const [isDailyMode, setIsDailyMode] = useState(false);
@@ -198,6 +206,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const currentRank = useMemo(() => getRankForElo(progress.rankProfile.elo).current, [progress.rankProfile.elo]);
 
   const solvedCount = Object.keys(progress.solvedPuzzles).length;
+  const onboardingDoneCount = Object.keys(progress.onboardingCompleted || {}).length;
   const totalCount = PUZZLE_CHALLENGES.length;
   const solvedPct = Math.round((solvedCount / totalCount) * 100);
 
@@ -215,6 +224,29 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     [progress.mistakeBook, mountNow]
   );
 
+  const [visiblePuzzlesCount, setVisiblePuzzlesCount] = useState(12);
+  const [visibleMistakesCount, setVisibleMistakesCount] = useState(12);
+
+  useEffect(() => {
+    setVisiblePuzzlesCount(12);
+  }, [categoryFilter, onlyUnsolved, searchQuery]);
+
+  useEffect(() => {
+    if (libraryMode === 'mistakes') {
+      setVisibleMistakesCount(12);
+    }
+  }, [libraryMode]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadTacticEncyclopediaView();
+      void loadEndgameTheoryView();
+      void loadBlindfoldTrainView();
+      void loadOnboardingStage();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const filteredPuzzles = useMemo(() => {
     return PUZZLE_CHALLENGES.filter((p) => {
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
@@ -226,6 +258,16 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       return true;
     });
   }, [categoryFilter, onlyUnsolved, searchQuery, progress.solvedPuzzles]);
+
+  const visiblePuzzles = useMemo(
+    () => filteredPuzzles.slice(0, visiblePuzzlesCount),
+    [filteredPuzzles, visiblePuzzlesCount]
+  );
+
+  const visibleMistakes = useMemo(
+    () => progress.mistakeBook.slice(0, visibleMistakesCount),
+    [progress.mistakeBook, visibleMistakesCount]
+  );
 
   const clearStreakTimer = useCallback(() => {
     if (streakTimerRef.current !== null) {
@@ -312,17 +354,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     loadPuzzle(virtualPuzzle, false, true);
   }, [mysteryChallenge, loadPuzzle]);
 
-  // 外部 ?xqa=XQA1_ 棋社作业直达切换
-  useEffect(() => {
-    if (!incomingAssignmentPack) return;
-    clearStreakTimer();
-    setStreakState(null);
-    setSelectedPuzzle(null);
-    setSelectedMistake(null);
-    setLibraryMode('assignments');
-  }, [incomingAssignmentPack, clearStreakTimer]);
-
-  // 积分钱包 / 补给引导直达每日一局或错题本
+  // 积分钱包 / 补给引导 / 破冰直达
   useEffect(() => {
     if (!quickShortcut) return;
     clearStreakTimer();
@@ -330,6 +362,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     if (quickShortcut.target === 'daily') {
       setLibraryMode('puzzles');
       loadPuzzle(todayInfo.puzzle, true, false);
+    } else if (quickShortcut.target === 'onboarding') {
+      setSelectedPuzzle(null);
+      setSelectedMistake(null);
+      setLibraryMode('onboarding');
     } else {
       setSelectedPuzzle(null);
       setSelectedMistake(null);
@@ -1021,6 +1057,36 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     prefs.boardMaterial,
   ]);
 
+  // 零基础棋道破冰舞台（从特训中心切换或新手分流直达）
+  if (!selectedPuzzle && !selectedMistake && libraryMode === 'onboarding') {
+    return (
+      <Suspense
+        fallback={
+          <div className="py-8 text-center text-xs font-medium xq-text-muted">正在展开破冰微课…</div>
+        }
+      >
+        <OnboardingStage
+          prefs={prefs}
+          progress={progress}
+          onCompleteLesson={onCompleteOnboarding}
+          onExitToLibrary={() => setLibraryMode('puzzles')}
+          onStartGraduationMatch={() => {
+            setLibraryMode('puzzles');
+            if (onStartGraduationMatch) {
+              onStartGraduationMatch();
+            } else {
+              onGoToPlay?.();
+            }
+          }}
+          onGoToPlay={() => {
+            setLibraryMode('puzzles');
+            onGoToPlay?.();
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   // 题库主列表视图
   if (!selectedPuzzle && !selectedMistake) {
     return (
@@ -1060,18 +1126,17 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         <div className="flex flex-col gap-3 pt-1">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
-              <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">象棋专项训练中心</h1>
-              <p className="text-xs xq-text-secondary mt-0.5">
-                古谱已破 <span className="font-mono-tabular">{solvedCount}</span>/{totalCount} · 基本杀法{' '}
-                <span className="font-mono-tabular">{Object.keys(progress.masteredTactics || {}).length}</span>/12 · 错题{' '}
-                <span className="font-mono-tabular">{mistakeSolvedCount}</span>/{progress.mistakeBook.length}
+              <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">专项特训中心</h1>
+              <p className="text-xs xq-text-secondary mt-0.5 font-mono-tabular">
+                破冰 {onboardingDoneCount}/{ONBOARDING_LESSONS.length} · 古谱 {solvedCount}/{totalCount} · 杀法 {Object.keys(progress.masteredTactics || {}).length}/{TACTIC_ENCYCLOPEDIA.length} · 错题{' '}
+                {mistakeSolvedCount}/{progress.mistakeBook.length}
               </p>
             </div>
           </div>
 
           <div className="overflow-x-auto no-scrollbar max-w-full pb-1">
             <SegmentedTabs
-              ariaLabel="训练模块切换"
+              ariaLabel="特训模块切换"
               value={libraryMode}
               onChange={setLibraryMode}
               items={[
@@ -1079,7 +1144,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 { id: 'tactics', label: '基本杀法' },
                 { id: 'endgame', label: '实用残局' },
                 { id: 'blindfold', label: '盲棋心算' },
-                { id: 'assignments', label: '棋社作业' },
+                { id: 'onboarding', label: `破冰微课 (${onboardingDoneCount}/${ONBOARDING_LESSONS.length})` },
                 {
                   id: 'mistakes',
                   label: `错题本 (${progress.mistakeBook.length})`,
@@ -1182,32 +1247,41 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         )}
 
         {libraryMode === 'tactics' ? (
-          <TacticEncyclopediaView
-            prefs={prefs}
-            progress={progress}
-            onMasterTactic={onMasterTactic}
-          />
+          <Suspense
+            fallback={
+              <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载基本杀法库…</div>
+            }
+          >
+            <TacticEncyclopediaView
+              prefs={prefs}
+              progress={progress}
+              onMasterTactic={onMasterTactic}
+            />
+          </Suspense>
         ) : libraryMode === 'endgame' ? (
-          <EndgameTheoryView
-            prefs={prefs}
-            progress={progress}
-            onClearEndgame={onClearEndgame}
-          />
+          <Suspense
+            fallback={
+              <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载实用残局库…</div>
+            }
+          >
+            <EndgameTheoryView
+              prefs={prefs}
+              progress={progress}
+              onClearEndgame={onClearEndgame}
+            />
+          </Suspense>
         ) : libraryMode === 'blindfold' ? (
-          <BlindfoldTrainView
-            prefs={prefs}
-            progress={progress}
-            onClearBlindfold={onClearBlindfold}
-          />
-        ) : libraryMode === 'assignments' ? (
-          <ClubAssignmentView
-            prefs={prefs}
-            progress={progress}
-            incomingPack={incomingAssignmentPack}
-            onClearIncomingPack={onClearIncomingAssignmentPack}
-            onSaveReceipt={onSaveClubReceipt}
-            onAddMistakes={onAddMistakes}
-          />
+          <Suspense
+            fallback={
+              <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载盲棋心算台…</div>
+            }
+          >
+            <BlindfoldTrainView
+              prefs={prefs}
+              progress={progress}
+              onClearBlindfold={onClearBlindfold}
+            />
+          </Suspense>
         ) : libraryMode === 'puzzles' ? (
           <>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1249,14 +1323,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {filteredPuzzles.map((p) => {
+              {visiblePuzzles.map((p) => {
                 const solved = progress.solvedPuzzles[p.id];
                 return (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => loadPuzzle(p)}
-                    className="text-left p-4 rounded-2xl border xq-surface hover:border-[var(--xq-border-strong)] transition-colors cursor-pointer flex flex-col justify-between gap-3"
+                    className="xq-card-virtual text-left p-4 rounded-2xl border xq-surface hover:border-[var(--xq-border-strong)] transition-colors cursor-pointer flex flex-col justify-between gap-3"
                     style={{ borderColor: 'var(--xq-border-subtle)' }}
                   >
                     <div>
@@ -1288,6 +1362,18 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 );
               })}
             </div>
+
+            {filteredPuzzles.length > visiblePuzzlesCount && (
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => setVisiblePuzzlesCount((prev) => prev + 24)}
+                  className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+                >
+                  展开更多残局（剩余 {filteredPuzzles.length - visiblePuzzlesCount} 局）
+                </button>
+              </div>
+            )}
           </>
         ) : progress.mistakeBook.length === 0 ? (
           <div
@@ -1301,62 +1387,76 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {progress.mistakeBook.map((m) => (
-              <div
-                key={m.id}
-                className="p-4 rounded-2xl border xq-surface flex flex-col justify-between gap-3"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-serif-sc font-bold text-sm xq-text-primary truncate">{m.title}</h3>
-                    {m.solved ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                    ) : (
-                      <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {visibleMistakes.map((m) => (
+                <div
+                  key={m.id}
+                  className="xq-card-virtual p-4 rounded-2xl border xq-surface flex flex-col justify-between gap-3"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-serif-sc font-bold text-sm xq-text-primary truncate">{m.title}</h3>
+                      {m.solved ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                      ) : (
+                        <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                      )}
+                    </div>
+                    <div className="text-xs xq-text-muted mt-1 flex items-center flex-wrap gap-1.5">
+                      <span>{m.camp === 'red' ? '红方执子' : '黑方执子'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        实战误走 <strong className="font-serif-sc">{m.badMoveNotation}</strong>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
+                        亏 {(m.lossCp / 100).toFixed(1)} 兵
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">{reviewBoxLabel(m.reviewBox)}</span>
+                    </div>
+                    {m.coachComment && (
+                      <p className="text-[11px] xq-text-secondary mt-2 line-clamp-2 leading-relaxed">{m.coachComment}</p>
                     )}
                   </div>
-                  <div className="text-xs xq-text-muted mt-1 flex items-center flex-wrap gap-1.5">
-                    <span>{m.camp === 'red' ? '红方执子' : '黑方执子'}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      实战误走 <strong className="font-serif-sc">{m.badMoveNotation}</strong>
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
-                      亏 {(m.lossCp / 100).toFixed(1)} 兵
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular">{reviewBoxLabel(m.reviewBox)}</span>
-                  </div>
-                  {m.coachComment && (
-                    <p className="text-[11px] xq-text-secondary mt-2 line-clamp-2 leading-relaxed">{m.coachComment}</p>
-                  )}
-                </div>
 
-                <div className="flex items-center justify-between pt-2.5 border-t gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteMistake(m.id)}
-                    title="移除该错题"
-                    aria-label="移除该错题"
-                    className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary xq-text-muted flex items-center justify-center cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => loadMistake(m)}
-                    className="min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  >
-                    <span>{m.solved ? '再次巩固' : '立即纠偏'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center justify-between pt-2.5 border-t gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteMistake(m.id)}
+                      title="移除该错题"
+                      aria-label="移除该错题"
+                      className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary xq-text-muted flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => loadMistake(m)}
+                      className="min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    >
+                      <span>{m.solved ? '再次巩固' : '立即纠偏'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
+              ))}
+            </div>
+
+            {progress.mistakeBook.length > visibleMistakesCount && (
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => setVisibleMistakesCount((prev) => prev + 24)}
+                  className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+                >
+                  展开更多错题（剩余 {progress.mistakeBook.length - visibleMistakesCount} 道）
+                </button>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </div>
     );
@@ -1370,26 +1470,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
         <div className="flex flex-col gap-2.5 sm:gap-3">
-          <div className="xq-board-stage flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedMistake(null);
-                setLibraryMode('mistakes');
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>返回错题本</span>
-            </button>
-            <div className="text-right min-w-0">
-              <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">{selectedMistake.title}</div>
-              <div className="text-[11px] xq-text-muted truncate">
-                {selectedMistake.camp === 'red' ? '请红方寻正着' : '请黑方寻正着'} · 原漏着 {selectedMistake.badMoveNotation} ·{' '}
-                {reviewBoxLabel(selectedMistake.reviewBox)}
-              </div>
-            </div>
-          </div>
+          <BoardStageHeader
+            backLabel="返回错题本"
+            onBack={() => {
+              setSelectedMistake(null);
+              setLibraryMode('mistakes');
+            }}
+            title={selectedMistake.title}
+            subtitle={`${selectedMistake.camp === 'red' ? '红方寻正着' : '黑方寻正着'} · 原漏着 ${selectedMistake.badMoveNotation} · ${reviewBoxLabel(selectedMistake.reviewBox)}`}
+          />
 
           <XiangqiBoard
             board={board}
@@ -1456,39 +1545,36 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="xq-board-stage grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => loadMistake(selectedMistake)}
-              className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span>重练此题</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMistakeShowHint(true)}
-              className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>查看正着</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onSendToAnalysis({
-                  baseFen: selectedMistake.fen,
-                  movesIccs: [selectedMistake.bestMoveIccs],
-                  redName: selectedMistake.camp === 'red' ? '纠偏方（红）' : '对手',
-                  blackName: selectedMistake.camp === 'black' ? '纠偏方（黑）' : '对手',
-                })
-              }
-              className="min-h-[44px] px-2 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <span>拆解推演</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-            </button>
-          </div>
+          <BoardActionDock
+            columns={3}
+            items={[
+              {
+                key: 'reset',
+                label: '重练此题',
+                icon: <RotateCcw className="w-3.5 h-3.5 shrink-0" />,
+                onClick: () => loadMistake(selectedMistake),
+              },
+              {
+                key: 'hint',
+                label: '查看正着',
+                icon: <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />,
+                onClick: () => setMistakeShowHint(true),
+              },
+              {
+                key: 'analyze',
+                label: '拆解推演',
+                icon: <ArrowRight className="w-3.5 h-3.5 shrink-0" />,
+                variant: 'primary',
+                onClick: () =>
+                  onSendToAnalysis({
+                    baseFen: selectedMistake.fen,
+                    movesIccs: [selectedMistake.bestMoveIccs],
+                    redName: selectedMistake.camp === 'red' ? '纠偏方（红）' : '对手',
+                    blackName: selectedMistake.camp === 'black' ? '纠偏方（黑）' : '对手',
+                  }),
+              },
+            ]}
+          />
         </div>
 
         <aside className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
@@ -1550,26 +1636,20 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        <div className="xq-board-stage flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (streakState?.active) {
-                  exitStreakMode();
-                } else {
-                  setSelectedPuzzle(null);
-                  setIsDailyMode(false);
-                  setIsMysteryMode(false);
-                  onClearMysteryChallenge?.();
-                }
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>{streakState?.active ? '退出连击' : '返回题库'}</span>
-            </button>
-            {!streakState?.active && (
+        <BoardStageHeader
+          backLabel={streakState?.active ? '退出连击' : '返回题库'}
+          onBack={() => {
+            if (streakState?.active) {
+              exitStreakMode();
+            } else {
+              setSelectedPuzzle(null);
+              setIsDailyMode(false);
+              setIsMysteryMode(false);
+              onClearMysteryChallenge?.();
+            }
+          }}
+          leftExtra={
+            !streakState?.active ? (
               <button
                 type="button"
                 onClick={() => setShareModalOpen(true)}
@@ -1578,20 +1658,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 <QrCode className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                 <span>分享码</span>
               </button>
-            )}
-          </div>
-          <div className="text-right min-w-0">
-            <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">
-              {isMysteryMode ? '悬念残局 · ' : isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ` : ''}
-              {activePuzzle.title}
-            </div>
-            <div className="text-[11px] xq-text-muted truncate">
-              {isMysteryMode
-                ? `${activePuzzle.source} · 红先独立寻杀（已隐藏参考着法）`
-                : `${activePuzzle.source} · ${activePuzzle.difficulty} · 红先 ${activePuzzle.expectedSteps} 步杀`}
-            </div>
-          </div>
-        </div>
+            ) : undefined
+          }
+          title={`${isMysteryMode ? '悬念残局 · ' : isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ` : ''}${activePuzzle.title}`}
+          subtitle={
+            isMysteryMode
+              ? `${activePuzzle.source} · 红先独立寻杀`
+              : `${activePuzzle.source} · ${activePuzzle.difficulty} · 红先 ${activePuzzle.expectedSteps} 步杀`
+          }
+        />
 
         <XiangqiBoard
           board={board}
@@ -1753,44 +1828,26 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        <div className="xq-board-stage grid grid-cols-4 gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            disabled={movesIccs.length === 0 || !!streakState?.active}
-            onClick={handleUndoStep}
-            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
-          >
-            <Undo2 className="w-3.5 h-3.5 shrink-0" />
-            <span>悔棋</span>
-          </button>
-          <button
-            type="button"
-            disabled={!!streakState?.active}
-            onClick={() => loadPuzzle(activePuzzle, isDailyMode, isMysteryMode)}
-            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
-          >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-            <span>重摆</span>
-          </button>
-          <button
-            type="button"
-            disabled={solvedNow || !!streakState?.active || hintTier >= 3}
-            onClick={() => {
-              if (hintTier >= 3) return;
-              if (hintTier === 2 && onConsumeFeature) {
-                const ok = onConsumeFeature({
-                  feature: 'puzzle_hint',
-                  customTitle: `残局查看正着（${activePuzzle.title}）`,
-                });
-                if (!ok) return;
-              }
-              setHintTier((t) => (t < 3 ? ((t + 1) as 1 | 2 | 3) : 3));
-            }}
-            className="min-h-[44px] px-1.5 rounded-xl xq-btn-secondary text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
-          >
-            <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-            <span>
-              {streakState?.active
+        <BoardActionDock
+          columns={4}
+          items={[
+            {
+              key: 'undo',
+              label: '悔棋',
+              icon: <Undo2 className="w-3.5 h-3.5 shrink-0" />,
+              disabled: movesIccs.length === 0 || !!streakState?.active,
+              onClick: handleUndoStep,
+            },
+            {
+              key: 'reset',
+              label: '重摆',
+              icon: <RotateCcw className="w-3.5 h-3.5 shrink-0" />,
+              disabled: !!streakState?.active,
+              onClick: () => loadPuzzle(activePuzzle, isDailyMode, isMysteryMode),
+            },
+            {
+              key: 'hint',
+              label: streakState?.active
                 ? '无提示'
                 : hintTier === 0
                 ? '提示'
@@ -1803,25 +1860,36 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                       : POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint;
                     return rem > 0 ? '正着' : `正着(-${POINTS_CONFIG.FEATURE_COSTS.puzzle_hint})`;
                   })()
-                : '已示正着'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onSendToAnalysis({
-                baseFen: activePuzzle.fen,
-                movesIccs,
-                redName: '挑战者（红）',
-                blackName: activePuzzle.source,
-              })
-            }
-            className="min-h-[44px] px-1.5 rounded-xl xq-btn-primary text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-          >
-            <span>拆解推演</span>
-            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        </div>
+                : '已示正着',
+              icon: <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />,
+              disabled: solvedNow || !!streakState?.active || hintTier >= 3,
+              onClick: () => {
+                if (hintTier >= 3) return;
+                if (hintTier === 2 && onConsumeFeature) {
+                  const ok = onConsumeFeature({
+                    feature: 'puzzle_hint',
+                    customTitle: `残局查看正着（${activePuzzle.title}）`,
+                  });
+                  if (!ok) return;
+                }
+                setHintTier((t) => (t < 3 ? ((t + 1) as 1 | 2 | 3) : 3));
+              },
+            },
+            {
+              key: 'analyze',
+              label: '拆解推演',
+              icon: <ArrowRight className="w-3.5 h-3.5 shrink-0" />,
+              variant: 'primary',
+              onClick: () =>
+                onSendToAnalysis({
+                  baseFen: activePuzzle.fen,
+                  movesIccs,
+                  redName: '挑战者（红）',
+                  blackName: activePuzzle.source,
+                }),
+            },
+          ]}
+        />
       </div>
 
       {/* 右侧解题与着法栏 */}
@@ -1853,22 +1921,26 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         )}
       </aside>
 
-      <ShareChallengeModal
-        open={shareModalOpen}
-        title={isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ${activePuzzle.title}` : activePuzzle.title}
-        subtitle={`${activePuzzle.source} · 红先 ${activePuzzle.expectedSteps} 步杀 · 扫码直达破关`}
-        fen={activePuzzle.fen}
-        movesIccs={[]}
-        redName="挑战者（红）"
-        blackName={activePuzzle.source}
-        board={parseFen(activePuzzle.fen).board}
-        boardMaterial={prefs.boardMaterial}
-        rankLabel={currentRank.name}
-        allowMysteryToggle
-        defaultMode="mystery"
-        hintIdea={activePuzzle.hintIdea}
-        onClose={() => setShareModalOpen(false)}
-      />
+      {shareModalOpen && (
+        <Suspense fallback={null}>
+          <ShareChallengeModal
+            open={shareModalOpen}
+            title={isDailyMode ? `每日一局 #${todayInfo.dailyNumber} · ${activePuzzle.title}` : activePuzzle.title}
+            subtitle={`${activePuzzle.source} · 红先 ${activePuzzle.expectedSteps} 步杀 · 扫码直达破关`}
+            fen={activePuzzle.fen}
+            movesIccs={[]}
+            redName="挑战者（红）"
+            blackName={activePuzzle.source}
+            board={parseFen(activePuzzle.fen).board}
+            boardMaterial={prefs.boardMaterial}
+            rankLabel={currentRank.name}
+            allowMysteryToggle
+            defaultMode="mystery"
+            hintIdea={activePuzzle.hintIdea}
+            onClose={() => setShareModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

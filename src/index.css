@@ -307,10 +307,16 @@ html[data-theme="dark"] {
   color: var(--xq-text-muted);
 }
 
+/* 大数据量卡片列表视口外跳过布局与绘制优化 */
+.xq-card-virtual {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 168px;
+}
+
 /* 响应式棋盘动态视口尺度（320px/360px 窄屏至 1440px 宽屏一屏完整呈现） */
 .xq-board-stage {
   width: 100%;
-  max-width: clamp(268px, min(100%, calc((100dvh - 284px) * 0.9)), 540px);
+  max-width: clamp(276px, min(100%, calc((100dvh - 242px) * 0.9)), 540px);
   margin-inline: auto;
 }
 

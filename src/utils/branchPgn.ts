@@ -77,6 +77,10 @@ function tokenizePgnBody(body: string): Token[] {
   return tokens;
 }
 
+const PGN_PARSE_CACHE = new Map<string, ParsedBranchPgnResult>();
+const MAX_PGN_CACHE_SIZE = 160;
+const BRANCH_EXTRACT_CACHE = new WeakMap<ParsedBranchPgnResult, RepertoireBranchLine[]>();
+
 export function parseBranchedPgn(input: string): ParsedBranchPgnResult {
   const text = input.trim();
   const emptyFail = (error: string): ParsedBranchPgnResult => ({
@@ -89,6 +93,24 @@ export function parseBranchedPgn(input: string): ParsedBranchPgnResult {
   });
 
   if (!text) return emptyFail('请输入 FEN 串或含分支 PGN 棋谱文本');
+
+  const cached = PGN_PARSE_CACHE.get(text);
+  if (cached) {
+    return cached;
+  }
+
+  const cacheAndReturn = (res: ParsedBranchPgnResult): ParsedBranchPgnResult => {
+    if (!res.error) {
+      if (PGN_PARSE_CACHE.size >= MAX_PGN_CACHE_SIZE) {
+        const oldestKey = PGN_PARSE_CACHE.keys().next().value;
+        if (oldestKey !== undefined) {
+          PGN_PARSE_CACHE.delete(oldestKey);
+        }
+      }
+      PGN_PARSE_CACHE.set(text, res);
+    }
+    return res;
+  };
 
   // 如果输入为纯 FEN
   const firstLine = text.split(/\r?\n/)[0].trim();
@@ -106,13 +128,13 @@ export function parseBranchedPgn(input: string): ParsedBranchPgnResult {
       notation: '初始局面',
       fenAfter: fen,
     };
-    return {
+    return cacheAndReturn({
       baseFen: fen,
       rootId: 'root',
       nodes: { root: rootNode },
       mainLineIds: [],
       totalBranches: 0,
-    };
+    });
   }
 
   // 解析 PGN 标签头
@@ -278,7 +300,7 @@ export function parseBranchedPgn(input: string): ParsedBranchPgnResult {
     cursor = nodes[cursor].childrenIds[0];
   }
 
-  return {
+  return cacheAndReturn({
     baseFen,
     rootId: 'root',
     nodes,
@@ -287,5 +309,89 @@ export function parseBranchedPgn(input: string): ParsedBranchPgnResult {
     redName: headers.red || headers.white,
     blackName: headers.black,
     title: headers.event || headers.title,
-  };
+  });
 }
+
+export interface RepertoireBranchLine {
+  branchKey: string;
+  branchIndex: number;
+  label: string;
+  nodeIds: string[];
+  forkPly: number; // 0-based index into nodeIds where this branch diverges from mainLine/previous line
+  forkMoveNotation: string;
+  forkComment?: string;
+}
+
+export function extractRepertoireBranches(study: ParsedBranchPgnResult): RepertoireBranchLine[] {
+  if (study.error || !study.nodes[study.rootId]) return [];
+
+  const cachedBranches = BRANCH_EXTRACT_CACHE.get(study);
+  if (cachedBranches) {
+    return cachedBranches;
+  }
+
+  const paths: string[][] = [];
+  const dfs = (nodeId: string, currentPath: string[]) => {
+    const node = study.nodes[nodeId];
+    if (!node) return;
+    const nextPath = nodeId === study.rootId ? currentPath : [...currentPath, nodeId];
+    if (node.childrenIds.length === 0) {
+      if (nextPath.length > 0) {
+        paths.push(nextPath);
+      }
+      return;
+    }
+    for (const childId of node.childrenIds) {
+      dfs(childId, nextPath);
+    }
+  };
+
+  dfs(study.rootId, []);
+
+  const result = paths.map((nodeIds, idx) => {
+    const leafId = nodeIds[nodeIds.length - 1];
+    if (idx === 0) {
+      const firstNode = study.nodes[nodeIds[0]];
+      const leafNode = study.nodes[leafId];
+      return {
+        branchKey: leafId,
+        branchIndex: 0,
+        label: `主变路线（共 ${nodeIds.length} 手）`,
+        nodeIds,
+        forkPly: 0,
+        forkMoveNotation: firstNode?.notation || '开局',
+        forkComment: leafNode?.comment || firstNode?.comment,
+      };
+    }
+
+    // Find divergence point against previous path (or main line)
+    const prevIds = paths[idx - 1];
+    let divergeIdx = 0;
+    while (
+      divergeIdx < nodeIds.length &&
+      divergeIdx < prevIds.length &&
+      nodeIds[divergeIdx] === prevIds[divergeIdx]
+    ) {
+      divergeIdx++;
+    }
+    const forkIdx = Math.min(divergeIdx, nodeIds.length - 1);
+    const forkNode = study.nodes[nodeIds[forkIdx]];
+    const moveNum = Math.floor((forkNode.ply - 1) / 2) + 1;
+    const sideLabel = forkNode.camp === 'red' ? '红' : '黑';
+    const forkMoveNotation = `第${moveNum}回合${sideLabel}改走「${forkNode.notation}」`;
+
+    return {
+      branchKey: leafId,
+      branchIndex: idx,
+      label: `分支 ${idx} · ${forkMoveNotation}`,
+      nodeIds,
+      forkPly: forkIdx,
+      forkMoveNotation,
+      forkComment: forkNode.comment,
+    };
+  });
+
+  BRANCH_EXTRACT_CACHE.set(study, result);
+  return result;
+}
+

@@ -99,7 +99,7 @@ export function buildDuelCommandText(payload: DuelSharePayload): {
   const commandText =
     payload.mode === 'mystery'
       ? `【象棋X·悬念残局】《${label}》来试试几步能破局？点链接直接载入推演：${url}（口令 ${token}）`
-      : `【象棋X·棋谱局面】《${label}》打开链接或复制整段至「研盘→导入」即刻拆招：${token} ${url}`;
+      : `【象棋X·棋谱局面】《${label}》打开链接或复制整段至「研社→导入导出」即刻拆招：${token} ${url}`;
   return { token, url, commandText };
 }
 

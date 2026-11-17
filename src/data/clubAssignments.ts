@@ -1,5 +1,5 @@
-import { ClubAssignmentPack } from '../types/xiangqi';
-import { encodeAssignmentPack } from '../utils/assignmentProtocol';
+import { ClubAssignmentPack, ClubAssignmentReceipt } from '../types/xiangqi';
+import { encodeAssignmentPack, encodeAssignmentReceipt } from '../utils/assignmentProtocol';
 
 export const DEMO_CLUB_ASSIGNMENTS: ClubAssignmentPack[] = [
   {
@@ -87,3 +87,108 @@ export const DEMO_ASSIGNMENT_TOKENS = DEMO_CLUB_ASSIGNMENTS.map((pack) => ({
   pack,
   token: encodeAssignmentPack(pack),
 }));
+
+const RAW_DEMO_RECEIPTS: Omit<ClubAssignmentReceipt, 'receiptToken'>[] = [
+  {
+    packId: 'club-novice-tactics-01',
+    packTitle: '启蒙班课后作业 · 基础杀法四式',
+    coachName: '林教练（象棋社）',
+    studentName: '陈子轩（五级棋士）',
+    completedAt: 1763332800000 - 3600000,
+    totalTimeSec: 46,
+    passedCount: 4,
+    totalCount: 4,
+    results: [
+      { questionId: 'ca-1', title: '铁门栓（一）', passed: true, attempts: 1, timeSec: 9 },
+      { questionId: 'ca-2', title: '马后炮', passed: true, attempts: 1, timeSec: 11 },
+      { questionId: 'ca-3', title: '重炮杀', passed: true, attempts: 1, timeSec: 10 },
+      { questionId: 'ca-4', title: '双车错', passed: true, attempts: 1, timeSec: 16 },
+    ],
+  },
+  {
+    packId: 'club-novice-tactics-01',
+    packTitle: '启蒙班课后作业 · 基础杀法四式',
+    coachName: '林教练（象棋社）',
+    studentName: '林沐阳（六级棋士）',
+    completedAt: 1763332800000 - 3100000,
+    totalTimeSec: 68,
+    passedCount: 4,
+    totalCount: 4,
+    results: [
+      { questionId: 'ca-1', title: '铁门栓（一）', passed: true, attempts: 1, timeSec: 12 },
+      { questionId: 'ca-2', title: '马后炮', passed: true, attempts: 2, timeSec: 18, wrongMoveNotation: '马五进四' },
+      { questionId: 'ca-3', title: '重炮杀', passed: true, attempts: 1, timeSec: 13 },
+      { questionId: 'ca-4', title: '双车错', passed: true, attempts: 2, timeSec: 25, wrongMoveNotation: '车八进七' },
+    ],
+  },
+  {
+    packId: 'club-novice-tactics-01',
+    packTitle: '启蒙班课后作业 · 基础杀法四式',
+    coachName: '林教练（象棋社）',
+    studentName: '张语桐（少儿甲组）',
+    completedAt: 1763332800000 - 2500000,
+    totalTimeSec: 82,
+    passedCount: 3,
+    totalCount: 4,
+    results: [
+      { questionId: 'ca-1', title: '铁门栓（一）', passed: true, attempts: 1, timeSec: 14 },
+      { questionId: 'ca-2', title: '马后炮', passed: true, attempts: 1, timeSec: 15 },
+      { questionId: 'ca-3', title: '重炮杀', passed: true, attempts: 2, timeSec: 21, wrongMoveNotation: '炮八平六' },
+      { questionId: 'ca-4', title: '双车错', passed: false, attempts: 3, timeSec: 32, wrongMoveNotation: '车八进七' },
+    ],
+  },
+  {
+    packId: 'club-novice-tactics-01',
+    packTitle: '启蒙班课后作业 · 基础杀法四式',
+    coachName: '林教练（象棋社）',
+    studentName: '王皓宇（启蒙一班）',
+    completedAt: 1763332800000 - 1800000,
+    totalTimeSec: 95,
+    passedCount: 3,
+    totalCount: 4,
+    results: [
+      { questionId: 'ca-1', title: '铁门栓（一）', passed: true, attempts: 2, timeSec: 19, wrongMoveNotation: '车七平六' },
+      { questionId: 'ca-2', title: '马后炮', passed: true, attempts: 2, timeSec: 24, wrongMoveNotation: '马五进四' },
+      { questionId: 'ca-3', title: '重炮杀', passed: true, attempts: 1, timeSec: 16 },
+      { questionId: 'ca-4', title: '双车错', passed: false, attempts: 3, timeSec: 36, wrongMoveNotation: '车八进七' },
+    ],
+  },
+  {
+    packId: 'club-novice-tactics-01',
+    packTitle: '启蒙班课后作业 · 基础杀法四式',
+    coachName: '林教练（象棋社）',
+    studentName: '周思齐（六级棋士）',
+    completedAt: 1763332800000 - 1200000,
+    totalTimeSec: 59,
+    passedCount: 4,
+    totalCount: 4,
+    results: [
+      { questionId: 'ca-1', title: '铁门栓（一）', passed: true, attempts: 1, timeSec: 11 },
+      { questionId: 'ca-2', title: '马后炮', passed: true, attempts: 1, timeSec: 14 },
+      { questionId: 'ca-3', title: '重炮杀', passed: true, attempts: 1, timeSec: 12 },
+      { questionId: 'ca-4', title: '双车错', passed: true, attempts: 2, timeSec: 22, wrongMoveNotation: '车八进七' },
+    ],
+  },
+  {
+    packId: 'club-novice-tactics-01',
+    packTitle: '启蒙班课后作业 · 基础杀法四式',
+    coachName: '林教练（象棋社）',
+    studentName: '赵一鸣（启蒙一班）',
+    completedAt: 1763332800000 - 600000,
+    totalTimeSec: 74,
+    passedCount: 3,
+    totalCount: 4,
+    results: [
+      { questionId: 'ca-1', title: '铁门栓（一）', passed: true, attempts: 1, timeSec: 13 },
+      { questionId: 'ca-2', title: '马后炮', passed: false, attempts: 3, timeSec: 28, wrongMoveNotation: '马五进四' },
+      { questionId: 'ca-3', title: '重炮杀', passed: true, attempts: 1, timeSec: 15 },
+      { questionId: 'ca-4', title: '双车错', passed: true, attempts: 1, timeSec: 18 },
+    ],
+  },
+];
+
+export const DEMO_CLASS_RECEIPTS: ClubAssignmentReceipt[] = RAW_DEMO_RECEIPTS.map((r) => ({
+  ...r,
+  receiptToken: encodeAssignmentReceipt(r),
+}));
+

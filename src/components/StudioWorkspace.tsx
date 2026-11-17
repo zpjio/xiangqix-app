@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BookmarkPlus,
@@ -13,6 +13,7 @@ import {
   FlipVertical,
   FolderOpen,
   GitBranch,
+  GraduationCap,
   Pencil,
   Play,
   QrCode,
@@ -21,7 +22,19 @@ import {
   Trash2,
 } from 'lucide-react';
 import { getRankForElo } from '../data/rankSystem';
-import { Camp, ParsedBranchPgnResult, Piece, PieceType, SavedGameItem, UserPreferences, UserProgress } from '../types/xiangqi';
+import {
+  Camp,
+  ClubAssignmentPack,
+  ClubAssignmentReceipt,
+  MistakePuzzleItem,
+  ParsedBranchPgnResult,
+  Piece,
+  PieceType,
+  ProRepertoireTree,
+  SavedGameItem,
+  UserPreferences,
+  UserProgress,
+} from '../types/xiangqi';
 import { parseBranchedPgn, SAMPLE_BRANCH_PGN } from '../utils/branchPgn';
 import { extractDuelFromTextOrUrl } from '../utils/shareProtocol';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '../utils/soundEffects';
@@ -44,13 +57,31 @@ import {
   STANDARD_FEN,
   validateSetupPosition,
 } from '../utils/xiangqiRules';
-import { ShareChallengeModal } from './ShareChallengeModal';
+import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { XiangqiBoard } from './XiangqiBoard';
+
+const loadClubAssignmentView = () =>
+  import('./ClubAssignmentView').then((m) => ({ default: m.ClubAssignmentView }));
+const loadShareChallengeModal = () =>
+  import('./ShareChallengeModal').then((m) => ({ default: m.ShareChallengeModal }));
+
+const ClubAssignmentView = lazy(loadClubAssignmentView);
+const ShareChallengeModal = lazy(loadShareChallengeModal);
 
 interface StudioWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  incomingAssignmentPack?: ClubAssignmentPack | null;
+  onClearIncomingAssignmentPack?: () => void;
+  quickShortcut?: { id: number; target: 'student' | 'coach' | 'archive' } | null;
+  onConsumeQuickShortcut?: () => void;
+  onSaveClubReceipt: (receipt: ClubAssignmentReceipt) => void;
+  onSaveCustomPack: (pack: ClubAssignmentPack) => void;
+  onDeleteCustomPack: (packId: string) => void;
+  onAddGradedReceipts: (receipts: ClubAssignmentReceipt[]) => void;
+  onClearGradedReceipts: () => void;
+  onAddMistakes?: (items: MistakePuzzleItem[]) => void;
   onSendToPlay: (payload: {
     baseFen: string;
     movesIccs: string[];
@@ -68,11 +99,12 @@ interface StudioWorkspaceProps {
     blackName: string;
     pgnText?: string;
   }) => void;
+  onSaveToRepertoire?: (tree: ProRepertoireTree) => void;
   onRenameSavedGame: (id: string, title: string) => void;
   onDeleteSavedGame: (id: string) => void;
 }
 
-type StudioSubTab = 'setup' | 'import' | 'archive';
+type StudioSubTab = 'setup' | 'assignments' | 'coach' | 'import' | 'archive';
 
 const PIECE_ORDER: PieceType[] = ['rook', 'horse', 'cannon', 'elephant', 'advisor', 'pawn', 'general'];
 
@@ -97,14 +129,57 @@ function createKingsOnlyBoard(): BoardMatrix {
 export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   prefs,
   progress,
+  incomingAssignmentPack,
+  onClearIncomingAssignmentPack,
+  quickShortcut,
+  onConsumeQuickShortcut,
+  onSaveClubReceipt,
+  onSaveCustomPack,
+  onDeleteCustomPack,
+  onAddGradedReceipts,
+  onClearGradedReceipts,
+  onAddMistakes,
   onSendToPlay,
   onSaveToArchive,
+  onSaveToRepertoire,
   onRenameSavedGame,
   onDeleteSavedGame,
 }) => {
   const [subTab, setSubTab] = useState<StudioSubTab>('setup');
+  const [prefillCoachQuestion, setPrefillCoachQuestion] = useState<{ fen: string; nonce: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+  const [visibleArchiveCount, setVisibleArchiveCount] = useState(12);
+
+  useEffect(() => {
+    if (subTab === 'archive') {
+      setVisibleArchiveCount(12);
+    }
+  }, [subTab]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadClubAssignmentView();
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!incomingAssignmentPack) return;
+    setSubTab('assignments');
+  }, [incomingAssignmentPack]);
+
+  useEffect(() => {
+    if (!quickShortcut) return;
+    setSubTab(
+      quickShortcut.target === 'archive'
+        ? 'archive'
+        : quickShortcut.target === 'coach'
+        ? 'coach'
+        : 'assignments'
+    );
+    onConsumeQuickShortcut?.();
+  }, [quickShortcut, onConsumeQuickShortcut]);
 
   // 自由摆盘状态
   const [setupBoard, setSetupBoard] = useState<BoardMatrix>(() => parseFen(STANDARD_FEN).board);
@@ -516,19 +591,23 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       {/* 顶部子导航 */}
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">研盘工坊</h1>
-          <p className="text-xs xq-text-secondary mt-0.5">自由摆盘推演 · FEN / PGN 棋谱导入导出 · 本地珍藏库</p>
+          <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">研社工坊</h1>
+          <p className="text-xs xq-text-secondary mt-0.5">
+            自由摆盘与棋谱导入 · 棋社作业打卡 · 教练组卷与阅卷台
+          </p>
         </div>
 
         <div className="overflow-x-auto no-scrollbar max-w-full">
           <SegmentedTabs
-            ariaLabel="研盘工坊标签切换"
+            ariaLabel="研社工坊标签切换"
             value={subTab}
             onChange={setSubTab}
             items={[
               { id: 'setup', label: '自由摆盘' },
-              { id: 'import', label: '导入 / 导出' },
-              { id: 'archive', label: `我的珍藏 (${progress.savedGames.length})` },
+              { id: 'assignments', label: '棋社作业' },
+              { id: 'coach', label: '教练台' },
+              { id: 'import', label: '导入导出' },
+              { id: 'archive', label: `珍藏 (${progress.savedGames.length})` },
             ]}
           />
         </div>
@@ -696,28 +775,68 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   <span>以此局挑战 AI</span>
                 </button>
               </div>
-              <button
-                type="button"
-                disabled={!setupValidation.valid}
-                onClick={() =>
-                  setShareTarget({
-                    title: '研盘自摆局面',
-                    subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
-                    fen: setupFen,
-                    movesIccs: [],
-                    redName: '红方',
-                    blackName: '黑方',
-                    board: setupBoard,
-                  })
-                }
-                className="w-full min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-              >
-                <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>生成局面二维码与口令</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!setupValidation.valid}
+                  onClick={() =>
+                    setShareTarget({
+                      title: '研社自摆局面',
+                      subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
+                      fen: setupFen,
+                      movesIccs: [],
+                      redName: '红方',
+                      blackName: '黑方',
+                      board: setupBoard,
+                    })
+                  }
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                >
+                  <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>局面二维码</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!setupValidation.valid}
+                  onClick={() => {
+                    setPrefillCoachQuestion({ fen: setupFen, nonce: Date.now() });
+                    setSubTab('coach');
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                >
+                  <GraduationCap className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                  <span>加入教练出题</span>
+                </button>
+              </div>
             </div>
           </aside>
         </div>
+      )}
+
+      {/* 子标签 2 & 3：棋社作业打卡 & 教练教务工作台 */}
+      {(subTab === 'assignments' || subTab === 'coach') && (
+        <Suspense
+          fallback={
+            <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载棋社作业与教务工作台…</div>
+          }
+        >
+          <ClubAssignmentView
+            prefs={prefs}
+            progress={progress}
+            incomingPack={incomingAssignmentPack}
+            controlledRoleTab={subTab === 'coach' ? 'coach' : 'student'}
+            onRoleTabChange={(role) => setSubTab(role === 'coach' ? 'coach' : 'assignments')}
+            hideRoleTabs
+            prefillQuestion={prefillCoachQuestion}
+            onClearIncomingPack={onClearIncomingAssignmentPack}
+            onSaveReceipt={onSaveClubReceipt}
+            onSaveCustomPack={onSaveCustomPack}
+            onDeleteCustomPack={onDeleteCustomPack}
+            onAddGradedReceipts={onAddGradedReceipts}
+            onClearGradedReceipts={onClearGradedReceipts}
+            onAddMistakes={onAddMistakes}
+          />
+        </Suspense>
       )}
 
       {/* 子标签 2：FEN / PGN 导入导出与含分支棋谱浏览 */}
@@ -727,31 +846,22 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           {importPreview?.ok && currentStudyView && branchViewerOpen && (
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,540px)_1fr] gap-4 items-start">
               <div className="flex flex-col gap-2.5">
-                <div className="xq-board-stage flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <GitBranch className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span className="font-serif-sc font-bold text-sm xq-text-primary truncate">
-                      {currentStudyView.study.title || '含分支棋谱阅览'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                <BoardStageHeader
+                  backLabel="收起棋盘"
+                  onBack={() => setBranchViewerOpen(false)}
+                  leftExtra={
                     <button
                       type="button"
                       onClick={() => setStudyFlipped((f) => !f)}
-                      className="min-h-[42px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
-                      <FlipVertical className="w-3.5 h-3.5" />
+                      <FlipVertical className="w-3.5 h-3.5 shrink-0" />
                       <span>翻转</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setBranchViewerOpen(false)}
-                      className="min-h-[42px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                    >
-                      收起棋盘
-                    </button>
-                  </div>
-                </div>
+                  }
+                  title={currentStudyView.study.title || '含分支棋谱阅览'}
+                  subtitle={trialState ? '临时试走中' : `第 ${studyCursor} / ${activeLineIds.length} 手`}
+                />
 
                 <XiangqiBoard
                   board={studyDisplayBoard}
@@ -766,61 +876,60 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   onSquareClick={handleStudySquareClick}
                 />
 
-                {/* 单行拇指友好的步进与分支切换 */}
-                <div className="xq-board-stage grid grid-cols-4 gap-1.5">
-                  <button
-                    type="button"
-                    disabled={studyCursor === 0 && !trialState}
-                    onClick={() => {
-                      setTrialState(null);
-                      setTrialSelected(null);
-                      setStudyCursor(0);
-                    }}
-                    aria-label="回到开局"
-                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
-                  >
-                    <ChevronsLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={studyCursor === 0 && !trialState}
-                    onClick={() => {
-                      setTrialState(null);
-                      setTrialSelected(null);
-                      setStudyCursor((c) => Math.max(0, c - 1));
-                    }}
-                    aria-label="上一步"
-                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={studyCursor >= activeLineIds.length}
-                    onClick={() => {
-                      setTrialState(null);
-                      setTrialSelected(null);
-                      setStudyCursor((c) => Math.min(activeLineIds.length, c + 1));
-                    }}
-                    aria-label="下一步"
-                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={studyCursor >= activeLineIds.length}
-                    onClick={() => {
-                      setTrialState(null);
-                      setTrialSelected(null);
-                      setStudyCursor(activeLineIds.length);
-                    }}
-                    aria-label="跳到末尾"
-                    className="min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-40"
-                  >
-                    <ChevronsRight className="w-4 h-4" />
-                  </button>
-                </div>
+                {/* 统一位序拇指步进坞 */}
+                <BoardActionDock
+                  columns={4}
+                  items={[
+                    {
+                      key: 'start',
+                      label: '开局',
+                      ariaLabel: '回到开局',
+                      icon: <ChevronsLeft className="w-4 h-4 shrink-0" />,
+                      disabled: studyCursor === 0 && !trialState,
+                      onClick: () => {
+                        setTrialState(null);
+                        setTrialSelected(null);
+                        setStudyCursor(0);
+                      },
+                    },
+                    {
+                      key: 'prev',
+                      label: '上步',
+                      ariaLabel: '上一步',
+                      icon: <ChevronLeft className="w-4 h-4 shrink-0" />,
+                      disabled: studyCursor === 0 && !trialState,
+                      onClick: () => {
+                        setTrialState(null);
+                        setTrialSelected(null);
+                        setStudyCursor((c) => Math.max(0, c - 1));
+                      },
+                    },
+                    {
+                      key: 'next',
+                      label: '下步',
+                      ariaLabel: '下一步',
+                      icon: <ChevronRight className="w-4 h-4 shrink-0" />,
+                      disabled: studyCursor >= activeLineIds.length,
+                      onClick: () => {
+                        setTrialState(null);
+                        setTrialSelected(null);
+                        setStudyCursor((c) => Math.min(activeLineIds.length, c + 1));
+                      },
+                    },
+                    {
+                      key: 'end',
+                      label: '末尾',
+                      ariaLabel: '跳到末尾',
+                      icon: <ChevronsRight className="w-4 h-4 shrink-0" />,
+                      disabled: studyCursor >= activeLineIds.length,
+                      onClick: () => {
+                        setTrialState(null);
+                        setTrialSelected(null);
+                        setStudyCursor(activeLineIds.length);
+                      },
+                    },
+                  ]}
+                />
 
                 {/* 单行变着分支切换栏（仅在存在多分支节点出现） */}
                 {currentStudyView.variationOptions.length > 1 && (
@@ -902,10 +1011,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                           setTrialSelected(null);
                           setStudyCursor(idx + 1);
                         }}
-                        className={`min-h-[38px] px-2.5 rounded-lg text-xs font-serif-sc cursor-pointer whitespace-nowrap ${
-                          active ? 'xq-btn-primary font-semibold' : 'xq-elevated xq-text-primary hover:border-[var(--xq-border-strong)] border'
+                        className={`min-h-[40px] px-2.5 rounded-lg text-xs font-serif-sc cursor-pointer whitespace-nowrap ${
+                          active ? 'xq-btn-primary font-semibold' : 'xq-elevated xq-text-primary hover:opacity-85'
                         }`}
-                        style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
                       >
                         {idx + 1}. {nd.notation}
                         {hasAlt ? ' ⎇' : ''}
@@ -1065,6 +1173,33 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   <BookmarkPlus className="w-4 h-4 shrink-0" />
                   <span>保存至珍藏</span>
                 </button>
+                {onSaveToRepertoire && importPreview?.ok && importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const title = importTitle.trim() || importPreview.parsed.title || '自建多分支背谱';
+                      const branchCount = importPreview.branchStudy?.totalBranches || 0;
+                      onSaveToRepertoire({
+                        id: `custom-rep-${Date.now()}`,
+                        title,
+                        subtitle: `${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'} · 主变 ${importPreview.parsed.movesIccs.length} 手${branchCount > 0 ? ` · ${branchCount + 1} 条路线` : ''}`,
+                        category: '自建谱库',
+                        recommendedCamp: 'red',
+                        difficulty: '进阶',
+                        pgnText: importInput.trim(),
+                        tags: ['研社导入', branchCount > 0 ? `${branchCount + 1}条分支` : '单线定式'],
+                        isCustom: true,
+                        createdAt: Date.now(),
+                      });
+                      setSavedNotice('已存入「开局 · 专业背谱树」，可随时多分支盲练');
+                      window.setTimeout(() => setSavedNotice(null), 2600);
+                    }}
+                    className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <GitBranch className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span>存为背谱树</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1114,7 +1249,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {progress.savedGames.map((item: SavedGameItem) => {
+              {progress.savedGames.slice(0, visibleArchiveCount).map((item: SavedGameItem) => {
                 const isEditing = editingId === item.id;
                 const handleCopyItemPgn = () => {
                   let curBoard = parseFen(item.baseFen).board;
@@ -1141,7 +1276,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-2xl border p-4 xq-surface flex flex-col justify-between gap-3"
+                    className="xq-card-virtual rounded-2xl border p-4 xq-surface flex flex-col justify-between gap-3"
                     style={{ borderColor: 'var(--xq-border-subtle)' }}
                   >
                     <div>
@@ -1273,24 +1408,38 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               })}
             </div>
           )}
+
+          {progress.savedGames.length > visibleArchiveCount && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleArchiveCount((prev) => prev + 18)}
+                className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+              >
+                展开更多珍藏棋谱（剩余 {progress.savedGames.length - visibleArchiveCount} 局）
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {shareTarget && (
-        <ShareChallengeModal
-          open
-          title={shareTarget.title}
-          subtitle={shareTarget.subtitle}
-          fen={shareTarget.fen}
-          movesIccs={shareTarget.movesIccs}
-          redName={shareTarget.redName}
-          blackName={shareTarget.blackName}
-          board={shareTarget.board}
-          boardMaterial={prefs.boardMaterial}
-          rankLabel={currentRankName}
-          allowMysteryToggle
-          onClose={() => setShareTarget(null)}
-        />
+        <Suspense fallback={null}>
+          <ShareChallengeModal
+            open
+            title={shareTarget.title}
+            subtitle={shareTarget.subtitle}
+            fen={shareTarget.fen}
+            movesIccs={shareTarget.movesIccs}
+            redName={shareTarget.redName}
+            blackName={shareTarget.blackName}
+            board={shareTarget.board}
+            boardMaterial={prefs.boardMaterial}
+            rankLabel={currentRankName}
+            allowMysteryToggle
+            onClose={() => setShareTarget(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

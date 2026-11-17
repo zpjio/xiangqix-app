@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  ChevronLeft,
   Lightbulb,
   RotateCcw,
   ShieldCheck,
@@ -31,6 +30,7 @@ import {
   parseFen,
   serializeFen,
 } from '../utils/xiangqiRules';
+import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
@@ -419,24 +419,12 @@ export const EndgameTheoryView: React.FC<EndgameTheoryViewProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
       <div className="flex flex-col gap-2.5 sm:gap-3">
-        <div className="xq-board-stage flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectedItem(null)}
-            className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>返回定式</span>
-          </button>
-
-          <div className="text-right min-w-0">
-            <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">{selectedItem.title}</div>
-            <div className="text-[11px] xq-text-muted font-mono-tabular truncate">
-              {selectedItem.goalLabel} · 第 {redStepsUsed} / {selectedItem.maxSteps} 步
-              {isResponding ? ' · 引擎应手中…' : ''}
-            </div>
-          </div>
-        </div>
+        <BoardStageHeader
+          backLabel="返回定式"
+          onBack={() => setSelectedItem(null)}
+          title={selectedItem.title}
+          subtitle={`${selectedItem.goalLabel} · 第 ${redStepsUsed} / ${selectedItem.maxSteps} 步${isResponding ? ' · 引擎应手中…' : ''}`}
+        />
 
         <XiangqiBoard
           board={board}
@@ -505,33 +493,31 @@ export const EndgameTheoryView: React.FC<EndgameTheoryViewProps> = ({
           </div>
         )}
 
-        <div className="xq-board-stage grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            disabled={movesIccs.length === 0 || isResponding}
-            onClick={handleUndo}
-            className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-            <span>悔棋</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => loadEndgame(selectedItem)}
-            className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>重摆</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPrinciple((v) => !v)}
-            className="min-h-[44px] px-2 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-          >
-            <Lightbulb className="w-3.5 h-3.5" />
-            <span>{showPrinciple ? '收起心法' : '定式心法'}</span>
-          </button>
-        </div>
+        <BoardActionDock
+          columns={3}
+          items={[
+            {
+              key: 'undo',
+              label: '悔棋',
+              icon: <Undo2 className="w-3.5 h-3.5 shrink-0" />,
+              disabled: movesIccs.length === 0 || isResponding,
+              onClick: handleUndo,
+            },
+            {
+              key: 'reset',
+              label: '重摆',
+              icon: <RotateCcw className="w-3.5 h-3.5 shrink-0" />,
+              onClick: () => loadEndgame(selectedItem),
+            },
+            {
+              key: 'principle',
+              label: showPrinciple ? '收起心法' : '定式心法',
+              icon: <Lightbulb className="w-3.5 h-3.5 shrink-0" />,
+              variant: 'primary',
+              onClick: () => setShowPrinciple((v) => !v),
+            },
+          ]}
+        />
       </div>
 
       <aside

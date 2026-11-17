@@ -18,6 +18,7 @@ import {
   isCampInCheck,
   parseFen,
 } from '../utils/xiangqiRules';
+import { BoardStageHeader } from './ui/BoardStagePrimitives';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
 interface OnboardingStageProps {
@@ -287,20 +288,12 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
   return (
     <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
       <div className="w-full lg:col-span-7 flex flex-col gap-2.5 sm:gap-3">
-        <div className="xq-board-stage flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onExitToLibrary}
-            className="min-h-[44px] sm:min-h-[40px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>返回开局库</span>
-          </button>
-
-          <div className="text-xs xq-text-muted font-mono-tabular truncate min-w-0">
-            破冰 · {completedTotal}/{ONBOARDING_LESSONS.length} 关
-          </div>
-        </div>
+        <BoardStageHeader
+          backLabel="返回特训中心"
+          onBack={onExitToLibrary}
+          title={`第 ${lesson.stepNumber}/${ONBOARDING_LESSONS.length} 关 · ${lesson.title}`}
+          subtitle={`破冰进度 ${completedTotal}/${ONBOARDING_LESSONS.length}`}
+        />
 
         {/* 12 关 6×2 紧凑点选网格（兼顾 360px 窄屏触控热区） */}
         <div className="grid grid-cols-6 gap-1.5 xq-board-stage">
@@ -474,7 +467,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                   className="w-full min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <span>
-                    {allCompleted ? '开启毕业护航首战（让双马+防白送）' : '开启护航人机首战'}
+                    {allCompleted ? '开启毕业护航首战（让双马+防白送）' : '开启护航实战首战'}
                   </span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>

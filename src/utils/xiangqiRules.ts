@@ -109,6 +109,17 @@ export function cloneBoard(board: BoardMatrix): BoardMatrix {
   return board.map((row) => row.map((cell) => (cell ? { ...cell } : null)));
 }
 
+interface CachedFenResult {
+  board: BoardMatrix;
+  pieces: Piece[];
+  turn: Camp;
+  halfmove: number;
+  fullmove: number;
+}
+
+const FEN_PARSE_CACHE = new Map<string, CachedFenResult>();
+const MAX_FEN_CACHE_SIZE = 256;
+
 export function parseFen(fen: string): {
   board: BoardMatrix;
   pieces: Piece[];
@@ -118,6 +129,22 @@ export function parseFen(fen: string): {
   error?: string;
 } {
   const trimmed = fen.trim();
+  const cached = FEN_PARSE_CACHE.get(trimmed);
+  if (cached) {
+    const pieces = cached.pieces.map((p) => ({ ...p }));
+    const board = createEmptyBoard();
+    for (const p of pieces) {
+      board[p.row][p.col] = p;
+    }
+    return {
+      board,
+      pieces,
+      turn: cached.turn,
+      halfmove: cached.halfmove,
+      fullmove: cached.fullmove,
+    };
+  }
+
   const parts = trimmed.split(/\s+/);
   if (parts.length === 0 || !parts[0]) {
     return { board: createEmptyBoard(), pieces: [], turn: 'red', halfmove: 0, fullmove: 1, error: 'FEN 字符串为空' };
@@ -193,6 +220,25 @@ export function parseFen(fen: string): {
   const turn: Camp = turnStr === 'b' ? 'black' : 'red';
   const halfmove = Math.max(0, Number.parseInt(parts[4] || '0', 10) || 0);
   const fullmove = Math.max(1, Number.parseInt(parts[5] || '1', 10) || 1);
+
+  if (FEN_PARSE_CACHE.size >= MAX_FEN_CACHE_SIZE) {
+    const oldestKey = FEN_PARSE_CACHE.keys().next().value;
+    if (oldestKey !== undefined) {
+      FEN_PARSE_CACHE.delete(oldestKey);
+    }
+  }
+  const snapPieces = pieces.map((p) => ({ ...p }));
+  const snapBoard = createEmptyBoard();
+  for (const p of snapPieces) {
+    snapBoard[p.row][p.col] = p;
+  }
+  FEN_PARSE_CACHE.set(trimmed, {
+    board: snapBoard,
+    pieces: snapPieces,
+    turn,
+    halfmove,
+    fullmove,
+  });
 
   return { board, pieces, turn, halfmove, fullmove };
 }

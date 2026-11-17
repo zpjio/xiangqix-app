@@ -1,11 +1,10 @@
 import React from 'react';
-import { AlertTriangle, BookOpen, Coins, Compass, Eye, Moon, PenTool, SlidersHorizontal, Sun, Swords, Trophy, User } from 'lucide-react';
+import { AlertTriangle, BookOpen, Coins, Eye, Moon, PenTool, SlidersHorizontal, Sun, Swords, Trophy, User } from 'lucide-react';
 import { AppTheme, MobileTab, SyncStatus } from '../types/xiangqi';
 
 interface NavigationShellProps {
   activeTab: MobileTab;
   theme: AppTheme;
-  soundEnabled: boolean;
   isOnline: boolean;
   isLoggedIn: boolean;
   nickname?: string;
@@ -13,10 +12,9 @@ interface NavigationShellProps {
   syncStatus?: SyncStatus;
   pointsBalance?: number;
   onChangeTab: (tab: MobileTab) => void;
+  onPrefetchTab?: (tab: MobileTab) => void;
   onCycleTheme: () => void;
-  onToggleSound: () => void;
   onOpenSettings: () => void;
-  onOpenWallet?: () => void;
   onOpenAccount: () => void;
   children: React.ReactNode;
 }
@@ -24,8 +22,8 @@ interface NavigationShellProps {
 const TABS: { id: MobileTab; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
   { id: 'play', label: '对弈', icon: Swords },
   { id: 'opening', label: '开局', icon: BookOpen },
-  { id: 'challenge', label: '残局', icon: Trophy },
-  { id: 'studio', label: '研盘', icon: PenTool },
+  { id: 'challenge', label: '特训', icon: Trophy },
+  { id: 'studio', label: '研社', icon: PenTool },
 ];
 
 export const NavigationShell: React.FC<NavigationShellProps> = ({
@@ -38,6 +36,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   syncStatus = 'idle',
   pointsBalance = 0,
   onChangeTab,
+  onPrefetchTab,
   onCycleTheme,
   onOpenSettings,
   onOpenAccount,
@@ -79,6 +78,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                 <button
                   key={t.id}
                   type="button"
+                  onPointerEnter={() => onPrefetchTab?.(t.id)}
                   onClick={() => onChangeTab(t.id)}
                   className={`py-1.5 whitespace-nowrap shrink-0 cursor-pointer border-b-2 transition-colors ${
                     active
@@ -183,12 +183,14 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
       >
         <div className="grid grid-cols-4 h-[52px] items-stretch max-w-lg mx-auto">
           {TABS.map((t) => {
-            const Icon = t.icon || Compass;
+            const Icon = t.icon;
             const active = activeTab === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
+                onPointerEnter={() => onPrefetchTab?.(t.id)}
+                onTouchStart={() => onPrefetchTab?.(t.id)}
                 onClick={() => onChangeTab(t.id)}
                 aria-current={active ? 'page' : undefined}
                 className="relative flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors active:scale-[0.96]"

@@ -68,19 +68,20 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
 
   const isMystery = shareMode === 'mystery';
 
-  const shareInfo = React.useMemo(
-    () =>
-      buildDuelCommandText({
-        fen,
-        movesIccs: isMystery ? [] : movesIccs,
-        title,
-        redName,
-        blackName,
-        mode: shareMode,
-        hintIdea: isMystery ? hintIdea : undefined,
-      }),
-    [fen, movesIccs, title, redName, blackName, shareMode, isMystery, hintIdea]
-  );
+  const shareInfo = React.useMemo(() => {
+    if (!open) {
+      return { commandText: '', url: '', token: '' };
+    }
+    return buildDuelCommandText({
+      fen,
+      movesIccs: isMystery ? [] : movesIccs,
+      title,
+      redName,
+      blackName,
+      mode: shareMode,
+      hintIdea: isMystery ? hintIdea : undefined,
+    });
+  }, [open, fen, movesIccs, title, redName, blackName, shareMode, isMystery, hintIdea]);
 
   useEffect(() => {
     if (!open) return;

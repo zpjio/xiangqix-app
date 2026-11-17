@@ -32,6 +32,7 @@ import {
   parseFen,
   serializeFen,
 } from '../utils/xiangqiRules';
+import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
@@ -370,7 +371,7 @@ export const TacticEncyclopediaView: React.FC<TacticEncyclopediaViewProps> = ({
           <div>
             <div className="text-sm font-bold font-serif-sc xq-text-primary flex items-center gap-2">
               <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>十八般基本杀法交互式图鉴</span>
+              <span>十二般经典杀法交互式图鉴</span>
             </div>
             <div className="text-xs xq-text-secondary mt-0.5 font-mono-tabular">
               已掌握 {masteredCount} / {TACTIC_ENCYCLOPEDIA.length} 式杀法 · 先看口诀拆解，再亲手破局验收
@@ -467,30 +468,26 @@ export const TacticEncyclopediaView: React.FC<TacticEncyclopediaViewProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
       <div className="flex flex-col gap-2.5 sm:gap-3">
-        <div className="xq-board-stage flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectedTactic(null)}
-            className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>返回图鉴</span>
-          </button>
-
-          <SegmentedTabs
-            ariaLabel="演示与破局切换"
-            value={mode}
-            onChange={(nextMode) => {
-              setMode(nextMode);
-              if (nextMode === 'drill') resetDrill(false);
-              else setDemoStep(0);
-            }}
-            items={[
-              { id: 'demo', label: '演示讲解' },
-              { id: 'drill', label: '我来破局' },
-            ]}
-          />
-        </div>
+        <BoardStageHeader
+          backLabel="返回图鉴"
+          onBack={() => setSelectedTactic(null)}
+          rightSlot={
+            <SegmentedTabs
+              size="sm"
+              ariaLabel="演示与破局切换"
+              value={mode}
+              onChange={(nextMode) => {
+                setMode(nextMode);
+                if (nextMode === 'drill') resetDrill(false);
+                else setDemoStep(0);
+              }}
+              items={[
+                { id: 'demo', label: '演示讲解' },
+                { id: 'drill', label: '我来破局' },
+              ]}
+            />
+          }
+        />
 
         <XiangqiBoard
           board={displayBoard}
@@ -531,37 +528,36 @@ export const TacticEncyclopediaView: React.FC<TacticEncyclopediaViewProps> = ({
               <p className="xq-text-secondary">{demoSnapshot.currentNote}</p>
             </div>
 
-            <div className="xq-board-stage grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={demoStep <= 0}
-                onClick={() => setDemoStep((s) => Math.max(0, s - 1))}
-                className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>上一步</span>
-              </button>
-              <button
-                type="button"
-                disabled={demoStep >= selectedTactic.demoIccs.length}
-                onClick={() => setDemoStep((s) => Math.min(selectedTactic.demoIccs.length, s + 1))}
-                className="min-h-[44px] px-2 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none"
-              >
-                <span>下一步</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('drill');
-                  resetDrill(false);
-                }}
-                className="min-h-[44px] px-2 rounded-xl xq-btn-accent text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Swords className="w-3.5 h-3.5" />
-                <span>动手破局</span>
-              </button>
-            </div>
+            <BoardActionDock
+              columns={3}
+              items={[
+                {
+                  key: 'prev',
+                  label: '上一步',
+                  icon: <ChevronLeft className="w-4 h-4 shrink-0" />,
+                  disabled: demoStep <= 0,
+                  onClick: () => setDemoStep((s) => Math.max(0, s - 1)),
+                },
+                {
+                  key: 'next',
+                  label: '下一步',
+                  icon: <ChevronRight className="w-4 h-4 shrink-0" />,
+                  variant: 'primary',
+                  disabled: demoStep >= selectedTactic.demoIccs.length,
+                  onClick: () => setDemoStep((s) => Math.min(selectedTactic.demoIccs.length, s + 1)),
+                },
+                {
+                  key: 'drill',
+                  label: '动手破局',
+                  icon: <Swords className="w-3.5 h-3.5 shrink-0" />,
+                  variant: 'accent',
+                  onClick: () => {
+                    setMode('drill');
+                    resetDrill(false);
+                  },
+                },
+              ]}
+            />
           </>
         )}
 
@@ -612,36 +608,34 @@ export const TacticEncyclopediaView: React.FC<TacticEncyclopediaViewProps> = ({
               </div>
             )}
 
-            <div className="xq-board-stage grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => resetDrill(movesIccs.length > 0 && !solvedNow)}
-                className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>重摆</span>
-              </button>
-              <button
-                type="button"
-                disabled={solvedNow}
-                onClick={() => setShowHint(true)}
-                className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40"
-              >
-                <Lightbulb className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>杀法提示</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('demo');
-                  setDemoStep(0);
-                }}
-                className="min-h-[44px] px-2 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Play className="w-3.5 h-3.5" />
-                <span>看演示</span>
-              </button>
-            </div>
+            <BoardActionDock
+              columns={3}
+              items={[
+                {
+                  key: 'reset',
+                  label: '重摆',
+                  icon: <RotateCcw className="w-3.5 h-3.5 shrink-0" />,
+                  onClick: () => resetDrill(movesIccs.length > 0 && !solvedNow),
+                },
+                {
+                  key: 'hint',
+                  label: '杀法提示',
+                  icon: <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />,
+                  disabled: solvedNow,
+                  onClick: () => setShowHint(true),
+                },
+                {
+                  key: 'demo',
+                  label: '看演示',
+                  icon: <Play className="w-3.5 h-3.5 shrink-0" />,
+                  variant: 'primary',
+                  onClick: () => {
+                    setMode('demo');
+                    setDemoStep(0);
+                  },
+                },
+              ]}
+            />
           </>
         )}
       </div>

@@ -129,3 +129,71 @@ export function encodeAssignmentReceipt(receipt: Omit<ClubAssignmentReceipt, 're
   };
   return `XQR1_${toBase64Url(JSON.stringify(compact))}`;
 }
+
+export function decodeAssignmentReceipt(rawToken: string): ClubAssignmentReceipt | null {
+  try {
+    const trimmed = rawToken.trim();
+    const match = trimmed.match(/XQR1_[A-Za-z0-9_-]+/);
+    if (!match?.[0]) return null;
+    const token = match[0];
+    const obj = JSON.parse(fromBase64Url(token.slice(5))) as {
+      p?: string;
+      pt?: string;
+      c?: string;
+      s?: string;
+      at?: number;
+      tm?: number;
+      ok?: number;
+      tot?: number;
+      r?: {
+        q?: string;
+        t?: string;
+        p?: number;
+        a?: number;
+        s?: number;
+        w?: string;
+      }[];
+    };
+    if (!obj || !Array.isArray(obj.r)) return null;
+    const results = obj.r.map((r, idx) => ({
+      questionId: r.q || `q-${idx + 1}`,
+      title: r.t || `第 ${idx + 1} 题`,
+      passed: r.p === 1,
+      attempts: Math.max(1, Number(r.a) || 1),
+      timeSec: Math.max(1, Number(r.s) || 1),
+      wrongMoveNotation: r.w || undefined,
+    }));
+    const passedCount = typeof obj.ok === 'number' ? obj.ok : results.filter((x) => x.passed).length;
+    const totalCount = typeof obj.tot === 'number' ? obj.tot : results.length;
+    return {
+      packId: obj.p || 'pack-unknown',
+      packTitle: obj.pt || '棋社专项作业',
+      coachName: obj.c || '棋社教练',
+      studentName: obj.s || '棋社学员',
+      completedAt: obj.at || Date.now(),
+      totalTimeSec: obj.tm || results.reduce((acc, x) => acc + x.timeSec, 0),
+      passedCount,
+      totalCount,
+      results,
+      receiptToken: token,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function decodeBatchAssignmentReceipts(rawText: string): ClubAssignmentReceipt[] {
+  const matches = rawText.match(/XQR1_[A-Za-z0-9_-]+/g) || [];
+  const seen = new Set<string>();
+  const list: ClubAssignmentReceipt[] = [];
+  for (const token of matches) {
+    if (seen.has(token)) continue;
+    seen.add(token);
+    const parsed = decodeAssignmentReceipt(token);
+    if (parsed) {
+      list.push(parsed);
+    }
+  }
+  return list;
+}
+

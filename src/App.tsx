@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavigationShell } from './components/NavigationShell';
 import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
 import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
@@ -13,15 +13,16 @@ import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from './data/puzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
 
-const ChallengeWorkspace = lazy(() =>
-  import('./components/ChallengeWorkspace').then((m) => ({ default: m.ChallengeWorkspace }))
-);
-const OpeningWorkspace = lazy(() =>
-  import('./components/OpeningWorkspace').then((m) => ({ default: m.OpeningWorkspace }))
-);
-const StudioWorkspace = lazy(() =>
-  import('./components/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }))
-);
+const loadChallengeWorkspace = () =>
+  import('./components/ChallengeWorkspace').then((m) => ({ default: m.ChallengeWorkspace }));
+const loadOpeningWorkspace = () =>
+  import('./components/OpeningWorkspace').then((m) => ({ default: m.OpeningWorkspace }));
+const loadStudioWorkspace = () =>
+  import('./components/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }));
+
+const ChallengeWorkspace = lazy(loadChallengeWorkspace);
+const OpeningWorkspace = lazy(loadOpeningWorkspace);
+const StudioWorkspace = lazy(loadStudioWorkspace);
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
@@ -46,7 +47,9 @@ import {
   MistakePuzzleItem,
   MobileTab,
   PointsActionId,
+  ProRepertoireTree,
   RankTier,
+  RepertoireMasteryRecord,
   SavedGameItem,
   UserPreferences,
   UserProgress,
@@ -90,12 +93,42 @@ const THEME_COLOR_MAP: Record<AppTheme, string> = {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<MobileTab>('play');
+  const [visitedTabs, setVisitedTabs] = useState<Record<MobileTab, boolean>>({
+    play: true,
+    opening: false,
+    challenge: false,
+    studio: false,
+  });
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
   const progressRef = useRef(progress);
   progressRef.current = progress;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountSession, setAccountSession] = useState<AccountSessionState>(() => loadAccountSession());
+
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev[activeTab] ? prev : { ...prev, [activeTab]: true }));
+  }, [activeTab]);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => {
+      void loadOpeningWorkspace();
+      void loadChallengeWorkspace();
+    }, 180);
+    const t2 = window.setTimeout(() => {
+      void loadStudioWorkspace();
+    }, 600);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, []);
+
+  const handlePrefetchTab = useCallback((tab: MobileTab) => {
+    if (tab === 'opening') void loadOpeningWorkspace();
+    else if (tab === 'challenge') void loadChallengeWorkspace();
+    else if (tab === 'studio') void loadStudioWorkspace();
+  }, []);
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
   const [accountInitialSection, setAccountInitialSection] = useState<PersonalCenterSection>('card');
   const [loginModalOpen, setLoginModalOpen] = useState(false);
@@ -104,7 +137,6 @@ export default function App() {
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
   const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
   const [incomingAssignmentPack, setIncomingAssignmentPack] = useState<ClubAssignmentPack | null>(null);
-  const [autoOpenOnboardingToken, setAutoOpenOnboardingToken] = useState(0);
   const [triageSuppressedForDuel] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? Boolean(extractDuelFromTextOrUrl(window.location.href) || decodeAssignmentPack(window.location.href))
@@ -112,7 +144,14 @@ export default function App() {
   );
   const isOnline = useOnlineStatus();
   const [dayKey, setDayKey] = useState(() => getLocalDateKey());
-  const [challengeShortcut, setChallengeShortcut] = useState<{ id: number; target: 'daily' | 'mistakes' } | null>(null);
+  const [challengeShortcut, setChallengeShortcut] = useState<{
+    id: number;
+    target: 'daily' | 'mistakes' | 'onboarding';
+  } | null>(null);
+  const [studioShortcut, setStudioShortcut] = useState<{
+    id: number;
+    target: 'student' | 'coach' | 'archive';
+  } | null>(null);
   const [pointsToast, setPointsToast] = useState<PointsToastPayload | null>(null);
   const pointsToastTimerRef = useRef<number | null>(null);
   const lastEarnToastRef = useRef<{ at: number; title: string; amount: number } | null>(null);
@@ -394,13 +433,22 @@ export default function App() {
     [awardPoints]
   );
 
-  const handleOpenChallengeShortcut = useCallback((target: 'daily' | 'mistakes') => {
+  const handleOpenChallengeShortcut = useCallback((target: 'daily' | 'mistakes' | 'onboarding') => {
     setChallengeShortcut({ id: Date.now(), target });
     setActiveTab('challenge');
   }, []);
 
   const handleConsumeChallengeShortcut = useCallback(() => {
     setChallengeShortcut(null);
+  }, []);
+
+  const handleOpenStudioShortcut = useCallback((target: 'student' | 'coach' | 'archive') => {
+    setStudioShortcut({ id: Date.now(), target });
+    setActiveTab('studio');
+  }, []);
+
+  const handleConsumeStudioShortcut = useCallback(() => {
+    setStudioShortcut(null);
   }, []);
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
@@ -415,10 +463,6 @@ export default function App() {
     });
   }, []);
 
-  const handleToggleSound = useCallback(() => {
-    setPrefs((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
-  }, []);
-
   const handleRouteToPlay = useCallback((payload: Omit<ExternalLoadPayload, 'id'>) => {
     setExternalLoad({ ...payload, id: Date.now() });
     setActiveTab('play');
@@ -430,7 +474,7 @@ export default function App() {
     const xqaPack = decodeAssignmentPack(window.location.href);
     if (xqaPack) {
       setIncomingAssignmentPack(xqaPack);
-      setActiveTab('challenge');
+      setActiveTab('studio');
       try {
         window.history.replaceState({}, '', window.location.pathname);
       } catch {
@@ -531,31 +575,6 @@ export default function App() {
         title: `首破古谱「${puzzle?.title || puzzleId}」`,
         amount,
         idempotencyKey: `puzzle_first:${puzzleId}`,
-      });
-    },
-    [awardPoints]
-  );
-
-  const handleCompleteOpeningDrill = useCallback(
-    (openingId: string, accuracy: number) => {
-      const cur = progressRef.current;
-      const existing = cur.openingDrills[openingId];
-      const bestAccuracy = existing ? Math.max(existing.bestAccuracy, accuracy) : accuracy;
-      const nextProgress: UserProgress = {
-        ...cur,
-        openingDrills: {
-          ...cur.openingDrills,
-          [openingId]: { bestAccuracy, completedAt: Date.now() },
-        },
-      };
-      progressRef.current = nextProgress;
-      setProgress(nextProgress);
-
-      awardPoints({
-        action: 'opening_first',
-        title: '首通开局定式演练',
-        amount: POINTS_CONFIG.MILESTONE_REWARDS.opening_first,
-        idempotencyKey: `opening_first:${openingId}`,
       });
     },
     [awardPoints]
@@ -749,6 +768,108 @@ export default function App() {
     [awardPoints]
   );
 
+  const handleUpdateRepertoireMastery = useCallback(
+    (repertoireId: string, record: RepertoireMasteryRecord) => {
+      const cur = progressRef.current;
+      const existingDrill = cur.openingDrills[repertoireId];
+      const nextOpeningDrills =
+        record.clearedBranchKeys.length > 0
+          ? {
+              ...cur.openingDrills,
+              [repertoireId]: {
+                bestAccuracy: existingDrill
+                  ? Math.max(existingDrill.bestAccuracy, record.bestAccuracy)
+                  : record.bestAccuracy,
+                completedAt: record.lastDrilledAt || Date.now(),
+              },
+            }
+          : cur.openingDrills;
+      const nextProgress: UserProgress = {
+        ...cur,
+        openingDrills: nextOpeningDrills,
+        repertoireMastery: {
+          ...(cur.repertoireMastery || {}),
+          [repertoireId]: record,
+        },
+      };
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      if (record.clearedBranchKeys.length > 0) {
+        awardPoints({
+          action: 'opening_first',
+          title: '通关开局背谱路线',
+          amount: POINTS_CONFIG.MILESTONE_REWARDS.opening_first,
+          idempotencyKey: `opening_first:rep:${repertoireId}`,
+        });
+      }
+    },
+    [awardPoints]
+  );
+
+  const handleSaveCustomRepertoire = useCallback((tree: ProRepertoireTree) => {
+    setProgress((prev) => {
+      const existing = prev.customRepertoires || [];
+      const filtered = existing.filter((r) => r.id !== tree.id);
+      return {
+        ...prev,
+        customRepertoires: [tree, ...filtered].slice(0, 40),
+      };
+    });
+  }, []);
+
+  const handleDeleteCustomRepertoire = useCallback((id: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      customRepertoires: (prev.customRepertoires || []).filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  const handleSaveCustomClubPack = useCallback((pack: ClubAssignmentPack) => {
+    setProgress((prev) => {
+      const existing = prev.customClubPacks || [];
+      const filtered = existing.filter((p) => p.packId !== pack.packId);
+      return {
+        ...prev,
+        customClubPacks: [pack, ...filtered].slice(0, 30),
+      };
+    });
+  }, []);
+
+  const handleDeleteCustomClubPack = useCallback((packId: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      customClubPacks: (prev.customClubPacks || []).filter((p) => p.packId !== packId),
+    }));
+  }, []);
+
+  const handleAddGradedReceipts = useCallback((receipts: ClubAssignmentReceipt[]) => {
+    if (receipts.length === 0) return;
+    setProgress((prev) => {
+      const existing = prev.gradedClubReceipts || [];
+      const map = new Map<string, ClubAssignmentReceipt>();
+      for (const item of existing) {
+        const key = item.receiptToken || `${item.packId}:${item.studentName}:${item.completedAt}`;
+        map.set(key, item);
+      }
+      for (const item of receipts) {
+        const key = item.receiptToken || `${item.packId}:${item.studentName}:${item.completedAt}`;
+        map.set(key, item);
+      }
+      const nextList = Array.from(map.values()).sort((a, b) => b.completedAt - a.completedAt);
+      return {
+        ...prev,
+        gradedClubReceipts: nextList.slice(0, 120),
+      };
+    });
+  }, []);
+
+  const handleClearGradedReceipts = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      gradedClubReceipts: [],
+    }));
+  }, []);
+
   const handleRecordRankedResult = useCallback(
     (
       outcome: 1 | 0.5 | 0,
@@ -819,9 +940,8 @@ export default function App() {
   }, []);
 
   const handleOpenOnboarding = useCallback(() => {
-    setAutoOpenOnboardingToken((t) => t + 1);
-    setActiveTab('opening');
-  }, []);
+    handleOpenChallengeShortcut('onboarding');
+  }, [handleOpenChallengeShortcut]);
 
   const handleStartEscortMatch = useCallback(() => {
     handleRouteToPlay({
@@ -1036,11 +1156,15 @@ export default function App() {
     }));
   }, []);
 
+  const walletProgress = useMemo(
+    () => ({ ...progress, pointsWallet: activeWallet }),
+    [progress, activeWallet]
+  );
+
   return (
     <NavigationShell
       activeTab={activeTab}
       theme={prefs.theme}
-      soundEnabled={prefs.soundEnabled}
       isOnline={isOnline}
       isLoggedIn={accountSession.isLoggedIn}
       nickname={accountSession.profile?.nickname}
@@ -1048,10 +1172,9 @@ export default function App() {
       syncStatus={accountSession.sync.status}
       pointsBalance={activeWallet.balance}
       onChangeTab={setActiveTab}
+      onPrefetchTab={handlePrefetchTab}
       onCycleTheme={handleCycleTheme}
-      onToggleSound={handleToggleSound}
       onOpenSettings={() => setSettingsOpen(true)}
-      onOpenWallet={() => handleOpenAccount('wallet')}
       onOpenAccount={() => handleOpenAccount('card')}
     >
       <div className={activeTab === 'play' ? 'block' : 'hidden'}>
@@ -1085,64 +1208,77 @@ export default function App() {
           </div>
         }
       >
-        {activeTab === 'challenge' && (
-          <ChallengeWorkspace
-            prefs={prefs}
-            progress={{ ...progress, pointsWallet: activeWallet }}
-            mysteryChallenge={mysteryChallenge}
-            onClearMysteryChallenge={() => setMysteryChallenge(null)}
-            incomingAssignmentPack={incomingAssignmentPack}
-            onClearIncomingAssignmentPack={() => setIncomingAssignmentPack(null)}
-            quickShortcut={challengeShortcut}
-            onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-            onMarkSolved={handleMarkPuzzleSolved}
-            onRecordDailySolve={handleRecordDailySolve}
-            onReviewMistakeOutcome={handleReviewMistakeOutcome}
-            onRecordStreakResult={handleRecordStreakResult}
-            onDeleteMistake={handleDeleteMistake}
-            onMasterTactic={handleMasterTactic}
-            onClearEndgame={handleClearEndgame}
-            onClearBlindfold={handleClearBlindfold}
-            onSaveClubReceipt={handleSaveClubReceipt}
-            onAddMistakes={handleAddMistakes}
-            onConsumeFeature={handleConsumePointsFeature}
-            onSendToAnalysis={(p) =>
-              handleRouteToPlay({
-                ...p,
-                opponentMode: 'local-pvp',
-              })
-            }
-            onGoToPlay={() => setActiveTab('play')}
-          />
+        {(visitedTabs.challenge || activeTab === 'challenge') && (
+          <div className={activeTab === 'challenge' ? 'block' : 'hidden'}>
+            <ChallengeWorkspace
+              prefs={prefs}
+              progress={walletProgress}
+              mysteryChallenge={mysteryChallenge}
+              onClearMysteryChallenge={() => setMysteryChallenge(null)}
+              quickShortcut={challengeShortcut}
+              onConsumeQuickShortcut={handleConsumeChallengeShortcut}
+              onMarkSolved={handleMarkPuzzleSolved}
+              onRecordDailySolve={handleRecordDailySolve}
+              onReviewMistakeOutcome={handleReviewMistakeOutcome}
+              onRecordStreakResult={handleRecordStreakResult}
+              onDeleteMistake={handleDeleteMistake}
+              onMasterTactic={handleMasterTactic}
+              onClearEndgame={handleClearEndgame}
+              onClearBlindfold={handleClearBlindfold}
+              onCompleteOnboarding={handleCompleteOnboarding}
+              onConsumeFeature={handleConsumePointsFeature}
+              onSendToAnalysis={(p) =>
+                handleRouteToPlay({
+                  ...p,
+                  opponentMode: 'local-pvp',
+                })
+              }
+              onGoToPlay={() => setActiveTab('play')}
+              onStartGraduationMatch={handleStartEscortMatch}
+            />
+          </div>
         )}
 
-        {activeTab === 'opening' && (
-          <OpeningWorkspace
-            prefs={prefs}
-            progress={progress}
-            autoOpenOnboardingToken={autoOpenOnboardingToken}
-            onCompleteOnboarding={handleCompleteOnboarding}
-            onCompleteDrill={handleCompleteOpeningDrill}
-            onGoToPlay={() => setActiveTab('play')}
-            onStartGraduationMatch={handleStartEscortMatch}
-            onSendToPlay={(p) =>
-              handleRouteToPlay({
-                opponentMode: 'local-pvp',
-                ...p,
-              })
-            }
-          />
+        {(visitedTabs.opening || activeTab === 'opening') && (
+          <div className={activeTab === 'opening' ? 'block' : 'hidden'}>
+            <OpeningWorkspace
+              prefs={prefs}
+              progress={progress}
+              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
+              onSaveCustomRepertoire={handleSaveCustomRepertoire}
+              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
+              onSendToPlay={(p) =>
+                handleRouteToPlay({
+                  opponentMode: 'local-pvp',
+                  ...p,
+                })
+              }
+            />
+          </div>
         )}
 
-        {activeTab === 'studio' && (
-          <StudioWorkspace
-            prefs={prefs}
-            progress={progress}
-            onSendToPlay={(p) => handleRouteToPlay(p)}
-            onSaveToArchive={(p) => handleSaveGame(p)}
-            onRenameSavedGame={handleRenameSavedGame}
-            onDeleteSavedGame={handleDeleteSavedGame}
-          />
+        {(visitedTabs.studio || activeTab === 'studio') && (
+          <div className={activeTab === 'studio' ? 'block' : 'hidden'}>
+            <StudioWorkspace
+              prefs={prefs}
+              progress={progress}
+              incomingAssignmentPack={incomingAssignmentPack}
+              onClearIncomingAssignmentPack={() => setIncomingAssignmentPack(null)}
+              quickShortcut={studioShortcut}
+              onConsumeQuickShortcut={handleConsumeStudioShortcut}
+              onSaveClubReceipt={handleSaveClubReceipt}
+              onSaveCustomPack={handleSaveCustomClubPack}
+              onDeleteCustomPack={handleDeleteCustomClubPack}
+              onAddGradedReceipts={handleAddGradedReceipts}
+              onClearGradedReceipts={handleClearGradedReceipts}
+              onAddMistakes={handleAddMistakes}
+              onSendToPlay={(p) => handleRouteToPlay(p)}
+              onSaveToArchive={(p) => handleSaveGame(p)}
+              onSaveToRepertoire={handleSaveCustomRepertoire}
+              onRenameSavedGame={handleRenameSavedGame}
+              onDeleteSavedGame={handleDeleteSavedGame}
+            />
+          </div>
         )}
       </Suspense>
 
@@ -1163,7 +1299,7 @@ export default function App() {
             open={accountDrawerOpen}
             isOnline={isOnline}
             session={accountSession}
-            progress={{ ...progress, pointsWallet: activeWallet }}
+            progress={walletProgress}
             initialSection={accountInitialSection}
             suppressEscape={loginModalOpen}
             onClose={() => setAccountDrawerOpen(false)}
@@ -1179,6 +1315,7 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onNavigateTab={setActiveTab}
             onOpenChallengeShortcut={handleOpenChallengeShortcut}
+            onOpenStudioShortcut={handleOpenStudioShortcut}
             onCheckIn={handleCheckIn}
           />
         )}

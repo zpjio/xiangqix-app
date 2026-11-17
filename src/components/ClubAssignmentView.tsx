@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ClipboardPaste,
-  Clock,
   Copy,
   GraduationCap,
   ImageDown,
@@ -46,14 +45,26 @@ import {
   parseFen,
   serializeFen,
 } from '../utils/xiangqiRules';
+import { ClubCoachWorkbench } from './ClubCoachWorkbench';
+import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
+import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
 interface ClubAssignmentViewProps {
   prefs: UserPreferences;
   progress: UserProgress;
   incomingPack?: ClubAssignmentPack | null;
+  initialRoleTab?: 'student' | 'coach';
+  controlledRoleTab?: 'student' | 'coach';
+  onRoleTabChange?: (tab: 'student' | 'coach') => void;
+  hideRoleTabs?: boolean;
+  prefillQuestion?: { fen: string; nonce: number } | null;
   onClearIncomingPack?: () => void;
   onSaveReceipt: (receipt: ClubAssignmentReceipt) => void;
+  onSaveCustomPack: (pack: ClubAssignmentPack) => void;
+  onDeleteCustomPack: (packId: string) => void;
+  onAddGradedReceipts: (receipts: ClubAssignmentReceipt[]) => void;
+  onClearGradedReceipts: () => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
 }
 
@@ -61,10 +72,28 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
   prefs,
   progress,
   incomingPack,
+  initialRoleTab = 'student',
+  controlledRoleTab,
+  onRoleTabChange,
+  hideRoleTabs = false,
+  prefillQuestion,
   onClearIncomingPack,
   onSaveReceipt,
+  onSaveCustomPack,
+  onDeleteCustomPack,
+  onAddGradedReceipts,
+  onClearGradedReceipts,
   onAddMistakes,
 }) => {
+  const [roleTab, setRoleTab] = useState<'student' | 'coach'>(controlledRoleTab ?? initialRoleTab);
+  const effectiveRoleTab = controlledRoleTab ?? roleTab;
+  const setEffectiveRoleTab = useCallback(
+    (next: 'student' | 'coach') => {
+      setRoleTab(next);
+      onRoleTabChange?.(next);
+    },
+    [onRoleTabChange]
+  );
   const [tokenInput, setTokenInput] = useState('');
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [studentName, setStudentName] = useState('棋社学员');
@@ -156,9 +185,14 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
   // 若通过 ?xqa=XQA1_... URL 直达，自动载入
   useEffect(() => {
     if (!incomingPack) return;
+    setEffectiveRoleTab('student');
     startAssignmentPack(incomingPack);
     onClearIncomingPack?.();
-  }, [incomingPack, startAssignmentPack, onClearIncomingPack]);
+  }, [incomingPack, startAssignmentPack, onClearIncomingPack, setEffectiveRoleTab]);
+
+  useEffect(() => {
+    setRoleTab(initialRoleTab);
+  }, [initialRoleTab]);
 
   const handleParseToken = () => {
     const pack = decodeAssignmentPack(tokenInput);
@@ -608,28 +642,12 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
         <div className="flex flex-col gap-2.5 sm:gap-3">
-          <div className="xq-board-stage flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setActivePack(null)}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>退出作业</span>
-            </button>
-
-            <div className="text-right min-w-0">
-              <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">
-                第 {questionIndex + 1}/{activePack.items.length} 题 · {currentQuestion.title}
-              </div>
-              <div className="text-[11px] xq-text-muted font-mono-tabular flex items-center justify-end gap-1.5">
-                <Clock className="w-3 h-3" />
-                <span>{elapsedSec}s</span>
-                <span aria-hidden="true">·</span>
-                <span>第 {attemptsCurrent} 次尝试</span>
-              </div>
-            </div>
-          </div>
+          <BoardStageHeader
+            backLabel="退出作业"
+            onBack={() => setActivePack(null)}
+            title={`第 ${questionIndex + 1}/${activePack.items.length} 题 · ${currentQuestion.title}`}
+            subtitle={`${elapsedSec}s · 第 ${attemptsCurrent} 次尝试`}
+          />
 
           <XiangqiBoard
             board={board}
@@ -700,35 +718,32 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
             </div>
           )}
 
-          <div className="xq-board-stage grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              disabled={solvedCurrent}
-              onClick={() => resetCurrentQuestion(movesIccs.length > 0)}
-              className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>重摆</span>
-            </button>
-            <button
-              type="button"
-              disabled={solvedCurrent}
-              onClick={() => setShowHint(true)}
-              className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40"
-            >
-              <Lightbulb className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>提示思路</span>
-            </button>
-            <button
-              type="button"
-              disabled={solvedCurrent}
-              onClick={() => advanceQuestion(false)}
-              className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40"
-            >
-              <SkipForward className="w-3.5 h-3.5" />
-              <span>跳过此题</span>
-            </button>
-          </div>
+          <BoardActionDock
+            columns={3}
+            items={[
+              {
+                key: 'reset',
+                label: '重摆',
+                icon: <RotateCcw className="w-3.5 h-3.5 shrink-0" />,
+                disabled: solvedCurrent,
+                onClick: () => resetCurrentQuestion(movesIccs.length > 0),
+              },
+              {
+                key: 'hint',
+                label: '提示思路',
+                icon: <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />,
+                disabled: solvedCurrent,
+                onClick: () => setShowHint(true),
+              },
+              {
+                key: 'skip',
+                label: '跳过此题',
+                icon: <SkipForward className="w-3.5 h-3.5 shrink-0" />,
+                disabled: solvedCurrent,
+                onClick: () => advanceQuestion(false),
+              },
+            ]}
+          />
         </div>
 
         <aside
@@ -779,9 +794,46 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
     );
   }
 
-  // 3. 棋社作业默认入口视图
+  // 3. 棋社作业默认入口视图（含学员打卡与教练组卷/批量阅卷双视角）
   return (
     <div className="flex flex-col gap-4">
+      {!hideRoleTabs && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="text-xs xq-text-secondary">
+            {effectiveRoleTab === 'student'
+              ? '学员端：粘贴教练作业口令或选择作业包离线打卡，完赛生成成绩单与 XQR1_ 回执码'
+              : '教练端：自主选题或输入 FEN 组卷，一键汇总微信群学员 XQR1_ 回执并生成错题热力榜'}
+          </div>
+          <div className="shrink-0">
+            <SegmentedTabs
+              ariaLabel="棋社端角色视角切换"
+              value={effectiveRoleTab}
+              onChange={setEffectiveRoleTab}
+              items={[
+                { id: 'student', label: '学员作业打卡' },
+                { id: 'coach', label: '教练组卷与阅卷台' },
+              ]}
+            />
+          </div>
+        </div>
+      )}
+
+      {effectiveRoleTab === 'coach' ? (
+        <ClubCoachWorkbench
+          customPacks={progress.customClubPacks || []}
+          gradedReceipts={progress.gradedClubReceipts || []}
+          prefillQuestion={prefillQuestion}
+          onSaveCustomPack={onSaveCustomPack}
+          onDeleteCustomPack={onDeleteCustomPack}
+          onAddGradedReceipts={onAddGradedReceipts}
+          onClearGradedReceipts={onClearGradedReceipts}
+          onStartPackAsStudent={(pack) => {
+            setEffectiveRoleTab('student');
+            startAssignmentPack(pack);
+          }}
+        />
+      ) : (
+        <>
       {/* 口令/链接导入打卡区 */}
       <div
         className="p-4 sm:p-5 rounded-2xl border xq-surface flex flex-col gap-3"
@@ -939,6 +991,8 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

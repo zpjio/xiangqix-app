@@ -421,6 +421,30 @@ export interface PointsWalletState {
   syncMeta: PointsSyncMeta;
 }
 
+export type ProRepertoireCategory = '入门定式' | '锦标赛主武器' | '飞刀与防坑' | '后手反击库' | '自建谱库';
+
+export interface ProRepertoireTree {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: ProRepertoireCategory;
+  recommendedCamp: Camp;
+  difficulty: '入门' | '进阶' | '高阶' | '省市赛' | '大师级';
+  pgnText: string;
+  tags: string[];
+  isCustom?: boolean;
+  createdAt?: number;
+}
+
+export interface RepertoireMasteryRecord {
+  repertoireId: string;
+  clearedBranchKeys: string[];
+  weakNodeIds: string[];
+  totalDrills: number;
+  bestAccuracy: number;
+  lastDrilledAt: number;
+}
+
 export interface UserProgress {
   solvedPuzzles: Record<string, { bestMoves: number; solvedAt: number }>;
   openingDrills: Record<string, { bestAccuracy: number; completedAt: number }>;
@@ -429,6 +453,10 @@ export interface UserProgress {
   endgameClears?: Record<string, { bestSteps: number; clearedAt: number }>;
   blindfoldCleared?: Record<string, { clearedAt: number; attempts: number }>;
   clubReceipts?: Record<string, ClubAssignmentReceipt>;
+  repertoireMastery?: Record<string, RepertoireMasteryRecord>;
+  customRepertoires?: ProRepertoireTree[];
+  customClubPacks?: ClubAssignmentPack[];
+  gradedClubReceipts?: ClubAssignmentReceipt[];
   savedGames: SavedGameItem[];
   mistakeBook: MistakePuzzleItem[];
   rankProfile: RankProfile;

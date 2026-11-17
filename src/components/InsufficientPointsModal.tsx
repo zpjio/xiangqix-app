@@ -123,7 +123,7 @@ export const InsufficientPointsModal: React.FC<InsufficientPointsModalProps> = (
                 <Trophy className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold xq-text-primary">攻克「每日一局」或残局闯关</div>
+                <div className="text-xs font-semibold xq-text-primary">攻克「每日一局」或特训闯关</div>
                 <div className="text-[11px] xq-text-muted mt-0.5">每日一局 +25 · 首破古谱/杀法/残局 +15~30</div>
               </div>
             </div>

@@ -64,6 +64,7 @@ interface PersonalCenterDrawerProps {
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
   onOpenChallengeShortcut?: (target: 'daily' | 'mistakes') => void;
+  onOpenStudioShortcut?: (target: 'student' | 'coach' | 'archive') => void;
   onCheckIn: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
@@ -87,6 +88,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onOpenSettings,
   onNavigateTab,
   onOpenChallengeShortcut,
+  onOpenStudioShortcut,
   onCheckIn,
 }) => {
   const [activeSection, setActiveSection] = useState<PersonalCenterSection>(initialSection);
@@ -273,10 +275,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   };
 
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
-    { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '对弈保存与研盘自摆棋谱' },
+    { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '对弈保存与研社自摆棋谱' },
     { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
-    { label: '残局与开局训练', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与开局掌握度' },
-    { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '人机自测段位成长与四维棋风画像' },
+    { label: '特训与开局巩固', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与开局掌握度' },
+    { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '实战自测段位成长与四维棋风画像' },
     { label: '积分钱包账本', count: `${wallet.balance} 分`, detail: `模拟库版本 v${wallet.syncMeta.version} · 收支与连签状态` },
   ];
 
@@ -471,7 +473,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               <div className="p-4 flex flex-col gap-2.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <div>
-                    <div className="text-[11px] xq-text-muted">人机练棋自测段位</div>
+                    <div className="text-[11px] xq-text-muted">实战练棋自测段位</div>
                     <div className="text-lg font-bold font-serif-sc xq-text-primary mt-0.5">
                       {rankInfo.current.name}
                     </div>
@@ -531,13 +533,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               {/* 四项训练核心指标 */}
               <div className="grid grid-cols-2 divide-x divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                 <div className="p-3.5">
-                  <div className="text-[11px] xq-text-muted">人机定级局数</div>
+                  <div className="text-[11px] xq-text-muted">实战定级局数</div>
                   <div className="text-base font-bold font-mono-tabular xq-text-primary mt-0.5">
                     {digest.rankedGames} 局
                   </div>
                 </div>
                 <div className="p-3.5">
-                  <div className="text-[11px] xq-text-muted">人机胜率</div>
+                  <div className="text-[11px] xq-text-muted">实战胜率</div>
                   <div className="text-base font-bold font-mono-tabular xq-text-primary mt-0.5">
                     {digest.rankedGames > 0 ? `${digest.winRatePct}%` : '--'}
                   </div>
@@ -573,7 +575,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   type="button"
                   onClick={() => {
                     onClose();
-                    onNavigateTab('studio');
+                    if (onOpenStudioShortcut) onOpenStudioShortcut('archive');
+                    else onNavigateTab('studio');
                   }}
                   className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap truncate"
                 >
@@ -738,7 +741,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                               onNavigateTab(task.tab);
                             }
                           }}
-                          className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[40px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                         >
                           {task.cta}
                         </button>

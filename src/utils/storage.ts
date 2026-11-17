@@ -46,6 +46,10 @@ export const DEFAULT_PROGRESS: UserProgress = {
   endgameClears: {},
   blindfoldCleared: {},
   clubReceipts: {},
+  repertoireMastery: {},
+  customRepertoires: [],
+  customClubPacks: [],
+  gradedClubReceipts: [],
   savedGames: [],
   mistakeBook: [],
   rankProfile: DEFAULT_RANK_PROFILE,
@@ -143,6 +147,10 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
     endgameClears: parsed.endgameClears || {},
     blindfoldCleared: parsed.blindfoldCleared || {},
     clubReceipts: parsed.clubReceipts || {},
+    repertoireMastery: parsed.repertoireMastery || {},
+    customRepertoires: Array.isArray(parsed.customRepertoires) ? parsed.customRepertoires : [],
+    customClubPacks: Array.isArray(parsed.customClubPacks) ? parsed.customClubPacks : [],
+    gradedClubReceipts: Array.isArray(parsed.gradedClubReceipts) ? parsed.gradedClubReceipts : [],
     savedGames,
     mistakeBook,
     rankProfile,
@@ -308,6 +316,41 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
 
   const useIncomingRank = incoming.rankProfile.rankedGames > current.rankProfile.rankedGames;
 
+  const repertoireMastery = { ...(current.repertoireMastery || {}) };
+  for (const [k, v] of Object.entries(incoming.repertoireMastery || {})) {
+    const existing = repertoireMastery[k];
+    if (!existing) {
+      repertoireMastery[k] = v;
+    } else {
+      const mergedCleared = Array.from(new Set([...(existing.clearedBranchKeys || []), ...(v.clearedBranchKeys || [])]));
+      const mergedWeak = Array.from(new Set([...(existing.weakNodeIds || []), ...(v.weakNodeIds || [])]));
+      repertoireMastery[k] = {
+        repertoireId: k,
+        clearedBranchKeys: mergedCleared,
+        weakNodeIds: mergedWeak,
+        totalDrills: Math.max(existing.totalDrills, v.totalDrills),
+        bestAccuracy: Math.max(existing.bestAccuracy, v.bestAccuracy),
+        lastDrilledAt: Math.max(existing.lastDrilledAt, v.lastDrilledAt),
+      };
+    }
+  }
+
+  const customRepMap = new Map((current.customRepertoires || []).map((r) => [r.id, r]));
+  for (const r of incoming.customRepertoires || []) {
+    if (!customRepMap.has(r.id)) customRepMap.set(r.id, r);
+  }
+
+  const customPackMap = new Map((current.customClubPacks || []).map((p) => [p.packId, p]));
+  for (const p of incoming.customClubPacks || []) {
+    if (!customPackMap.has(p.packId)) customPackMap.set(p.packId, p);
+  }
+
+  const receiptMap = new Map<string, NonNullable<UserProgress['gradedClubReceipts']>[number]>();
+  for (const r of [...(current.gradedClubReceipts || []), ...(incoming.gradedClubReceipts || [])]) {
+    const key = r.receiptToken || `${r.packId}:${r.studentName}:${r.completedAt}`;
+    if (!receiptMap.has(key)) receiptMap.set(key, r);
+  }
+
   return {
     ...current,
     solvedPuzzles,
@@ -317,6 +360,10 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     endgameClears: { ...(current.endgameClears || {}), ...(incoming.endgameClears || {}) },
     blindfoldCleared: { ...(current.blindfoldCleared || {}), ...(incoming.blindfoldCleared || {}) },
     clubReceipts: { ...(current.clubReceipts || {}), ...(incoming.clubReceipts || {}) },
+    repertoireMastery,
+    customRepertoires: Array.from(customRepMap.values()).slice(0, 40),
+    customClubPacks: Array.from(customPackMap.values()).slice(0, 30),
+    gradedClubReceipts: Array.from(receiptMap.values()).slice(0, 120),
     savedGames: mergedGames.slice(0, 80),
     mistakeBook: Array.from(mistakeMap.values()).slice(0, 80),
     rankProfile: useIncomingRank ? incoming.rankProfile : current.rankProfile,
