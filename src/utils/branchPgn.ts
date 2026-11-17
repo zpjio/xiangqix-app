@@ -395,3 +395,112 @@ export function extractRepertoireBranches(study: ParsedBranchPgnResult): Reperto
   return result;
 }
 
+export interface OpeningDeviationReport {
+  repertoireId: string;
+  repertoireTitle: string;
+  category: string;
+  branchIndex: number;
+  branchLabel: string;
+  divergePly: number; // 1-based ply where player deviated
+  camp: Camp;
+  playedIccs: string;
+  playedNotation: string;
+  expectedIccs: string;
+  expectedNotation: string;
+  expectedComment?: string;
+}
+
+export function detectOpeningDeviation(params: {
+  baseFen: string;
+  moves: { ply: number; camp: Camp; iccs: string; notation: string }[];
+  playerCamp?: Camp;
+  repertoires: {
+    id: string;
+    title: string;
+    category: string;
+    recommendedCamp: Camp;
+    pgnText: string;
+  }[];
+}): OpeningDeviationReport | null {
+  const { baseFen, moves, playerCamp, repertoires } = params;
+  if (moves.length < 3) return null;
+  const normBase = baseFen.trim().split(/\s+/).slice(0, 2).join(' ');
+  const normStd = STANDARD_FEN.trim().split(/\s+/).slice(0, 2).join(' ');
+  if (normBase !== normStd) return null;
+
+  const maxCheckPlies = Math.min(moves.length, 18);
+  let bestMatch: (OpeningDeviationReport & { matchedDepth: number; campPriority: number }) | null = null;
+
+  for (const rep of repertoires) {
+    const study = parseBranchedPgn(rep.pgnText);
+    if (study.error || !study.nodes[study.rootId]) continue;
+    const branches = extractRepertoireBranches(study);
+    if (branches.length === 0) continue;
+
+    let cursorId = study.rootId;
+    let matchedDepth = 0;
+
+    for (let i = 0; i < maxCheckPlies; i++) {
+      const gameMove = moves[i];
+      const curNode = study.nodes[cursorId];
+      if (!curNode || curNode.childrenIds.length === 0) break;
+
+      const matchingChildId = curNode.childrenIds.find(
+        (cid) => study.nodes[cid]?.iccs === gameMove.iccs
+      );
+
+      if (matchingChildId) {
+        cursorId = matchingChildId;
+        matchedDepth = i + 1;
+        continue;
+      }
+
+      // Divergence at ply i + 1 (0-based index i)
+      // Require at least 2 plies of shared opening setup before flagging a deviation
+      const isPlayerTurn = !playerCamp || gameMove.camp === playerCamp;
+      if (matchedDepth >= 2 && isPlayerTurn) {
+        const expectedNodeId = curNode.childrenIds[0];
+        const expectedNode = study.nodes[expectedNodeId];
+        if (!expectedNode) break;
+
+        // Find the branch that contains expectedNodeId
+        const bIdx = Math.max(
+          0,
+          branches.findIndex((b) => b.nodeIds.includes(expectedNodeId))
+        );
+        const targetBranch = branches[bIdx] || branches[0];
+        const campPriority = rep.recommendedCamp === gameMove.camp ? 1 : 0;
+
+        if (
+          !bestMatch ||
+          matchedDepth > bestMatch.matchedDepth ||
+          (matchedDepth === bestMatch.matchedDepth && campPriority > bestMatch.campPriority)
+        ) {
+          bestMatch = {
+            repertoireId: rep.id,
+            repertoireTitle: rep.title,
+            category: rep.category,
+            branchIndex: bIdx,
+            branchLabel: targetBranch.label,
+            divergePly: i + 1,
+            camp: gameMove.camp,
+            playedIccs: gameMove.iccs,
+            playedNotation: gameMove.notation,
+            expectedIccs: expectedNode.iccs,
+            expectedNotation: expectedNode.notation,
+            expectedComment: expectedNode.comment || curNode.comment,
+            matchedDepth,
+            campPriority,
+          };
+        }
+      }
+      break;
+    }
+  }
+
+  if (!bestMatch) return null;
+  const { matchedDepth: _m, campPriority: _c, ...report } = bestMatch;
+  return report;
+}
+
+

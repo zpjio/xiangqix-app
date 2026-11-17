@@ -1046,5 +1046,314 @@ export async function shareOrDownloadReceiptCard(receipt: ClubAssignmentReceipt)
   );
 }
 
+export interface ThreeStepKillFrame {
+  boardBefore: BoardMatrix;
+  boardAfter: BoardMatrix;
+  fromRow: number;
+  fromCol: number;
+  toRow: number;
+  toCol: number;
+  notation: string;
+  camp: 'red' | 'black';
+  stepTitle: string;
+}
+
+export interface ThreeStepKillPosterPayload {
+  title: string;
+  subtitle: string;
+  frames: ThreeStepKillFrame[];
+  boardMaterial: BoardMaterial;
+  flipped?: boolean;
+  rankName?: string;
+  sealChar?: string;
+  qrUrl: string;
+}
+
+function drawMiniXiangqiBoardWithArrow(
+  ctx: CanvasRenderingContext2D,
+  frame: ThreeStepKillFrame,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  boardMaterial: BoardMaterial,
+  flipped: boolean
+) {
+  const palette = BOARD_PALETTES[boardMaterial] || BOARD_PALETTES.xuanpaper;
+  ctx.fillStyle = '#3B261B';
+  roundRectPath(ctx, x, y, w, h, 14);
+  ctx.fill();
+
+  const pad = 12;
+  const innerX = x + pad;
+  const innerY = y + pad;
+  const innerW = w - pad * 2;
+  const innerH = h - pad * 2;
+
+  ctx.fillStyle = palette.paper1;
+  roundRectPath(ctx, innerX, innerY, innerW, innerH, 8);
+  ctx.fill();
+
+  const cellW = innerW / 9;
+  const cellH = innerH / 10;
+  const ox = innerX + cellW / 2;
+  const oy = innerY + cellH / 2;
+
+  ctx.strokeStyle = palette.line;
+  ctx.lineWidth = 1.25;
+  for (let r = 0; r < 10; r++) {
+    ctx.beginPath();
+    ctx.moveTo(ox, oy + r * cellH);
+    ctx.lineTo(ox + 8 * cellW, oy + r * cellH);
+    ctx.stroke();
+  }
+  for (let c = 0; c < 9; c++) {
+    const cx = ox + c * cellW;
+    if (c === 0 || c === 8) {
+      ctx.beginPath();
+      ctx.moveTo(cx, oy);
+      ctx.lineTo(cx, oy + 9 * cellH);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(cx, oy);
+      ctx.lineTo(cx, oy + 4 * cellH);
+      ctx.moveTo(cx, oy + 5 * cellH);
+      ctx.lineTo(cx, oy + 9 * cellH);
+      ctx.stroke();
+    }
+  }
+  // 九宫
+  ctx.beginPath();
+  ctx.moveTo(ox + 3 * cellW, oy);
+  ctx.lineTo(ox + 5 * cellW, oy + 2 * cellH);
+  ctx.moveTo(ox + 5 * cellW, oy);
+  ctx.lineTo(ox + 3 * cellW, oy + 2 * cellH);
+  ctx.moveTo(ox + 3 * cellW, oy + 7 * cellH);
+  ctx.lineTo(ox + 5 * cellW, oy + 9 * cellH);
+  ctx.moveTo(ox + 5 * cellW, oy + 7 * cellH);
+  ctx.lineTo(ox + 3 * cellW, oy + 9 * cellH);
+  ctx.stroke();
+
+  // 绘制棋子（落子后快照）
+  const pieceR = Math.min(cellW, cellH) * 0.42;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const p = frame.boardAfter[r][c];
+      if (!p) continue;
+      const drawCol = flipped ? 8 - c : c;
+      const drawRow = flipped ? 9 - r : r;
+      const px = ox + drawCol * cellW;
+      const py = oy + drawRow * cellH;
+
+      ctx.beginPath();
+      ctx.arc(px, py, pieceR, 0, Math.PI * 2);
+      ctx.fillStyle = p.camp === 'red' ? '#EFE0C3' : '#2C2622';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(px, py, pieceR * 0.84, 0, Math.PI * 2);
+      ctx.strokeStyle = p.camp === 'red' ? '#9E2623' : '#CFA952';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      ctx.fillStyle = p.camp === 'red' ? '#9E2623' : '#D4AE54';
+      ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(PIECE_LABELS[p.camp][p.type], px, py + 1);
+    }
+  }
+
+  // 绘制行棋箭头（从 from 到 to）
+  const fCol = flipped ? 8 - frame.fromCol : frame.fromCol;
+  const fRow = flipped ? 9 - frame.fromRow : frame.fromRow;
+  const tCol = flipped ? 8 - frame.toCol : frame.toCol;
+  const tRow = flipped ? 9 - frame.toRow : frame.toRow;
+  const sx = ox + fCol * cellW;
+  const sy = oy + fRow * cellH;
+  const ex = ox + tCol * cellW;
+  const ey = oy + tRow * cellH;
+
+  const angle = Math.atan2(ey - sy, ex - sx);
+  const headLen = 11;
+  ctx.save();
+  ctx.strokeStyle = frame.camp === 'red' ? '#A62E28' : '#226E50';
+  ctx.fillStyle = frame.camp === 'red' ? '#A62E28' : '#226E50';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(ex - Math.cos(angle) * 6, ey - Math.sin(angle) * 6);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - headLen * Math.cos(angle - Math.PI / 6), ey - headLen * Math.sin(angle - Math.PI / 6));
+  ctx.lineTo(ex - headLen * Math.cos(angle + Math.PI / 6), ey - headLen * Math.sin(angle + Math.PI / 6));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+export async function shareOrDownloadThreeStepKillPoster(
+  payload: ThreeStepKillPosterPayload
+): Promise<'shared' | 'downloaded'> {
+  const QRCode = (await import('qrcode')).default;
+  const frames = payload.frames.slice(-3);
+  const W = 900;
+  const H = 1660;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('浏览器不支持 Canvas 2D 海报合成');
+
+  // 1. 宣纸底纹
+  ctx.fillStyle = '#EFE8D5';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.16)';
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, 24, 24, W - 48, H - 48, 24);
+  ctx.stroke();
+
+  // 2. 顶部印章 + 标题
+  ctx.fillStyle = '#9E2623';
+  roundRectPath(ctx, 54, 52, 58, 58, 12);
+  ctx.fill();
+  ctx.fillStyle = '#FAF6EE';
+  ctx.font = 'bold 32px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(payload.sealChar || '殺', 83, 82);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 32px "Noto Serif SC", serif';
+  ctx.fillText(payload.title || '象棋X · 三步连环绝杀图谱', 128, 78, W - 180);
+
+  ctx.fillStyle = '#6C6254';
+  ctx.font = '500 20px "Plus Jakarta Sans", "PingFang SC", sans-serif';
+  ctx.fillText(payload.subtitle, 128, 108, W - 180);
+
+  // 3. 三步连环分解图卡
+  const startY = 142;
+  const cardH = 382;
+  const gapY = 20;
+
+  frames.forEach((f, idx) => {
+    const cy = startY + idx * (cardH + gapY);
+    ctx.fillStyle = '#F8F4EA';
+    roundRectPath(ctx, 52, cy, W - 104, cardH, 18);
+    ctx.fill();
+    ctx.strokeStyle = idx === frames.length - 1 ? 'rgba(166, 46, 40, 0.38)' : 'rgba(45, 40, 33, 0.12)';
+    ctx.lineWidth = idx === frames.length - 1 ? 2 : 1.5;
+    ctx.stroke();
+
+    // 左侧微缩棋盘 (312 x 344)
+    drawMiniXiangqiBoardWithArrow(
+      ctx,
+      f,
+      72,
+      cy + 19,
+      312,
+      344,
+      payload.boardMaterial,
+      Boolean(payload.flipped)
+    );
+
+    // 右侧分步讲解与着法大字
+    const rx = 414;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = idx === frames.length - 1 ? '#9E2623' : '#9A6316';
+    ctx.font = 'bold 20px "JetBrains Mono", "PingFang SC", sans-serif';
+    ctx.fillText(`0${idx + 1} · ${f.stepTitle}`, rx, cy + 72);
+
+    ctx.fillStyle = '#2D2821';
+    ctx.font = 'bold 46px "Noto Serif SC", serif';
+    ctx.fillText(f.notation, rx, cy + 142);
+
+    ctx.fillStyle = '#584F42';
+    ctx.font = '500 20px "PingFang SC", sans-serif';
+    const desc =
+      idx === frames.length - 1
+        ? '一锤定音锁死将门，完成绝杀擒王！'
+        : idx === 0
+        ? '洞察防守薄弱环节，抢占关键攻击肋道。'
+        : '连环催杀步步紧逼，迫使对方防线瓦解。';
+    ctx.fillText(desc, rx, cy + 198, W - rx - 76);
+
+    ctx.fillStyle = '#746959';
+    ctx.font = '500 17px "JetBrains Mono", monospace';
+    ctx.fillText(
+      `${f.camp === 'red' ? '红方行棋' : '黑方行棋'} · 箭头标示落子轨迹`,
+      rx,
+      cy + 252
+    );
+
+    if (idx === frames.length - 1) {
+      // 朱砂绝杀小印
+      ctx.save();
+      ctx.strokeStyle = '#9E2623';
+      ctx.lineWidth = 2.5;
+      roundRectPath(ctx, rx, cy + 280, 128, 44, 8);
+      ctx.stroke();
+      ctx.fillStyle = '#9E2623';
+      ctx.font = 'bold 22px "Noto Serif SC", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('绝杀破局', rx + 64, cy + 303);
+      ctx.restore();
+    }
+  });
+
+  // 4. 底部扫码挑战卡
+  const footY = 1360;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 52, footY, W - 104, 240, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, payload.qrUrl, {
+    width: 184,
+    margin: 1,
+    color: { dark: '#2D2821', light: '#FAF6EE' },
+  });
+  ctx.drawImage(qrCanvas, 78, footY + 28, 184, 184);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 26px "Noto Serif SC", serif';
+  ctx.fillText('扫码复刻此杀局 · 亲自拆招挑战', 292, footY + 82);
+
+  ctx.fillStyle = '#584F42';
+  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.fillText(
+    `棋手雅印：${payload.rankName || '象棋X 棋友'}  ·  长按识别二维码即刻入局`,
+    292,
+    footY + 126,
+    W - 350
+  );
+
+  ctx.fillStyle = '#9A6316';
+  ctx.font = '600 17px "Noto Serif SC", serif';
+  ctx.fillText('象棋X · 东方器物美学与个人智能提分工作台', 292, footY + 174);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('三步杀招海报生成失败'))), 'image/png');
+  });
+  return triggerShareOrDownloadBlob(
+    blob,
+    `xiangqix-3step-kill-${new Date().toISOString().slice(0, 10)}.png`,
+    payload.title
+  );
+}
+
+
 
 

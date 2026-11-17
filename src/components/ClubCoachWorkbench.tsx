@@ -6,7 +6,6 @@ import {
   Check,
   ClipboardPaste,
   Copy,
-  FilePlus2,
   GraduationCap,
   Link2,
   Plus,
@@ -346,37 +345,22 @@ export const ClubCoachWorkbench: React.FC<ClubCoachWorkbenchProps> = ({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 教务工作台顶部切换 */}
+      {/* 自建闯关题单分享顶部条 */}
       <div
         className="p-4 sm:p-5 rounded-2xl border xq-surface flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         style={{ borderColor: 'var(--xq-border-strong)' }}
       >
         <div>
           <div className="text-xs font-mono-tabular xq-text-muted">
-            棋社教练教务工作台 · 离线二维码/口令无服务器协同
+            闯关题单工坊 · 纯前端零服务器口令与链接分享
           </div>
           <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-0.5">
-            {subTab === 'grade' ? '批量阅卷与全班错题热力榜' : '教练智能组卷与作业派发台'}
+            自建闯关题单与一键口令分享
           </h2>
         </div>
-
-        <SegmentedTabs
-          ariaLabel="教练教务台功能切换"
-          value={subTab}
-          onChange={setSubTab}
-          items={[
-            {
-              id: 'grade',
-              label: `批量阅卷统计 (${gradedReceipts.length})`,
-              icon: <BarChart3 className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />,
-            },
-            {
-              id: 'compose',
-              label: '教练组卷派发',
-              icon: <FilePlus2 className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />,
-            },
-          ]}
-        />
+        <span className="text-xs xq-text-secondary">
+          支持从题库勾选或粘贴自摆 FEN 生成 XQA1_ 闯关码
+        </span>
       </div>
 
       {subTab === 'grade' ? (

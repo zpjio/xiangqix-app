@@ -104,7 +104,7 @@ interface StudioWorkspaceProps {
   onDeleteSavedGame: (id: string) => void;
 }
 
-type StudioSubTab = 'setup' | 'assignments' | 'coach' | 'import' | 'archive';
+type StudioSubTab = 'setup' | 'assignments' | 'import' | 'archive';
 
 const PIECE_ORDER: PieceType[] = ['rook', 'horse', 'cannon', 'elephant', 'advisor', 'pawn', 'general'];
 
@@ -174,8 +174,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     setSubTab(
       quickShortcut.target === 'archive'
         ? 'archive'
-        : quickShortcut.target === 'coach'
-        ? 'coach'
         : 'assignments'
     );
     onConsumeQuickShortcut?.();
@@ -593,7 +591,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         <div>
           <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">研社工坊</h1>
           <p className="text-xs xq-text-secondary mt-0.5">
-            自由摆盘与棋谱导入 · 棋社作业打卡 · 教练组卷与阅卷台
+            自由摆盘与拆解 · 闯关题单分享 · 含分支 PGN 导入导出 · 我的珍藏
           </p>
         </div>
 
@@ -604,10 +602,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             onChange={setSubTab}
             items={[
               { id: 'setup', label: '自由摆盘' },
-              { id: 'assignments', label: '棋社作业' },
-              { id: 'coach', label: '教练台' },
+              { id: 'assignments', label: '闯关题单' },
               { id: 'import', label: '导入导出' },
-              { id: 'archive', label: `珍藏 (${progress.savedGames.length})` },
+              { id: 'archive', label: `我的珍藏 (${progress.savedGames.length})` },
             ]}
           />
         </div>
@@ -800,12 +797,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   disabled={!setupValidation.valid}
                   onClick={() => {
                     setPrefillCoachQuestion({ fen: setupFen, nonce: Date.now() });
-                    setSubTab('coach');
+                    setSubTab('assignments');
                   }}
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <GraduationCap className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                  <span>加入教练出题</span>
+                  <span>加入自建题单</span>
                 </button>
               </div>
             </div>
@@ -813,20 +810,17 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         </div>
       )}
 
-      {/* 子标签 2 & 3：棋社作业打卡 & 教练教务工作台 */}
-      {(subTab === 'assignments' || subTab === 'coach') && (
+      {/* 子标签 2：闯关题单与自建分享 */}
+      {subTab === 'assignments' && (
         <Suspense
           fallback={
-            <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载棋社作业与教务工作台…</div>
+            <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载闯关题单与分享中心…</div>
           }
         >
           <ClubAssignmentView
             prefs={prefs}
             progress={progress}
             incomingPack={incomingAssignmentPack}
-            controlledRoleTab={subTab === 'coach' ? 'coach' : 'student'}
-            onRoleTabChange={(role) => setSubTab(role === 'coach' ? 'coach' : 'assignments')}
-            hideRoleTabs
             prefillQuestion={prefillCoachQuestion}
             onClearIncomingPack={onClearIncomingAssignmentPack}
             onSaveReceipt={onSaveClubReceipt}

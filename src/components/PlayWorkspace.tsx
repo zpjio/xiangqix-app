@@ -33,7 +33,10 @@ import {
 } from 'lucide-react';
 import { getChessMbtiArchetype, updateStyleProfileFromGame } from '../data/chessMbti';
 import { identifyOpeningName } from '../data/openingBook';
+import { ALL_BUILTIN_REPERTOIRE_TREES } from '../data/proRepertoires';
 import { AI_DIFFICULTY_PROFILES, AI_PROFILE_MAP, getRankForElo } from '../data/rankSystem';
+import { detectOpeningDeviation } from '../utils/branchPgn';
+import { buildDuelShareUrl, encodeDuelToken } from '../utils/shareProtocol';
 import {
   Camp,
   ChessStyleProfile,
@@ -49,6 +52,7 @@ import {
   Piece,
   PlayOpponentMode,
   PointsWalletState,
+  ProRepertoireTree,
   RankProfile,
   RankTier,
   SandboxBranch,
@@ -133,6 +137,7 @@ interface PlayWorkspaceProps {
   firstRunBannerDismissed?: boolean;
   externalLoad: ExternalLoadPayload | null;
   savedMistakeBook?: MistakePuzzleItem[];
+  customRepertoires?: ProRepertoireTree[];
   pointsWallet?: PointsWalletState;
   onConsumeFeature?: (params: {
     feature: QuotaFeatureId;
@@ -143,6 +148,11 @@ interface PlayWorkspaceProps {
   }) => boolean;
   onCompletePlayMatch?: (plyCount: number) => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
+  onJumpToRepertoire?: (payload: {
+    repertoireId: string;
+    branchIndex: number;
+    cursorPly: number;
+  }) => void;
   onRecordRankedResult: (
     outcome: 1 | 0.5 | 0,
     difficulty: DifficultyLevel,
@@ -185,10 +195,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   firstRunBannerDismissed = false,
   externalLoad,
   savedMistakeBook = [],
+  customRepertoires = [],
   pointsWallet,
   onConsumeFeature,
   onCompletePlayMatch,
   onAddMistakes,
+  onJumpToRepertoire,
   onRecordRankedResult,
   onUpdatePrefs,
   onUpdateStyleProfile,
@@ -1971,6 +1983,90 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     }
   }, [moves, isExportingGif, redName, blackName, openingMatch, baseFen, flipped, prefs.boardMaterial, endState, showToast]);
 
+  // 三步杀招分解长图海报导出
+  const [isExportingKillPoster, setIsExportingKillPoster] = useState(false);
+
+  const handleExportKillPoster = useCallback(async () => {
+    if (moves.length < 3 || isExportingKillPoster) return;
+    setIsExportingKillPoster(true);
+    try {
+      const { shareOrDownloadThreeStepKillPoster } = await import('../utils/shareCardCanvas');
+      const sliceStart = Math.max(0, moves.length - 3);
+      let curBoard = parseFen(baseFen).board;
+      for (let i = 0; i < sliceStart; i++) {
+        const m = moves[i];
+        curBoard = applyMoveOnBoard(curBoard, m.fromRow, m.fromCol, m.toRow, m.toCol).nextBoard;
+      }
+      const stepTitles = ['引离破卫 · 埋伏杀机', '催杀逼宫 · 锁死退路', '绝杀一击 · 擒王定局'];
+      const frames = moves.slice(sliceStart).map((m, idx) => {
+        const boardBefore = cloneBoard(curBoard);
+        const { nextBoard } = applyMoveOnBoard(curBoard, m.fromRow, m.fromCol, m.toRow, m.toCol);
+        curBoard = nextBoard;
+        return {
+          boardBefore,
+          boardAfter: cloneBoard(nextBoard),
+          fromRow: m.fromRow,
+          fromCol: m.fromCol,
+          toRow: m.toRow,
+          toCol: m.toCol,
+          notation: m.notation,
+          camp: m.camp,
+          stepTitle: stepTitles[idx] || `关键第 ${idx + 1} 着`,
+        };
+      });
+
+      const token = encodeDuelToken({
+        fen: baseFen,
+        movesIccs: moves.slice(0, sliceStart).map((m) => m.iccs),
+        title: `${redName} vs ${blackName} · 终局三步杀`,
+        redName,
+        blackName,
+      });
+
+      const outcome = await shareOrDownloadThreeStepKillPoster({
+        title: `${openingMatch?.name ? `${openingMatch.name} · ` : ''}三步连环绝杀图谱`,
+        subtitle: `${redName}（红） vs ${blackName}（黑） · 第 ${sliceStart + 1}–${moves.length} 手关键杀招分解`,
+        frames,
+        boardMaterial: prefs.boardMaterial,
+        flipped,
+        rankName: `${currentRankInfo.current.name}（${rankProfile.elo}）`,
+        sealChar: endState?.winner === 'black' ? '勝' : '殺',
+        qrUrl: buildDuelShareUrl(token),
+      });
+      showToast(outcome === 'shared' ? '已调起分享三步杀招长图' : '三步杀招分解长图已保存至本地');
+    } catch {
+      showToast('三步杀招长图生成失败，请稍后重试');
+    } finally {
+      setIsExportingKillPoster(false);
+    }
+  }, [
+    moves,
+    isExportingKillPoster,
+    baseFen,
+    redName,
+    blackName,
+    openingMatch?.name,
+    prefs.boardMaterial,
+    flipped,
+    currentRankInfo.current.name,
+    rankProfile.elo,
+    endState?.winner,
+    showToast,
+  ]);
+
+  // 实战开局脱谱诊断（对比内置 12 套 + 自建多分支谱库）
+  const openingDeviation = useMemo(() => {
+    if (!endState && !analysisEnabled) return null;
+    if (moves.length < 3) return null;
+    const allReps = [...ALL_BUILTIN_REPERTOIRE_TREES, ...customRepertoires];
+    return detectOpeningDeviation({
+      baseFen,
+      moves,
+      playerCamp: opponentMode === 'ai' ? humanCamp : undefined,
+      repertoires: allReps,
+    });
+  }, [endState, analysisEnabled, moves, customRepertoires, baseFen, opponentMode, humanCamp]);
+
   const highlights = useMemo(() => detectGameHighlights(moves, endState), [moves, endState]);
 
   const hintQuotaRemaining = useMemo(
@@ -2938,6 +3034,17 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     <ImageDown className="w-3.5 h-3.5" />
                     <span>战报</span>
                   </button>
+                  {moves.length >= 3 && (
+                    <button
+                      type="button"
+                      disabled={isExportingKillPoster}
+                      onClick={handleExportKillPoster}
+                      className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    >
+                      <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
+                      <span>{isExportingKillPoster ? '合成中…' : '三步杀图'}</span>
+                    </button>
+                  )}
                 </>
               )}
               {escortMode && endState.winner === humanCamp ? (
@@ -2960,6 +3067,56 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   className="min-h-[40px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   再来一局
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ★ 实战开局脱谱诊断卡（自动比对个人开局背谱库并支持一键跳回分支重背） */}
+        {openingDeviation && (endState || analysisEnabled) && !guidedActive && (
+          <div
+            className="xq-board-stage px-3.5 py-2.5 rounded-xl border xq-surface flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+            style={{ borderColor: 'var(--xq-accent-gold)' }}
+          >
+            <div className="min-w-0 text-xs leading-relaxed">
+              <div className="flex items-center gap-1.5 font-semibold xq-text-primary">
+                <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span className="truncate">
+                  开局脱谱诊断：第 {openingDeviation.divergePly} 手偏离《{openingDeviation.repertoireTitle}》
+                </span>
+              </div>
+              <div className="xq-text-secondary mt-0.5 font-mono-tabular">
+                实战走 <strong className="font-serif-sc" style={{ color: 'var(--xq-eval-red)' }}>{openingDeviation.playedNotation}</strong>
+                {' · '}谱库正着为{' '}
+                <strong className="font-serif-sc" style={{ color: 'var(--xq-accent-jade)' }}>
+                  {openingDeviation.expectedNotation}
+                </strong>
+                {openingDeviation.expectedComment ? `（${openingDeviation.expectedComment.slice(0, 26)}）` : ''}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActivePly(Math.max(0, openingDeviation.divergePly - 1))}
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+              >
+                回看该步
+              </button>
+              {onJumpToRepertoire && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onJumpToRepertoire({
+                      repertoireId: openingDeviation.repertoireId,
+                      branchIndex: openingDeviation.branchIndex,
+                      cursorPly: Math.max(0, openingDeviation.divergePly - 1),
+                    })
+                  }
+                  className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                  <span>跳回该分支背谱</span>
                 </button>
               )}
             </div>

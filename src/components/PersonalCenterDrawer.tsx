@@ -25,8 +25,11 @@ import { getLocalDateKey } from '../data/dailyPuzzles';
 import { getRankForElo } from '../data/rankSystem';
 import {
   AccountSessionState,
+  BoardMaterial,
   LinkedDevice,
   MobileTab,
+  PieceCraftStyle,
+  UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
 import {
@@ -36,7 +39,6 @@ import {
 import {
   getEffectiveConsecutiveDays,
   getNextCheckInReward,
-  getRemainingFreeQuota,
   isCheckedInToday,
   normalizePointsWallet,
   POINTS_CONFIG,
@@ -49,11 +51,13 @@ interface PersonalCenterDrawerProps {
   isOnline: boolean;
   session: AccountSessionState;
   progress: UserProgress;
+  prefs?: UserPreferences;
   initialSection?: PersonalCenterSection;
   suppressEscape?: boolean;
   onClose: () => void;
   onOpenLogin: () => void;
   onUpdateProfile: (patch: { nickname: string; sealChar: string }) => void;
+  onUpdatePrefs?: (patch: Partial<UserPreferences>) => void;
   onTriggerSync: () => void;
   onToggleSyncPrefs: (enabled: boolean) => void;
   onSimulateConflict: () => void;
@@ -73,17 +77,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   isOnline,
   session,
   progress,
+  prefs,
   initialSection = 'card',
   suppressEscape = false,
   onClose,
   onOpenLogin,
   onUpdateProfile,
+  onUpdatePrefs,
   onTriggerSync,
   onToggleSyncPrefs,
-  onSimulateConflict,
   onResolveConflict,
   onRemoveDevice,
-  onAddSimulatedDesktop,
   onLogout,
   onOpenSettings,
   onNavigateTab,
@@ -106,9 +110,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const checkedInToday = useMemo(() => isCheckedInToday(wallet, todayKey), [wallet, todayKey]);
   const consecutiveDays = useMemo(() => getEffectiveConsecutiveDays(wallet, todayKey), [wallet, todayKey]);
   const nextCheckIn = useMemo(() => getNextCheckInReward(wallet, todayKey), [wallet, todayKey]);
-  const remHint = getRemainingFreeQuota(wallet, 'ai_hint', todayKey);
-  const remReview = getRemainingFreeQuota(wallet, 'game_review', todayKey);
-  const remPuzzleHint = getRemainingFreeQuota(wallet, 'puzzle_hint', todayKey);
 
   const rankInfo = useMemo(() => getRankForElo(progress.rankProfile.elo), [progress.rankProfile.elo]);
   const archetype = useMemo(() => getChessMbtiArchetype(progress.styleProfile), [progress.styleProfile]);
@@ -231,8 +232,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
   const sectionTabs: { id: PersonalCenterSection; label: string }[] = [
     { id: 'card', label: '学习档案' },
-    { id: 'wallet', label: '积分钱包' },
-    { id: 'sync', label: '云同步与设备' },
+    { id: 'wallet', label: '荣誉工坊' },
+    { id: 'sync', label: '统一账号与备份' },
   ];
 
   const dailyTasks = [
@@ -586,10 +587,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           )}
 
-          {/* 板块二：积分钱包与每日签到 */}
+          {/* 板块二：器物与荣誉工坊（复盘与提示已全面免费） */}
           {activeSection === 'wallet' && (
             <div className="flex flex-col gap-3.5">
-              {/* 余额与今日免费额度总览 */}
+              {/* 余额与全功能免费畅享声明 */}
               <div
                 className="rounded-2xl xq-surface border overflow-hidden"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -598,7 +599,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <div>
                     <div className="text-[11px] xq-text-muted flex items-center gap-1">
                       <Coins className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                      <span>当前可用积分</span>
+                      <span>当前荣誉积分</span>
                     </div>
                     <div className="text-2xl font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-accent-gold)' }}>
                       {wallet.balance}
@@ -606,34 +607,99 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
                   <div className="text-right font-mono-tabular text-[11px] xq-text-secondary leading-relaxed">
                     <div>累计获赠 {wallet.totalEarned}</div>
-                    <div>累计消耗 {wallet.totalSpent}</div>
+                    <div>连签 {consecutiveDays} 天</div>
                   </div>
                 </div>
 
                 <div
-                  className="grid grid-cols-3 divide-x border-t text-center"
+                  className="px-4 py-2.5 border-t text-xs flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-bg-elevated)' }}
+                >
+                  <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                    带教复盘 · 残局正着 · AI 支招已 100% 免费开放
+                  </span>
+                  <span className="text-[11px] xq-text-muted shrink-0">积分专用于解锁东方器物</span>
+                </div>
+              </div>
+
+              {/* 东方器物与名木工坊（积分荣誉解锁与一键佩戴） */}
+              {prefs && onUpdatePrefs && (
+                <div
+                  className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <div className="py-2.5 px-1.5">
-                    <div className="text-[10px] xq-text-muted">今日支招免费</div>
-                    <div className="text-xs font-bold font-mono-tabular xq-text-primary mt-0.5">
-                      {remHint}/{POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint} 次
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold xq-text-primary">东方器物与名木工坊</span>
+                    <span className="text-[11px] font-mono-tabular xq-text-muted">达标积分即可永久佩戴</span>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] xq-text-muted mb-1.5">棋盘案头材质</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'xuanpaper' as BoardMaterial, label: '温润宣纸', req: 0 },
+                          { id: 'nanmu' as BoardMaterial, label: '金丝楠木', req: 100 },
+                          { id: 'qinghua' as BoardMaterial, label: '青花素笺', req: 150 },
+                        ] as const
+                      ).map((item) => {
+                        const unlocked = wallet.totalEarned >= item.req || wallet.balance >= item.req;
+                        const active = prefs.boardMaterial === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={!unlocked}
+                            onClick={() => onUpdatePrefs({ boardMaterial: item.id })}
+                            className={`min-h-[48px] px-2 py-1.5 rounded-xl border text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                              active ? 'xq-btn-primary' : 'xq-elevated'
+                            }`}
+                            style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
+                          >
+                            <span className="text-xs font-serif-sc font-bold">{item.label}</span>
+                            <span className="text-[10px] font-mono-tabular opacity-85">
+                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.req} 分`}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                  <div className="py-2.5 px-1.5">
-                    <div className="text-[10px] xq-text-muted">今日复盘免费</div>
-                    <div className="text-xs font-bold font-mono-tabular xq-text-primary mt-0.5">
-                      {remReview}/{POINTS_CONFIG.DAILY_FREE_QUOTAS.game_review} 局
-                    </div>
-                  </div>
-                  <div className="py-2.5 px-1.5">
-                    <div className="text-[10px] xq-text-muted">今日正着免费</div>
-                    <div className="text-xs font-bold font-mono-tabular xq-text-primary mt-0.5">
-                      {remPuzzleHint}/{POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint} 次
+
+                  <div>
+                    <div className="text-[11px] xq-text-muted mb-1.5">棋子篆刻工艺</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'boxwood-ebony' as PieceCraftStyle, label: '黄杨木雕', req: 0 },
+                          { id: 'ebony-gilt' as PieceCraftStyle, label: '紫檀阴刻', req: 120 },
+                          { id: 'jade-white' as PieceCraftStyle, label: '羊脂白玉', req: 180 },
+                        ] as const
+                      ).map((item) => {
+                        const unlocked = wallet.totalEarned >= item.req || wallet.balance >= item.req;
+                        const active = prefs.pieceCraft === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={!unlocked}
+                            onClick={() => onUpdatePrefs({ pieceCraft: item.id })}
+                            className={`min-h-[48px] px-2 py-1.5 rounded-xl border text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                              active ? 'xq-btn-primary' : 'xq-elevated'
+                            }`}
+                            style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
+                          >
+                            <span className="text-xs font-serif-sc font-bold">{item.label}</span>
+                            <span className="text-[10px] font-mono-tabular opacity-85">
+                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.req} 分`}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* 七日连签日历 */}
               <div
@@ -841,18 +907,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
-                      <span>{session.sync.status === 'syncing' ? '同步中...' : '立即同步'}</span>
+                      <span>{session.sync.status === 'syncing' ? '同步中...' : '立即同步档案'}</span>
                     </button>
                     <button
                       type="button"
-                      disabled={session.sync.status === 'syncing'}
                       onClick={() => {
-                        setSyncNotice(null);
-                        onSimulateConflict();
+                        onClose();
+                        onOpenSettings();
                       }}
-                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap disabled:opacity-65"
+                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                     >
-                      演练多端冲突
+                      本地备份导出/导入
                     </button>
                   </div>
                 ) : (
@@ -861,7 +926,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     onClick={onOpenLogin}
                     className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                   >
-                    登录开启 Web 与桌面端互通
+                    登录开启 Web 与桌面端统一账号互通
                   </button>
                 )}
 
@@ -957,7 +1022,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               </div>
 
-              {/* 关联设备列表 */}
+              {/* 关联设备与桌面版统一账号桥接卡 */}
               <div
                 className="rounded-2xl xq-surface border overflow-hidden"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -967,18 +1032,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <span className="text-xs font-semibold xq-text-primary">
-                    已绑定终端 ({session.sync.devices.length})
+                    桌面版统一账号桥接 · 已绑定终端 ({session.sync.devices.length})
                   </span>
-                  {session.isLoggedIn && (
-                    <button
-                      type="button"
-                      onClick={onAddSimulatedDesktop}
-                      className="text-[11px] font-medium cursor-pointer hover:underline whitespace-nowrap"
-                      style={{ color: 'var(--xq-accent-gold)' }}
-                    >
-                      + 模拟绑定桌面客户端
-                    </button>
-                  )}
+                  <span className="text-[11px] font-mono-tabular xq-text-muted">
+                    API v1 乐观锁协议
+                  </span>
                 </div>
 
                 <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>

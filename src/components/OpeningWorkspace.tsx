@@ -10,6 +10,13 @@ import { ProRepertoireTrainer } from './ProRepertoireTrainer';
 interface OpeningWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  quickJump?: {
+    id: number;
+    repertoireId: string;
+    branchIndex?: number;
+    cursorPly?: number;
+  } | null;
+  onConsumeQuickJump?: () => void;
   onUpdateRepertoireMastery: (repertoireId: string, record: RepertoireMasteryRecord) => void;
   onSaveCustomRepertoire: (tree: ProRepertoireTree) => void;
   onDeleteCustomRepertoire: (id: string) => void;
@@ -26,6 +33,8 @@ interface OpeningWorkspaceProps {
 export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   prefs,
   progress,
+  quickJump,
+  onConsumeQuickJump,
   onUpdateRepertoireMastery,
   onSaveCustomRepertoire,
   onDeleteCustomRepertoire,
@@ -35,6 +44,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     <ProRepertoireTrainer
       prefs={prefs}
       progress={progress}
+      quickJump={quickJump}
+      onConsumeQuickJump={onConsumeQuickJump}
       onUpdateMastery={onUpdateRepertoireMastery}
       onSaveCustomRepertoire={onSaveCustomRepertoire}
       onDeleteCustomRepertoire={onDeleteCustomRepertoire}

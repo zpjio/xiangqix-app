@@ -44,6 +44,13 @@ import { BoardArrow, XiangqiBoard } from './XiangqiBoard';
 interface ProRepertoireTrainerProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  quickJump?: {
+    id: number;
+    repertoireId: string;
+    branchIndex?: number;
+    cursorPly?: number;
+  } | null;
+  onConsumeQuickJump?: () => void;
   onUpdateMastery: (repertoireId: string, record: RepertoireMasteryRecord) => void;
   onSaveCustomRepertoire: (tree: ProRepertoireTree) => void;
   onDeleteCustomRepertoire: (id: string) => void;
@@ -63,6 +70,8 @@ type TrainerMode = 'explore' | 'sequential' | 'random-exam' | 'weak-nodes';
 export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
   prefs,
   progress,
+  quickJump,
+  onConsumeQuickJump,
   onUpdateMastery,
   onSaveCustomRepertoire,
   onDeleteCustomRepertoire,
@@ -216,6 +225,40 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
         : { tone: 'ok', text: `请走${tree.recommendedCamp === 'red' ? '红方' : '黑方'}正着，通关后将自动回退分叉点演练下一分支。` }
     );
   }, []);
+
+  // 从实战对弈「开局脱谱诊断」一键跳回指定谱库与脱谱手数
+  useEffect(() => {
+    if (!quickJump) return;
+    const found = allRepertoires.find((r) => r.id === quickJump.repertoireId);
+    if (found) {
+      const study = parseBranchedPgn(found.pgnText);
+      const treeBranches = extractRepertoireBranches(study);
+      const targetBranchIdx = Math.min(
+        Math.max(0, quickJump.branchIndex ?? 0),
+        Math.max(0, treeBranches.length - 1)
+      );
+      const targetBranch = treeBranches[targetBranchIdx];
+      const targetPly = Math.min(
+        Math.max(0, quickJump.cursorPly ?? 0),
+        targetBranch ? Math.max(0, targetBranch.nodeIds.length - 1) : 0
+      );
+      setSelectedTree(found);
+      setDrillSide(found.recommendedCamp);
+      setTrainerMode('sequential');
+      setBranchIndex(targetBranchIdx);
+      setCursorPly(targetPly);
+      setSelectedSq(null);
+      setShowHintArrow(false);
+      setAttemptsCount(0);
+      setMistakesCount(0);
+      setSessionWeakNodes([]);
+      setFeedback({
+        tone: 'fork',
+        text: `已定位至实战脱谱点（第 ${targetPly + 1} 手前）· 请在棋盘上走出谱库正着巩固记忆！`,
+      });
+    }
+    onConsumeQuickJump?.();
+  }, [quickJump, allRepertoires, onConsumeQuickJump]);
 
   // 切换到指定分支与步数
   const jumpToBranch = useCallback(
@@ -1006,9 +1049,9 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
             onClick: () => setShowHintArrow(true),
           },
           {
-            key: 'engine',
-            label: '深度拆解',
-            icon: <Target className="w-3.5 h-3.5 shrink-0" />,
+            key: 'ai-sparring',
+            label: '续战AI',
+            icon: <Play className="w-3.5 h-3.5 shrink-0" />,
             variant: 'primary',
             onClick: () => {
               if (!parsedStudy || !activeBranch) return;
@@ -1017,10 +1060,10 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
               onSendToPlay({
                 baseFen: parsedStudy.baseFen,
                 movesIccs,
-                redName: `${selectedTree.title}·红`,
-                blackName: `${selectedTree.title}·黑`,
-                opponentMode: 'local-pvp',
-                enableAnalysis: true,
+                redName: drillSide === 'red' ? '我方（红）' : '象棋X 锦标赛陪练',
+                blackName: drillSide === 'black' ? '我方（黑）' : '象棋X 锦标赛陪练',
+                opponentMode: 'ai',
+                enableAnalysis: false,
               });
             },
           },

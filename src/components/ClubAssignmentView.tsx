@@ -96,7 +96,7 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
   );
   const [tokenInput, setTokenInput] = useState('');
   const [tokenError, setTokenError] = useState<string | null>(null);
-  const [studentName, setStudentName] = useState('棋社学员');
+  const studentName = '闯关棋友';
   const [activePack, setActivePack] = useState<ClubAssignmentPack | null>(null);
   const [questionIndex, setQuestionIndex] = useState(0);
 
@@ -189,6 +189,11 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
     startAssignmentPack(incomingPack);
     onClearIncomingPack?.();
   }, [incomingPack, startAssignmentPack, onClearIncomingPack, setEffectiveRoleTab]);
+
+  useEffect(() => {
+    if (!prefillQuestion) return;
+    setEffectiveRoleTab('coach');
+  }, [prefillQuestion, setEffectiveRoleTab]);
 
   useEffect(() => {
     setRoleTab(initialRoleTab);
@@ -610,26 +615,17 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
               className="min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               <ImageDown className="w-4 h-4 shrink-0" />
-              <span>{exportingCard ? '生成成绩单中…' : '生成成绩单图片'}</span>
+              <span>{exportingCard ? '生成通关海报中…' : '导出通关战报卡'}</span>
             </button>
             <button
               type="button"
-              onClick={() =>
-                completedReceipt.receiptToken && copyReceiptToken('active', completedReceipt.receiptToken)
-              }
+              onClick={() => {
+                setActivePack(null);
+                setCompletedReceipt(null);
+              }}
               className="min-h-[46px] px-4 rounded-xl xq-btn-secondary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              {copiedToken === 'active' ? (
-                <>
-                  <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                  <span>已复制 XQR1_ 回执码</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4 shrink-0" />
-                  <span>复制回执口令</span>
-                </>
-              )}
+              <span>返回题单列表</span>
             </button>
           </div>
         </div>
@@ -794,24 +790,24 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
     );
   }
 
-  // 3. 棋社作业默认入口视图（含学员打卡与教练组卷/批量阅卷双视角）
+  // 3. 闯关题单与自建分享中心
   return (
     <div className="flex flex-col gap-4">
       {!hideRoleTabs && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="text-xs xq-text-secondary">
             {effectiveRoleTab === 'student'
-              ? '学员端：粘贴教练作业口令或选择作业包离线打卡，完赛生成成绩单与 XQR1_ 回执码'
-              : '教练端：自主选题或输入 FEN 组卷，一键汇总微信群学员 XQR1_ 回执并生成错题热力榜'}
+              ? '精选闯关题单：粘贴棋友分享的题单口令或直接挑战专题杀法包，失误题自动沉淀至错题本'
+              : '创建分享题单：从题库或自由摆盘自选 1~10 道残局生成 XQA1_ 闯关码与分享链接'}
           </div>
           <div className="shrink-0">
             <SegmentedTabs
-              ariaLabel="棋社端角色视角切换"
+              ariaLabel="题单功能切换"
               value={effectiveRoleTab}
               onChange={setEffectiveRoleTab}
               items={[
-                { id: 'student', label: '学员作业打卡' },
-                { id: 'coach', label: '教练组卷与阅卷台' },
+                { id: 'student', label: '精选闯关题单' },
+                { id: 'coach', label: '创建分享题单' },
               ]}
             />
           </div>
@@ -822,6 +818,7 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
         <ClubCoachWorkbench
           customPacks={progress.customClubPacks || []}
           gradedReceipts={progress.gradedClubReceipts || []}
+          initialSubTab="compose"
           prefillQuestion={prefillQuestion}
           onSaveCustomPack={onSaveCustomPack}
           onDeleteCustomPack={onDeleteCustomPack}
@@ -834,7 +831,7 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
         />
       ) : (
         <>
-      {/* 口令/链接导入打卡区 */}
+      {/* 口令/链接导入闯关区 */}
       <div
         className="p-4 sm:p-5 rounded-2xl border xq-surface flex flex-col gap-3"
         style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -842,28 +839,38 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <GraduationCap className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-            <h2 className="text-sm font-bold font-serif-sc xq-text-primary">学员扫码 / 粘贴作业口令打卡</h2>
+            <h2 className="text-sm font-bold font-serif-sc xq-text-primary">粘贴题单口令 / 链接直达闯关</h2>
           </div>
-          <span className="text-[11px] xq-text-muted">纯离线答题 · 完赛生成成绩单回执</span>
+          <span className="text-[11px] xq-text-muted">纯离线连闯 · 错着自动收入错题本</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <input
-            type="text"
-            value={studentName}
-            onChange={(e) => setStudentName(e.target.value)}
-            placeholder="填写学员姓名 / 昵称"
-            className="min-h-[44px] px-3 py-2 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          />
+        <div className="flex flex-col sm:flex-row gap-2.5">
           <input
             type="text"
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="粘贴教练发来的 XQA1_ 作业口令或 ?xqa= 链接"
-            className="sm:col-span-2 min-h-[44px] px-3 py-2 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+            placeholder="粘贴棋友或教练分享的 XQA1_ 题单口令或 ?xqa= 链接"
+            className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           />
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setTokenInput(DEMO_ASSIGNMENT_TOKENS[0].token)}
+              className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+              <span>填入示例口令</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleParseToken}
+              className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <span>载入题单开练</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
         </div>
 
         {tokenError && (
@@ -871,25 +878,6 @@ export const ClubAssignmentView: React.FC<ClubAssignmentViewProps> = ({
             {tokenError}
           </div>
         )}
-
-        <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setTokenInput(DEMO_ASSIGNMENT_TOKENS[0].token)}
-            className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
-            <span>填入示例口令</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleParseToken}
-            className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <span>载入作业开始答题</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
-        </div>
       </div>
 
       {/* 内置棋社示范作业单 */}

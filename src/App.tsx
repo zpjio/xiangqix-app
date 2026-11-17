@@ -64,8 +64,6 @@ import {
 } from './utils/accountSession';
 import { decodeAssignmentPack } from './utils/assignmentProtocol';
 import {
-  consumeFeatureQuotaOrPoints,
-  FEATURE_DISPLAY_META,
   grantIdempotentReward,
   normalizePointsWallet,
   performDailyCheckIn,
@@ -151,6 +149,12 @@ export default function App() {
   const [studioShortcut, setStudioShortcut] = useState<{
     id: number;
     target: 'student' | 'coach' | 'archive';
+  } | null>(null);
+  const [openingQuickJump, setOpeningQuickJump] = useState<{
+    id: number;
+    repertoireId: string;
+    branchIndex: number;
+    cursorPly: number;
   } | null>(null);
   const [pointsToast, setPointsToast] = useState<PointsToastPayload | null>(null);
   const pointsToastTimerRef = useRef<number | null>(null);
@@ -368,54 +372,17 @@ export default function App() {
   }, [pushPointsToast]);
 
   const handleConsumePointsFeature = useCallback(
-    (params: {
+    (_params: {
       feature: QuotaFeatureId;
       gameFingerprint?: string;
       isExemptFree?: boolean;
       exemptReason?: string;
       customTitle?: string;
     }): boolean => {
-      const curProgress = progressRef.current;
-      const curWallet = normalizePointsWallet(curProgress.pointsWallet);
-      const outcome = consumeFeatureQuotaOrPoints(curWallet, params);
-
-      if (!outcome.allowed) {
-        setInsufficientFeature(params.feature);
-        return false;
-      }
-
-      if (outcome.nextWallet !== curWallet) {
-        const nextProgress: UserProgress = {
-          ...curProgress,
-          pointsWallet: outcome.nextWallet,
-        };
-        progressRef.current = nextProgress;
-        setProgress(nextProgress);
-      }
-
-      const meta = FEATURE_DISPLAY_META[params.feature];
-      if (outcome.source === 'points') {
-        pushPointsToast({
-          kind: 'spend',
-          title: `${params.customTitle || meta.name}（余 ${outcome.nextWallet.balance}）`,
-          deltaText: `-${outcome.spent} 积分`,
-        });
-      } else if (outcome.source === 'quota') {
-        pushPointsToast({
-          kind: 'quota',
-          title: `${params.customTitle || meta.name} · 今日免费余 ${outcome.remainingQuota} ${meta.unitLabel}`,
-          deltaText: '免费额度',
-        });
-      } else if (params.isExemptFree) {
-        pushPointsToast({
-          kind: 'quota',
-          title: outcome.message,
-          deltaText: '护航免扣',
-        });
-      }
+      // 带教复盘、残局正着提示与 AI 支招已全面免费开放，不再拦截或扣减积分
       return true;
     },
-    [pushPointsToast]
+    []
   );
 
   const handleCompletePlayMatch = useCallback(
@@ -449,6 +416,18 @@ export default function App() {
 
   const handleConsumeStudioShortcut = useCallback(() => {
     setStudioShortcut(null);
+  }, []);
+
+  const handleJumpToRepertoire = useCallback(
+    (payload: { repertoireId: string; branchIndex: number; cursorPly: number }) => {
+      setOpeningQuickJump({ id: Date.now(), ...payload });
+      setActiveTab('opening');
+    },
+    []
+  );
+
+  const handleConsumeOpeningQuickJump = useCallback(() => {
+    setOpeningQuickJump(null);
   }, []);
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
@@ -1187,10 +1166,12 @@ export default function App() {
           firstRunBannerDismissed={progress.firstRunBannerDismissed}
           externalLoad={externalLoad}
           savedMistakeBook={progress.mistakeBook}
+          customRepertoires={progress.customRepertoires}
           pointsWallet={activeWallet}
           onConsumeFeature={handleConsumePointsFeature}
           onCompletePlayMatch={handleCompletePlayMatch}
           onAddMistakes={handleAddMistakes}
+          onJumpToRepertoire={handleJumpToRepertoire}
           onRecordRankedResult={handleRecordRankedResult}
           onUpdatePrefs={handleUpdatePrefs}
           onUpdateStyleProfile={handleUpdateStyleProfile}
@@ -1244,6 +1225,8 @@ export default function App() {
             <OpeningWorkspace
               prefs={prefs}
               progress={progress}
+              quickJump={openingQuickJump}
+              onConsumeQuickJump={handleConsumeOpeningQuickJump}
               onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
               onSaveCustomRepertoire={handleSaveCustomRepertoire}
               onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
@@ -1300,11 +1283,13 @@ export default function App() {
             isOnline={isOnline}
             session={accountSession}
             progress={walletProgress}
+            prefs={prefs}
             initialSection={accountInitialSection}
             suppressEscape={loginModalOpen}
             onClose={() => setAccountDrawerOpen(false)}
             onOpenLogin={() => setLoginModalOpen(true)}
             onUpdateProfile={handleUpdateAccountProfile}
+            onUpdatePrefs={handleUpdatePrefs}
             onTriggerSync={handleTriggerSync}
             onToggleSyncPrefs={handleToggleSyncPrefs}
             onSimulateConflict={handleSimulateConflict}

@@ -11,13 +11,15 @@ import {
   QrCode,
   RotateCcw,
   Search,
-  Sparkles,
+   Sparkles,
+  Swords,
   Trash2,
   Trophy,
   Undo2,
   Zap,
 } from 'lucide-react';
 import { getDailyPuzzleForDate, getLocalDateKey } from '../data/dailyPuzzles';
+import { ENDGAME_THEORY_LIST } from '../data/endgameTheory';
 import { ONBOARDING_LESSONS } from '../data/onboardingLessons';
 import { PUZZLE_CHALLENGES } from '../data/puzzles';
 import { getRankForElo } from '../data/rankSystem';
@@ -31,8 +33,12 @@ import {
   UserProgress,
 } from '../types/xiangqi';
 import { engineClient } from '../utils/engineClient';
-import { getRemainingFreeQuota, POINTS_CONFIG, QuotaFeatureId } from '../utils/pointsLedger';
-import { shareOrDownloadDailyStreakCard } from '../utils/shareCardCanvas';
+import { QuotaFeatureId } from '../utils/pointsLedger';
+import {
+  shareOrDownloadDailyStreakCard,
+  shareOrDownloadThreeStepKillPoster,
+  ThreeStepKillFrame,
+} from '../utils/shareCardCanvas';
 import { buildDuelShareUrl, DuelSharePayload, encodeDuelToken } from '../utils/shareProtocol';
 import {
   playCheckmateFanfareSound,
@@ -158,13 +164,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onGoToPlay,
   onStartGraduationMatch,
 }) => {
-  const [libraryMode, setLibraryMode] = useState<'puzzles' | 'tactics' | 'endgame' | 'blindfold' | 'onboarding' | 'mistakes'>('puzzles');
+  const [libraryMode, setLibraryMode] = useState<'puzzles' | 'mistakes' | 'blindfold' | 'onboarding'>('puzzles');
+  const [puzzleSubMode, setPuzzleSubMode] = useState<'ancient' | 'tactics' | 'endgame'>('ancient');
   const [selectedPuzzle, setSelectedPuzzle] = useState<PuzzleChallenge | null>(null);
   const [selectedMistake, setSelectedMistake] = useState<MistakePuzzleItem | null>(null);
   const [isDailyMode, setIsDailyMode] = useState(false);
   const [isMysteryMode, setIsMysteryMode] = useState(false);
   const [dailySolvePercentile, setDailySolvePercentile] = useState<number | null>(null);
   const [exportingStreakCard, setExportingStreakCard] = useState(false);
+  const [exportingKillPoster, setExportingKillPoster] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [reviewBannerDismissed, setReviewBannerDismissed] = useState(false);
   const [streakState, setStreakState] = useState<StreakState | null>(null);
@@ -196,9 +204,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   streakStateRef.current = streakState;
   const puzzleSessionRef = useRef(0);
 
-  // 错题复练状态
+  // 错题复练与 5 回合实战发球机状态
   const [mistakeShowHint, setMistakeShowHint] = useState(false);
   const [mistakeChecking, setMistakeChecking] = useState(false);
+  const [sparringState, setSparringState] = useState<{
+    active: boolean;
+    startPly: number;
+    maxPlies: number;
+    completed: boolean;
+  } | null>(null);
   const [mountNow] = useState(() => Date.now());
 
   const todayInfo = useMemo(() => getDailyPuzzleForDate(getLocalDateKey()), []);
@@ -401,6 +415,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       setIsResponding(false);
       setMistakeShowHint(false);
       setMistakeChecking(false);
+      setSparringState(null);
     },
     [clearStreakTimer]
   );
@@ -743,6 +758,154 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     [selectedMistake, board, prefs.soundEnabled, prefs.voiceEnabled, prefs.hapticsEnabled, onReviewMistakeOutcome]
   );
 
+  // 启动错题本 5 回合实战发球机（在找对第 1 步正着后继续与 AI 推演 5 回合 = 10 手）
+  const handleStartMistakeSparring = useCallback(() => {
+    if (!selectedMistake) return;
+    // 确保棋盘处于走出第 1 步正着后的局面
+    const parsed = parseFen(selectedMistake.fen);
+    const bestCoords = iccsToCoords(selectedMistake.bestMoveIccs);
+    if (!bestCoords) return;
+    const notation = formatChineseMove(
+      parsed.board,
+      bestCoords.fromRow,
+      bestCoords.fromCol,
+      bestCoords.toRow,
+      bestCoords.toCol
+    );
+    const { nextBoard } = applyMoveOnBoard(
+      parsed.board,
+      bestCoords.fromRow,
+      bestCoords.fromCol,
+      bestCoords.toRow,
+      bestCoords.toCol
+    );
+    const oppTurn: Camp = selectedMistake.camp === 'red' ? 'black' : 'red';
+    setBoard(nextBoard);
+    setTurn(oppTurn);
+    setMovesIccs([selectedMistake.bestMoveIccs]);
+    setMovesNotation([notation]);
+    setLastMove(bestCoords);
+    setSelectedSquare(null);
+    setPendingTapTarget(null);
+    setSolvedNow(false);
+    setFailedNow(false);
+    setSealDismissed(true);
+    setSparringState({
+      active: true,
+      startPly: 1,
+      maxPlies: 10,
+      completed: false,
+    });
+    setStatusMessage('实战发球机已启动：请与大师 AI 续推 5 回合，巩固正着优势！');
+  }, [selectedMistake]);
+
+  // 错题发球机模式下的走子执行（支持玩家与 AI 交替走满 5 回合）
+  const executeSparringMove = useCallback(
+    (
+      fromRow: number,
+      fromCol: number,
+      toRow: number,
+      toCol: number,
+      curBoard: BoardMatrix,
+      curTurn: Camp,
+      historyIccs: string[]
+    ) => {
+      if (!selectedMistake || !sparringState?.active) return;
+      const notation = formatChineseMove(curBoard, fromRow, fromCol, toRow, toCol);
+      const iccs = coordsToIccs(fromRow, fromCol, toRow, toCol);
+      const { nextBoard, captured } = applyMoveOnBoard(curBoard, fromRow, fromCol, toRow, toCol);
+      const nextTurn: Camp = curTurn === 'red' ? 'black' : 'red';
+      const inChk = isCampInCheck(nextBoard, nextTurn);
+      const end = evaluateBoardEndState(nextBoard, nextTurn, 0);
+      const isMate = end?.reason === 'checkmate' || end?.reason === 'stalemate';
+      const nextHist = [...historyIccs, iccs];
+
+      setBoard(nextBoard);
+      setTurn(nextTurn);
+      setMovesIccs(nextHist);
+      setMovesNotation((prev) => [...prev, notation]);
+      setLastMove({ fromRow, fromCol, toRow, toCol });
+      setSelectedSquare(null);
+      setPendingTapTarget(null);
+      setMoveEffect({
+        id: Date.now(),
+        row: toRow,
+        col: toCol,
+        isCapture: !!captured,
+        isCheck: inChk,
+        capturedPiece: captured,
+        calloutText: isMate ? '绝杀' : inChk ? '將軍' : captured ? '吃' : undefined,
+      });
+
+      playWoodClackSound(toRow, toCol, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });
+      speakXiangqiMove(notation, { isCapture: !!captured, isCheck: inChk, isMate, enabled: prefs.voiceEnabled });
+      triggerHapticFeedback(isMate ? 'mate' : inChk ? 'check' : captured ? 'capture' : 'move', prefs.hapticsEnabled);
+
+      const elapsedPlies = nextHist.length - sparringState.startPly;
+      if (end) {
+        setSparringState((prev) => (prev ? { ...prev, completed: true } : prev));
+        if (end.winner === selectedMistake.camp) {
+          setSolvedNow(true);
+          setSealDismissed(false);
+          setStatusMessage('发球机推演大捷！已成功将正着优势转化为胜势');
+        } else {
+          setFailedNow(true);
+          setStatusMessage(`发球机推演结束：${end.detail}`);
+        }
+        return;
+      }
+
+      if (elapsedPlies >= sparringState.maxPlies) {
+        setSparringState((prev) => (prev ? { ...prev, completed: true } : prev));
+        setSolvedNow(true);
+        setSealDismissed(false);
+        setStatusMessage('已完成 5 回合实战发球机对抗！正着后续行棋稳健');
+      } else {
+        const curRound = Math.min(5, Math.floor(elapsedPlies / 2) + 1);
+        setStatusMessage(`实战发球机推演中 · 第 ${curRound}/5 回合`);
+      }
+    },
+    [selectedMistake, sparringState, prefs.soundEnabled, prefs.voiceEnabled, prefs.hapticsEnabled]
+  );
+
+  // 错题发球机模式下 AI 自动应手
+  useEffect(() => {
+    if (
+      !selectedMistake ||
+      !sparringState?.active ||
+      sparringState.completed ||
+      turn === selectedMistake.camp ||
+      solvedNow ||
+      failedNow
+    ) {
+      return;
+    }
+    let cancelled = false;
+    setIsResponding(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const fen = serializeFen(board, turn, 0, Math.floor(movesIccs.length / 2) + 1);
+        const res = await engineClient.pickBotMove(fen, 'master');
+        if (cancelled) return;
+        setIsResponding(false);
+        if (res.iccs) {
+          const c = iccsToCoords(res.iccs);
+          if (c) {
+            executeSparringMove(c.fromRow, c.fromCol, c.toRow, c.toCol, board, turn, movesIccs);
+          }
+        }
+      } catch {
+        if (!cancelled) setIsResponding(false);
+      }
+    }, 420);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      setIsResponding(false);
+    };
+  }, [selectedMistake, sparringState, turn, solvedNow, failedNow, board, movesIccs, executeSparringMove]);
+
   const handleUndoStep = useCallback(() => {
     if (selectedMistake) {
       loadMistake(selectedMistake);
@@ -857,7 +1020,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         }
         setPendingTapTarget(null);
         if (selectedMistake) {
-          void executeMistakeMove(selectedSquare.row, selectedSquare.col, row, col);
+          if (sparringState?.active && !sparringState.completed) {
+            executeSparringMove(selectedSquare.row, selectedSquare.col, row, col, board, turn, movesIccs);
+          } else {
+            void executeMistakeMove(selectedSquare.row, selectedSquare.col, row, col);
+          }
         } else {
           void executeMove(selectedSquare.row, selectedSquare.col, row, col, board, 'red', movesIccs);
         }
@@ -892,7 +1059,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       }
       setPendingTapTarget(null);
       if (selectedMistake) {
-        void executeMistakeMove(fromRow, fromCol, toRow, toCol);
+        if (sparringState?.active && !sparringState.completed) {
+          executeSparringMove(fromRow, fromCol, toRow, toCol, board, turn, movesIccs);
+        } else {
+          void executeMistakeMove(fromRow, fromCol, toRow, toCol);
+        }
       } else {
         void executeMove(fromRow, fromCol, toRow, toCol, board, 'red', movesIccs);
       }
@@ -908,6 +1079,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       streakLocked,
       turn,
       activeCamp,
+      sparringState,
+      executeSparringMove,
       executeMistakeMove,
       executeMove,
       board,
@@ -1057,6 +1230,106 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     prefs.boardMaterial,
   ]);
 
+  const handleExportPuzzleKillPoster = useCallback(
+    async (targetPuzzle: PuzzleChallenge, playedIccs?: string[]) => {
+      if (exportingKillPoster) return;
+      const rawSeq =
+        playedIccs && playedIccs.length > 0 ? playedIccs : targetPuzzle.solutionIccs;
+      if (rawSeq.length === 0) return;
+
+      setExportingKillPoster(true);
+      try {
+        const parsed = parseFen(targetPuzzle.fen);
+        let curBoard = parsed.board;
+        let curTurn: Camp = parsed.turn;
+        const frames: {
+          boardBefore: BoardMatrix;
+          boardAfter: BoardMatrix;
+          fromRow: number;
+          fromCol: number;
+          toRow: number;
+          toCol: number;
+          notation: string;
+          camp: Camp;
+          plyNumber: number;
+        }[] = [];
+
+        for (let i = 0; i < rawSeq.length; i++) {
+          const iccs = rawSeq[i];
+          const coords = iccsToCoords(iccs);
+          if (!coords) break;
+          const notation = formatChineseMove(
+            curBoard,
+            coords.fromRow,
+            coords.fromCol,
+            coords.toRow,
+            coords.toCol
+          );
+          const { nextBoard } = applyMoveOnBoard(
+            curBoard,
+            coords.fromRow,
+            coords.fromCol,
+            coords.toRow,
+            coords.toCol
+          );
+          frames.push({
+            boardBefore: curBoard,
+            boardAfter: nextBoard,
+            fromRow: coords.fromRow,
+            fromCol: coords.fromCol,
+            toRow: coords.toRow,
+            toCol: coords.toCol,
+            notation,
+            camp: curTurn,
+            plyNumber: i + 1,
+          });
+          curBoard = nextBoard;
+          curTurn = curTurn === 'red' ? 'black' : 'red';
+        }
+
+        const picked = frames.slice(-3);
+        if (picked.length === 0) return;
+        const stepLabels =
+          picked.length === 3
+            ? ['第一折 · 破卫逼宫', '第二折 · 困兽犹斗', '第三折 · 一锤定音']
+            : picked.map((_, idx) => `第 ${idx + 1} 折 · 关键杀着`);
+
+        const posterFrames: ThreeStepKillFrame[] = picked.map((f, idx) => ({
+          boardBefore: f.boardBefore,
+          boardAfter: f.boardAfter,
+          fromRow: f.fromRow,
+          fromCol: f.fromCol,
+          toRow: f.toRow,
+          toCol: f.toCol,
+          notation: f.notation,
+          camp: f.camp,
+          stepTitle: `${stepLabels[idx] || `第 ${idx + 1} 折`}（第 ${f.plyNumber} 手）`,
+        }));
+
+        const token = encodeDuelToken({
+          fen: targetPuzzle.fen,
+          movesIccs: [],
+          title: `三步杀招挑战 · ${targetPuzzle.title}`,
+          redName: '挑战者（红）',
+          blackName: targetPuzzle.source,
+        });
+
+        await shareOrDownloadThreeStepKillPoster({
+          title: `三步杀招图解 · ${targetPuzzle.title}`,
+          subtitle: `${targetPuzzle.source} · ${targetPuzzle.difficulty} · 红先 ${targetPuzzle.expectedSteps} 步杀`,
+          frames: posterFrames,
+          boardMaterial: prefs.boardMaterial,
+          rankName: currentRank.name,
+          sealChar: '殺',
+          qrUrl: buildDuelShareUrl(token),
+        });
+      } finally {
+        setExportingKillPoster(false);
+      }
+    },
+    [exportingKillPoster, currentRank.name, prefs.boardMaterial]
+  );
+
   // 零基础棋道破冰舞台（从特训中心切换或新手分流直达）
   if (!selectedPuzzle && !selectedMistake && libraryMode === 'onboarding') {
     return (
@@ -1140,23 +1413,49 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               value={libraryMode}
               onChange={setLibraryMode}
               items={[
-                { id: 'puzzles', label: '古谱闯关' },
-                { id: 'tactics', label: '基本杀法' },
-                { id: 'endgame', label: '实用残局' },
-                { id: 'blindfold', label: '盲棋心算' },
-                { id: 'onboarding', label: `破冰微课 (${onboardingDoneCount}/${ONBOARDING_LESSONS.length})` },
+                { id: 'puzzles', label: '题库闯关' },
                 {
                   id: 'mistakes',
-                  label: `错题本 (${progress.mistakeBook.length})`,
+                  label: `实战错题 (${progress.mistakeBook.length})`,
                   icon: <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />,
                 },
+                { id: 'blindfold', label: '盲棋心算' },
+                { id: 'onboarding', label: `破冰微课 (${onboardingDoneCount}/${ONBOARDING_LESSONS.length})` },
               ]}
             />
           </div>
         </div>
 
-        {/* 每日一局 + P0-B 杀法连击挑战双入口（古谱闯关视图顶部） */}
+        {/* 题库闯关：二级模式切换栏（整合古谱闯关、基本杀法、实用残局） */}
         {libraryMode === 'puzzles' && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5">
+            <div className="overflow-x-auto no-scrollbar max-w-full">
+              <SegmentedTabs
+                size="sm"
+                ariaLabel="题库闯关子题库切换"
+                value={puzzleSubMode}
+                onChange={setPuzzleSubMode}
+                items={[
+                  { id: 'ancient', label: `古谱与连击 (${totalCount})` },
+                  {
+                    id: 'tactics',
+                    label: `基本杀法 (${Object.keys(progress.masteredTactics || {}).length}/${TACTIC_ENCYCLOPEDIA.length})`,
+                  },
+                  {
+                    id: 'endgame',
+                    label: `实用残局 (${Object.keys(progress.endgameClears || {}).length}/${ENDGAME_THEORY_LIST.length})`,
+                  },
+                ]}
+              />
+            </div>
+            <span className="text-[11px] xq-text-muted font-mono-tabular">
+              残局正着提示与复盘已全部免费开放
+            </span>
+          </div>
+        )}
+
+        {/* 每日一局 + P0-B 杀法连击挑战双入口（古谱与连击视图顶部） */}
+        {libraryMode === 'puzzles' && puzzleSubMode === 'ancient' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {/* 每日一局 */}
             <div
@@ -1183,17 +1482,28 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     : `源自 ${todayInfo.puzzle.source} · 标准 ${todayInfo.puzzle.expectedSteps} 步杀 · 每日打卡`}
                 </p>
               </div>
-              <div className="flex items-center justify-end gap-2 shrink-0">
+              <div className="flex items-center justify-end gap-2 shrink-0 flex-wrap">
                 {todayDailyRecord && (
-                  <button
-                    type="button"
-                    disabled={exportingStreakCard}
-                    onClick={handleExportDailyCard}
-                    className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    <ImageDown className="w-4 h-4 shrink-0" />
-                    <span>{exportingStreakCard ? '合成中…' : '战绩卡'}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={exportingStreakCard}
+                      onClick={handleExportDailyCard}
+                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      <ImageDown className="w-4 h-4 shrink-0" />
+                      <span>{exportingStreakCard ? '合成中…' : '战绩卡'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={exportingKillPoster}
+                      onClick={() => handleExportPuzzleKillPoster(todayInfo.puzzle)}
+                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span>{exportingKillPoster ? '合成中…' : '三步杀图'}</span>
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
@@ -1246,7 +1556,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        {libraryMode === 'tactics' ? (
+        {libraryMode === 'puzzles' && puzzleSubMode === 'tactics' ? (
           <Suspense
             fallback={
               <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载基本杀法库…</div>
@@ -1258,7 +1568,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               onMasterTactic={onMasterTactic}
             />
           </Suspense>
-        ) : libraryMode === 'endgame' ? (
+        ) : libraryMode === 'puzzles' && puzzleSubMode === 'endgame' ? (
           <Suspense
             fallback={
               <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载实用残局库…</div>
@@ -1518,12 +1828,29 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           {statusMessage && (
             <div
               className="xq-board-stage p-3 rounded-xl border xq-elevated flex flex-wrap items-center justify-between gap-2"
-              style={{ borderColor: solvedNow ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}
+              style={{
+                borderColor: solvedNow || sparringState?.active ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+              }}
             >
-              <span className="text-xs font-semibold" style={{ color: solvedNow ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}>
+              <span
+                className="text-xs font-semibold"
+                style={{
+                  color: solvedNow || sparringState?.active ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                }}
+              >
                 {statusMessage}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap gap-2">
+                {solvedNow && !sparringState?.active && (
+                  <button
+                    type="button"
+                    onClick={handleStartMistakeSparring}
+                    className="min-h-[42px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    <Swords className="w-3.5 h-3.5 shrink-0" />
+                    <span>继续与 AI 推演 5 回合（发球机）</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => loadMistake(selectedMistake)}
@@ -1783,6 +2110,17 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   <span>{exportingStreakCard ? '生成中…' : '战绩分享卡'}</span>
                 </button>
               )}
+              {solvedNow && !streakState?.active && (
+                <button
+                  type="button"
+                  disabled={exportingKillPoster}
+                  onClick={() => handleExportPuzzleKillPoster(activePuzzle, movesIccs)}
+                  className="min-h-[42px] px-3 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>{exportingKillPoster ? '生成中…' : '三步杀长图'}</span>
+                </button>
+              )}
               {!streakState?.active && (
                 <button
                   type="button"
@@ -1854,23 +2192,17 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 : hintTier === 1
                 ? '点子'
                 : hintTier === 2
-                ? (() => {
-                    const rem = progress.pointsWallet
-                      ? getRemainingFreeQuota(progress.pointsWallet, 'puzzle_hint')
-                      : POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint;
-                    return rem > 0 ? '正着' : `正着(-${POINTS_CONFIG.FEATURE_COSTS.puzzle_hint})`;
-                  })()
+                ? '正着'
                 : '已示正着',
               icon: <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />,
               disabled: solvedNow || !!streakState?.active || hintTier >= 3,
               onClick: () => {
                 if (hintTier >= 3) return;
                 if (hintTier === 2 && onConsumeFeature) {
-                  const ok = onConsumeFeature({
+                  onConsumeFeature({
                     feature: 'puzzle_hint',
                     customTitle: `残局查看正着（${activePuzzle.title}）`,
                   });
-                  if (!ok) return;
                 }
                 setHintTier((t) => (t < 3 ? ((t + 1) as 1 | 2 | 3) : 3));
               },
