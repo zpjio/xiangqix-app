@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, KeyRound, Laptop, Mail, ShieldCheck, Smartphone } from 'lucide-react';
+import { getBackendConnectionInfo, requestPhoneOtp } from '../services/backendApi';
 import { AccountAuthMethod, UserProgress } from '../types/xiangqi';
 import { buildLocalArchiveDigest } from '../utils/accountSession';
 import { BottomSheetModal } from './ui/BottomSheetModal';
@@ -12,6 +13,8 @@ interface LoginModalProps {
     authMethod: AccountAuthMethod;
     rawIdentifier: string;
     nickname?: string;
+    otpCode?: string;
+    password?: string;
   }) => void;
 }
 
@@ -49,6 +52,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [otpMessage, setOtpMessage] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(0);
 
   const [email, setEmail] = useState('');
@@ -60,6 +64,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const submitTimerRef = useRef<number | null>(null);
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
+  const connInfo = useMemo(() => getBackendConnectionInfo(), []);
 
   useEffect(() => {
     if (!open) {
@@ -67,6 +72,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       setIsSubmitting(false);
       setOtp('');
       setOtpSent(false);
+      setOtpMessage(null);
       setCountdown(0);
       setPassword('');
       setNickname('');
@@ -94,17 +100,25 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     return () => window.clearInterval(timer);
   }, [countdown]);
 
-  const handleSendOtp = () => {
+  const handleSendOtp = async () => {
     setErrorText(null);
     const cleaned = phone.replace(/\D/g, '');
     if (!/^1[3-9]\d{9}$/.test(cleaned)) {
-      setErrorText('请输入有效的 11 位中国大陆手机号，或点击下方「填入演示号码」');
+      setErrorText('请输入有效的 11 位中国大陆手机号，或点击右上方「公测体验号」');
       return;
     }
     setPhone(cleaned);
+    const res = await requestPhoneOtp(cleaned);
+    if (!res.ok) {
+      setErrorText(res.message);
+      return;
+    }
     setOtpSent(true);
+    setOtpMessage(res.message);
     setCountdown(60);
-    if (!otp) setOtp('8888');
+    if (res.sandboxCode && !otp) {
+      setOtp(res.sandboxCode);
+    }
   };
 
   const handleFillPhoneDemo = () => {
@@ -112,6 +126,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setPhone('13800138888');
     setOtp('8888');
     setOtpSent(true);
+    setOtpMessage('公测免密体验验证码已就绪：8888');
     setCountdown(60);
   };
 
@@ -121,7 +136,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setPassword('xiangqix2026');
   };
 
-  const completeLogin = (authMethod: AccountAuthMethod, rawIdentifier: string, customNickname?: string) => {
+  const completeLogin = (
+    authMethod: AccountAuthMethod,
+    rawIdentifier: string,
+    customNickname?: string,
+    extra?: { otpCode?: string; password?: string }
+  ) => {
     setErrorText(null);
     setIsSubmitting(true);
     if (submitTimerRef.current) {
@@ -133,8 +153,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         authMethod,
         rawIdentifier,
         nickname: customNickname?.trim() || undefined,
+        otpCode: extra?.otpCode,
+        password: extra?.password,
       });
-    }, 260);
+    }, 240);
   };
 
   const handleSubmitForm = (e: React.FormEvent) => {
@@ -149,10 +171,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         return;
       }
       if (!/^\d{4,6}$/.test(otp.trim())) {
-        setErrorText('请输入 4 位以上验证码（演示验证码为 8888）');
+        setErrorText('请输入 4~6 位短信验证码（公测沙盒体验码为 8888）');
         return;
       }
-      completeLogin('phone', cleaned, nickname);
+      completeLogin('phone', cleaned, nickname, { otpCode: otp.trim() });
       return;
     }
 
@@ -166,7 +188,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         setErrorText('密码长度至少为 6 位');
         return;
       }
-      completeLogin('email', trimmedEmail, nickname);
+      completeLogin('email', trimmedEmail, nickname, { password: password.trim() });
     }
   };
 
@@ -247,7 +269,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   className="text-[11px] font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--xq-accent-gold)' }}
                 >
-                  填入演示号码
+                  公测体验号
                 </button>
               </div>
               <input
@@ -282,7 +304,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 <button
                   type="button"
                   disabled={countdown > 0}
-                  onClick={handleSendOtp}
+                  onClick={() => void handleSendOtp()}
                   className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {countdown > 0 ? `${countdown}s 后重发` : '获取验证码'}
@@ -291,7 +313,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               {otpSent && (
                 <div className="mt-1.5 text-[11px] flex items-center gap-1" style={{ color: 'var(--xq-accent-jade)' }}>
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>演示验证码已生成：8888（前端交互演练，未发送真实短信）</span>
+                  <span>{otpMessage || '验证码已发送，请查收并完成登录'}</span>
                 </div>
               )}
             </div>
@@ -344,7 +366,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   className="text-[11px] font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--xq-accent-gold)' }}
                 >
-                  填入演示账号
+                  公测体验邮箱
                 </button>
               </div>
               <input
@@ -407,13 +429,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </form>
         )}
 
-        {/* 方式三：桌面客户端扫码直连演示 */}
+        {/* 方式三：桌面客户端扫码直连 */}
         {method === 'desktop-qr' && (
           <div className="flex flex-col items-center text-center gap-3 py-1">
             <div
               className="p-3 rounded-2xl border bg-[#FAF6EE] shadow-xs"
               style={{ borderColor: 'var(--xq-border-strong)' }}
-              aria-label="桌面版配对二维码示意"
+              aria-label="桌面版配对二维码"
             >
               <svg width="148" height="148" viewBox="0 0 21 21" className="block" role="img" aria-label="象棋X 桌面配对二维码">
                 {QR_MATRIX.map((row, r) =>
@@ -452,13 +474,15 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               className="w-full min-h-[46px] rounded-xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
             >
               <Laptop className="w-4 h-4 shrink-0" />
-              <span>{isSubmitting ? '正在配对桌面端并合并...' : '模拟桌面端扫码确认登录'}</span>
+              <span>{isSubmitting ? '正在配对桌面端并合并...' : '已扫码 · 确认配对桌面端'}</span>
             </button>
           </div>
         )}
 
         <div className="text-[11px] xq-text-muted text-center leading-relaxed pt-1 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-          当前为本地交互闭环演示 · 不会向第三方上传您的隐私信息
+          {connInfo.mode === 'cloud-production'
+            ? `已连接象棋X 云同步网关 (${connInfo.endpointLabel}) · 支持 Web 与桌面客户端实时互通`
+            : '公测免密直通模式 · 本机进度与云同步协议 v1 已就绪（配置 VITE_API_BASE_URL 自动切换正式云网关）'}
         </div>
       </div>
     </BottomSheetModal>

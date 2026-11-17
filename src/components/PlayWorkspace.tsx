@@ -62,8 +62,6 @@ import { engineClient, extractMistakeCandidates } from '../utils/engineClient';
 import { detectGameHighlights } from '../utils/highlights';
 import {
   formatGameFingerprint,
-  getRemainingFreeQuota,
-  POINTS_CONFIG,
   QuotaFeatureId,
 } from '../utils/pointsLedger';
 import {
@@ -153,6 +151,7 @@ interface PlayWorkspaceProps {
     branchIndex: number;
     cursorPly: number;
   }) => void;
+  onSaveCustomRepertoire?: (tree: ProRepertoireTree) => void;
   onRecordRankedResult: (
     outcome: 1 | 0.5 | 0,
     difficulty: DifficultyLevel,
@@ -201,6 +200,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   onCompletePlayMatch,
   onAddMistakes,
   onJumpToRepertoire,
+  onSaveCustomRepertoire,
   onRecordRankedResult,
   onUpdatePrefs,
   onUpdateStyleProfile,
@@ -2069,20 +2069,64 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
   const highlights = useMemo(() => detectGameHighlights(moves, endState), [moves, endState]);
 
-  const hintQuotaRemaining = useMemo(
-    () => (pointsWallet ? getRemainingFreeQuota(pointsWallet, 'ai_hint') : POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint),
-    [pointsWallet]
-  );
+  const reviewCostHint = '全盘深度复盘免费';
 
-  const reviewCostHint = useMemo(() => {
-    if (!pointsWallet) return undefined;
-    const fp = formatGameFingerprint(baseFen, moves.map((m) => m.iccs));
-    if (moves.length > 0 && pointsWallet.reviewedGameKeys.includes(fp)) {
-      return '同局复盘免费';
+  // 一键将本局前序开局（含谱库正着纠偏分支）转存至个人自建背谱树
+  const handleConvertOpeningToRepertoire = useCallback(() => {
+    if (!onSaveCustomRepertoire || moves.length < 4) return;
+    const maxPlies = Math.min(moves.length, 16);
+    const slice = moves.slice(0, maxPlies);
+    const pgnTokens: string[] = [];
+
+    for (let i = 0; i < slice.length; i++) {
+      const m = slice[i];
+      const moveNum = Math.floor(i / 2) + 1;
+      if (i % 2 === 0) {
+        pgnTokens.push(`${moveNum}. ${m.notation}`);
+      } else {
+        pgnTokens.push(m.notation);
+      }
+
+      // 若当前步恰为脱谱步，自动把谱库推荐正着写入主变注解与括号分支，方便后续多分支背谱
+      if (openingDeviation && openingDeviation.divergePly === i + 1) {
+        pgnTokens.push(
+          `{实战走 ${m.notation}，谱库正着推荐 ${openingDeviation.expectedNotation}${
+            openingDeviation.expectedComment ? `：${openingDeviation.expectedComment}` : ''
+          }}`
+        );
+        const varPrefix = i % 2 === 0 ? `${moveNum}. ` : `${moveNum}... `;
+        pgnTokens.push(`(${varPrefix}${openingDeviation.expectedNotation} {谱库正着修正路线})`);
+      }
     }
-    const rem = getRemainingFreeQuota(pointsWallet, 'game_review');
-    return rem > 0 ? `今日免费余 ${rem} 局` : `-${POINTS_CONFIG.FEATURE_COSTS.game_review} 积分/局`;
-  }, [pointsWallet, baseFen, moves]);
+
+    const titleBase = openingMatch?.name || openingDeviation?.repertoireTitle || '实战提炼定式';
+    const title = `实战订正 · ${titleBase.slice(0, 12)}`;
+    const pgnText = `[Event "${title}"]\n[Red "${redName}"]\n[Black "${blackName}"]\n[Result "*"]\n\n${pgnTokens.join(' ')} *`;
+
+    onSaveCustomRepertoire({
+      id: `custom-rep-play-${Date.now()}`,
+      title,
+      subtitle: `${redName} vs ${blackName} · 前 ${maxPlies} 手${openingDeviation ? '（含正着修正分支）' : ''}`,
+      category: '自建谱库',
+      recommendedCamp: opponentMode === 'ai' ? humanCamp : 'red',
+      difficulty: '进阶',
+      pgnText,
+      tags: ['实战订正', openingDeviation ? '脱谱纠偏' : '前序提炼'],
+      isCustom: true,
+      createdAt: Date.now(),
+    });
+    showToast(`已将前 ${maxPlies} 手（含正着修正）转存至「开局 · 自建谱库」！`);
+  }, [
+    onSaveCustomRepertoire,
+    moves,
+    openingDeviation,
+    openingMatch?.name,
+    redName,
+    blackName,
+    opponentMode,
+    humanCamp,
+    showToast,
+  ]);
 
   // 终局印章
   const sealStamp: SealStampInfo | null = useMemo(() => {
@@ -3103,6 +3147,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               >
                 回看该步
               </button>
+              {onSaveCustomRepertoire && (
+                <button
+                  type="button"
+                  onClick={handleConvertOpeningToRepertoire}
+                  className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>存为自建谱</span>
+                </button>
+              )}
               {onJumpToRepertoire && (
                 <button
                   type="button"
@@ -3116,7 +3170,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <GitBranch className="w-3.5 h-3.5 shrink-0" />
-                  <span>跳回该分支背谱</span>
+                  <span>跳回背谱</span>
                 </button>
               )}
             </div>
@@ -3143,13 +3197,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
             }
             onClick={handleHint}
-            title={
-              escortMode
-                ? '护航首战支招免扣积分'
-                : hintQuotaRemaining > 0
-                ? `今日免费支招余 ${hintQuotaRemaining} 次`
-                : `今日免费支招已用尽，本次需 ${POINTS_CONFIG.FEATURE_COSTS.ai_hint} 积分`
-            }
+            title="本地引擎实时支招（100% 免费开放）"
             className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
           >
             <Lightbulb className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />

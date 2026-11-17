@@ -43,6 +43,7 @@ import {
   normalizePointsWallet,
   POINTS_CONFIG,
 } from '../utils/pointsLedger';
+import { getBackendConnectionInfo } from '../services/backendApi';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 
@@ -114,6 +115,44 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const rankInfo = useMemo(() => getRankForElo(progress.rankProfile.elo), [progress.rankProfile.elo]);
   const archetype = useMemo(() => getChessMbtiArchetype(progress.styleProfile), [progress.styleProfile]);
   const hasStyleData = progress.styleProfile.quizCompleted || progress.styleProfile.gamesSampled > 0;
+  const connInfo = useMemo(() => getBackendConnectionInfo(), []);
+
+  // 今日智能提分处方（基于到期错题、开局背谱、定级实战自动生成下一步最高效训练动作）
+  const trainingPrescription = useMemo(() => {
+    if (digest.dueMistakeCount > 0) {
+      return {
+        title: `优先消灭 ${digest.dueMistakeCount} 道到期实战错题`,
+        detail: '走对正着后支持继续与 AI 推演 5 回合，把残局胜势转化为真正赢棋',
+        cta: '去练错题',
+        onAction: () => {
+          onClose();
+          if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
+          else onNavigateTab('challenge');
+        },
+      };
+    }
+    if (digest.openingDrillsCount < 3) {
+      return {
+        title: '建立主修开局背谱树（防前 12 手吃亏）',
+        detail: '挑选 1 套顺手体系（如中炮或屏风马），盲练通关后支持一键续盘实战',
+        cta: '去背开局',
+        onAction: () => {
+          onClose();
+          onNavigateTab('opening');
+        },
+      };
+    }
+    return {
+      title: '挑战今日「每日一局」与定级升段赛',
+      detail: '保持中残局算杀敏锐度，对弈复盘自动检测开局脱谱点',
+      cta: '去破今日局',
+      onAction: () => {
+        onClose();
+        if (onOpenChallengeShortcut) onOpenChallengeShortcut('daily');
+        else onNavigateTab('challenge');
+      },
+    };
+  }, [digest.dueMistakeCount, digest.openingDrillsCount, onClose, onNavigateTab, onOpenChallengeShortcut]);
 
   useEffect(() => {
     if (!open) {
@@ -280,7 +319,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
     { label: '特训与开局巩固', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与开局掌握度' },
     { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '实战自测段位成长与四维棋风画像' },
-    { label: '积分钱包账本', count: `${wallet.balance} 分`, detail: `模拟库版本 v${wallet.syncMeta.version} · 收支与连签状态` },
+    { label: '荣誉积分账本', count: `${wallet.balance} 分`, detail: `乐观锁版本 v${wallet.syncMeta.version} · 收支与连签状态` },
   ];
 
   return (
@@ -559,6 +598,29 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               </div>
 
+              {/* 今日智能提分处方 */}
+              <div className="p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                    今日智能提分处方
+                  </div>
+                  <div className="text-xs font-bold xq-text-primary mt-0.5 truncate">
+                    {trainingPrescription.title}
+                  </div>
+                  <div className="text-[11px] xq-text-secondary mt-0.5 line-clamp-1">
+                    {trainingPrescription.detail}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={trainingPrescription.onAction}
+                  className="min-h-[44px] px-3 rounded-lg xq-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{trainingPrescription.cta}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
               {/* 快捷工具直达 */}
               <div className="p-3.5 grid grid-cols-2 gap-2">
                 <button
@@ -833,7 +895,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 >
                   <span className="text-xs font-semibold xq-text-primary">近期收支流水</span>
                   <span className="text-[10px] font-mono-tabular xq-text-muted">
-                    模拟账本 v{wallet.syncMeta.version} · {wallet.syncMeta.pendingSync ? '待同步' : '已对齐'}
+                    荣誉账本 v{wallet.syncMeta.version} · {wallet.syncMeta.pendingSync ? '待同步' : '已对齐'}
                   </span>
                 </div>
                 {wallet.ledger.length === 0 ? (
@@ -1035,7 +1097,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     桌面版统一账号桥接 · 已绑定终端 ({session.sync.devices.length})
                   </span>
                   <span className="text-[11px] font-mono-tabular xq-text-muted">
-                    API v1 乐观锁协议
+                    {connInfo.protocolVersion} · {connInfo.endpointLabel}
                   </span>
                 </div>
 

@@ -69,3 +69,6 @@
   1. `rankProfile.elo` 与 `highestElo` 取双端有效对局流水合并后的最新值；
   2. `repertoireMastery`（多分支背谱进度）、`solvedPuzzles`、`masteredTactics`、`clearedEndgames` 按键值取并集（Union）；
   3. `mistakeBook`（实战错题本）与 `savedGames`（珍藏棋谱）按唯一 `id` 去重合并，相同 `id` 取 `lastReviewedAt` / `createdAt` 较新版本。
+
+> **完整数据库 DDL 表结构（PostgreSQL）、Redis 键值设计、云端 Pikafish 引擎卸载接口与桌面端唤醒协议**：请查阅项目根目录 [`/BACKEND_INTEGRATION_GUIDE.md`](./BACKEND_INTEGRATION_GUIDE.md) 及前端对接服务层 [`/src/services/backendApi.ts`](./src/services/backendApi.ts)。
+

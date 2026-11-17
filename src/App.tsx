@@ -32,10 +32,12 @@ const PersonalCenterDrawer = lazy(() =>
 const LoginModal = lazy(() =>
   import('./components/LoginModal').then((m) => ({ default: m.LoginModal }))
 );
-const InsufficientPointsModal = lazy(() =>
-  import('./components/InsufficientPointsModal').then((m) => ({ default: m.InsufficientPointsModal }))
-);
 import { useOnlineStatus } from './hooks/usePWAInstall';
+import {
+  authenticateWithBackend,
+  clearAuthToken,
+  syncArchiveWithBackend,
+} from './services/backendApi';
 import {
   AccountAuthMethod,
   AccountSessionState,
@@ -69,7 +71,6 @@ import {
   performDailyCheckIn,
   POINTS_CONFIG,
   QuotaFeatureId,
-  syncPointsWalletWithMockDb,
 } from './utils/pointsLedger';
 import { DuelSharePayload, extractDuelFromTextOrUrl } from './utils/shareProtocol';
 import {
@@ -159,7 +160,6 @@ export default function App() {
   const [pointsToast, setPointsToast] = useState<PointsToastPayload | null>(null);
   const pointsToastTimerRef = useRef<number | null>(null);
   const lastEarnToastRef = useRef<{ at: number; title: string; amount: number } | null>(null);
-  const [insufficientFeature, setInsufficientFeature] = useState<QuotaFeatureId | null>(null);
 
   const activeWallet = normalizePointsWallet(progress.pointsWallet, false, dayKey);
 
@@ -982,13 +982,29 @@ export default function App() {
   }, []);
 
   const handleLoginSuccess = useCallback(
-    (payload: { authMethod: AccountAuthMethod; rawIdentifier: string; nickname?: string }) => {
-      setAccountSession((prev) => buildLoginSession(prev, { ...payload, isOnline }));
-      setLoginModalOpen(false);
-      setAccountInitialSection('card');
-      setAccountDrawerOpen(true);
+    (payload: {
+      authMethod: AccountAuthMethod;
+      rawIdentifier: string;
+      nickname?: string;
+      otpCode?: string;
+      password?: string;
+    }) => {
+      void (async () => {
+        const res = await authenticateWithBackend({
+          prevSession: accountSession,
+          authMethod: payload.authMethod,
+          rawIdentifier: payload.rawIdentifier,
+          credential: payload.otpCode || payload.password || payload.rawIdentifier,
+          nickname: payload.nickname,
+          isOnline,
+        });
+        setAccountSession(res.nextSession);
+        setLoginModalOpen(false);
+        setAccountInitialSection('card');
+        setAccountDrawerOpen(true);
+      })();
     },
-    [isOnline]
+    [accountSession, isOnline]
   );
 
   const handleUpdateAccountProfile = useCallback((patch: { nickname: string; sealChar: string }) => {
@@ -1014,27 +1030,21 @@ export default function App() {
       window.clearTimeout(syncTimerRef.current);
     }
     syncTimerRef.current = window.setTimeout(async () => {
-      const syncedWallet = await syncPointsWalletWithMockDb(
-        normalizePointsWallet(progressRef.current.pointsWallet),
-        isOnline
-      );
-      setProgress((prev) => {
-        const next = { ...prev, pointsWallet: syncedWallet };
-        progressRef.current = next;
-        return next;
+      const syncResult = await syncArchiveWithBackend({
+        session: accountSession,
+        progress: progressRef.current,
+        prefs: prefsRef.current,
+        isOnline,
       });
-      setAccountSession((prev) => ({
-        ...prev,
-        sync: {
-          ...prev.sync,
-          status: isOnline ? 'synced' : 'offline',
-          lastSyncedAt: isOnline ? Date.now() : prev.sync.lastSyncedAt,
-          pendingChangesCount: isOnline ? 0 : Math.max(1, prev.sync.pendingChangesCount),
-          conflict: null,
-        },
-      }));
-    }, 360);
-  }, [isOnline]);
+
+      setProgress(() => {
+        progressRef.current = syncResult.nextProgress;
+        return syncResult.nextProgress;
+      });
+
+      setAccountSession(syncResult.nextSession);
+    }, 320);
+  }, [accountSession, isOnline]);
 
   const handleToggleSyncPrefs = useCallback((enabled: boolean) => {
     setAccountSession((prev) => ({
@@ -1120,6 +1130,7 @@ export default function App() {
       window.clearTimeout(syncTimerRef.current);
       syncTimerRef.current = null;
     }
+    clearAuthToken();
     setAccountSession((prev) => ({
       ...prev,
       isLoggedIn: false,
@@ -1172,6 +1183,7 @@ export default function App() {
           onCompletePlayMatch={handleCompletePlayMatch}
           onAddMistakes={handleAddMistakes}
           onJumpToRepertoire={handleJumpToRepertoire}
+          onSaveCustomRepertoire={handleSaveCustomRepertoire}
           onRecordRankedResult={handleRecordRankedResult}
           onUpdatePrefs={handleUpdatePrefs}
           onUpdateStyleProfile={handleUpdateStyleProfile}
@@ -1311,19 +1323,6 @@ export default function App() {
             progress={progress}
             onClose={() => setLoginModalOpen(false)}
             onLoginSuccess={handleLoginSuccess}
-          />
-        )}
-
-        {Boolean(insufficientFeature) && (
-          <InsufficientPointsModal
-            open={Boolean(insufficientFeature)}
-            feature={insufficientFeature}
-            wallet={activeWallet}
-            onClose={() => setInsufficientFeature(null)}
-            onQuickCheckIn={handleCheckIn}
-            onNavigateTab={setActiveTab}
-            onOpenChallengeShortcut={handleOpenChallengeShortcut}
-            onOpenWallet={() => handleOpenAccount('wallet')}
           />
         )}
       </Suspense>
