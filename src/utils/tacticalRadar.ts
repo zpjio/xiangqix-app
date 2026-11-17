@@ -699,7 +699,7 @@ export function generateCoachComment(params: {
           headline: isSharp
             ? `喂！这步把${PIECE_DISPLAY_NAME[movingPiece.type]}直接快递送到对面嘴边啦！`
             : `此手稍嫌冒险，${PIECE_DISPLAY_NAME[movingPiece.type]}恐遭白吃之虞。`,
-          detail: `对手的${PIECE_DISPLAY_NAME[minAtk.piece.type]}正盯着这个位置，建议悔棋或下次开启「危险雷达」避坑。`,
+          detail: `对手的${PIECE_DISPLAY_NAME[minAtk.piece.type]}正盯着这个位置，建议悔棋或下次开启「丢子预警」避坑。`,
         };
       }
     }

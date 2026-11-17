@@ -897,7 +897,7 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#756A5A';
   ctx.font = '500 18px "PingFang SC", sans-serif';
-  ctx.fillText('象棋X · 零基础破冰 × 危险雷达 × 棋风 MBTI', W / 2, H - 62);
+  ctx.fillText('象棋X · 零基础破冰 × 丢子预警 × 棋风 MBTI', W / 2, H - 62);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('名片生成失败'))), 'image/png');

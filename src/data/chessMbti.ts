@@ -132,7 +132,7 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
     tagline: '落子如风，不讲道理的破局狂人',
     description: '你在棋盘上信奉“最好的防守就是进攻”，习惯极快节奏下直接扑脸强攻，哪怕弃子也绝不憋屈防守。',
     strength: '中局爆发力极强，经常用冷门弃子把稳健型对手直接打懵。',
-    blindspot: '偶尔出子太快容易忽略自家后院起火，需要善用「危险雷达」。',
+    blindspot: '偶尔出子太快容易忽略自家后院起火，需要善用「丢子预警」。',
     nemesis: 'DSCM · 不动明王',
     soulmate: 'ATCM · 玉面算师',
   },

@@ -43,7 +43,10 @@ import {
   normalizePointsWallet,
   POINTS_CONFIG,
 } from '../utils/pointsLedger';
-import { getBackendConnectionInfo } from '../services/backendApi';
+import {
+  DESKTOP_BACKEND_CONTRACT_ENDPOINTS,
+  getBackendConnectionInfo,
+} from '../services/backendApi';
 import { detectPlatformEnvironment } from '../utils/platformBridge';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
@@ -136,8 +139,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     if (digest.openingDrillsCount < 3) {
       return {
         title: '建立主修开局背谱树（防前 12 手吃亏）',
-        detail: '挑选 1 套顺手体系（如中炮或屏风马），盲练通关后支持一键续盘实战',
-        cta: '去背开局',
+        detail: '前往「拆棋复盘 · 多分支开局背谱」，盲练通关后支持一键续盘实战',
+        cta: '去拆棋背谱',
         onAction: () => {
           onClose();
           onNavigateTab('opening');
@@ -317,9 +320,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   };
 
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
-    { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '对弈保存与研社自摆棋谱' },
+    { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '实战对弈、拆棋复盘与局面编辑自存棋谱' },
     { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
-    { label: '特训与开局巩固', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与开局掌握度' },
+    { label: '专项特训（残局与背谱）', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与多分支开局掌握度' },
     { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '实战自测段位成长与四维棋风画像' },
     { label: '荣誉积分账本', count: `${wallet.balance} 分`, detail: `乐观锁版本 v${wallet.syncMeta.version} · 收支与连签状态` },
   ];
@@ -883,7 +886,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
               {/* 永久免费护航说明 */}
               <div className="px-1 text-[11px] xq-text-muted leading-relaxed">
-                棋道破冰 12 关、错题本复习、危险雷达、大子防白送与棋社作业保持永久免费，超额算力才消耗积分。
+                棋道破冰 12 关、错题本复习、丢子预警、大子防白送与棋社作业保持永久免费，超额算力才消耗积分。
               </div>
 
               {/* 积分收支流水 */}
@@ -1143,6 +1146,21 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </div>
                     );
                   })}
+                </div>
+                <div className="divide-y border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  {DESKTOP_BACKEND_CONTRACT_ENDPOINTS.map((ep) => (
+                    <div key={ep.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium xq-text-primary">{ep.title}</div>
+                        <div className="text-[10px] font-mono-tabular xq-text-muted truncate">
+                          {ep.method} {ep.path}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-mono-tabular xq-text-secondary shrink-0">
+                        双端同契约
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>

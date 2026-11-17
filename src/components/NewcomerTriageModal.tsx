@@ -70,7 +70,7 @@ export const NewcomerTriageModal: React.FC<NewcomerTriageModalProps> = ({ open, 
                   会走子 · 但常莫名丢大子
                 </div>
                 <div className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
-                  开启护航首战（电脑让双马 + 危险雷达 + 大子防白送弹窗拦截）
+                  开启护航首战（电脑让双马 + 丢子预警 + 大子防白送弹窗拦截）
                 </div>
               </div>
             </div>

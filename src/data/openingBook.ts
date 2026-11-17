@@ -247,3 +247,64 @@ export function identifyOpeningName(movesIccs: string[]): { name: string; catego
   }
   return null;
 }
+
+export interface OpeningBookContinuation {
+  nextIccs: string;
+  variationName: string;
+  category: string;
+  depthPlies: number;
+  popularityWeight: number;
+}
+
+/**
+ * 实时定式查询（对标桌面版 OpeningBookPanel）：
+ * 根据当前已走 ICCS 序列，检索定式辞典中所有匹配的下一手候选定式变例
+ */
+export function queryOpeningBookContinuations(movesIccs: string[]): {
+  currentOpening: { name: string; category: string } | null;
+  continuations: OpeningBookContinuation[];
+} {
+  const currentOpening = identifyOpeningName(movesIccs);
+  const ply = movesIccs.length;
+  const map = new Map<string, OpeningBookContinuation>();
+
+  for (const entry of OPENING_BOOK_PATTERNS) {
+    if (entry.iccsPrefix.length <= ply) continue;
+    let prefixMatch = true;
+    for (let i = 0; i < ply; i++) {
+      if (entry.iccsPrefix[i] !== movesIccs[i]) {
+        prefixMatch = false;
+        break;
+      }
+    }
+    if (!prefixMatch) continue;
+
+    const nextIccs = entry.iccsPrefix[ply];
+    const existing = map.get(nextIccs);
+    if (!existing) {
+      map.set(nextIccs, {
+        nextIccs,
+        variationName: entry.name,
+        category: entry.category,
+        depthPlies: entry.iccsPrefix.length,
+        popularityWeight: 10 + entry.iccsPrefix.length * 3,
+      });
+    } else {
+      existing.popularityWeight += 8 + entry.iccsPrefix.length * 2;
+      if (entry.iccsPrefix.length > existing.depthPlies) {
+        existing.variationName = entry.name;
+        existing.depthPlies = entry.iccsPrefix.length;
+      }
+    }
+  }
+
+  const continuations = Array.from(map.values()).sort(
+    (a, b) => b.popularityWeight - a.popularityWeight
+  );
+
+  return {
+    currentOpening,
+    continuations,
+  };
+}
+

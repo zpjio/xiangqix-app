@@ -43,7 +43,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   onClose,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [copiedMode, setCopiedMode] = useState<'cmd' | 'url' | 'err' | null>(null);
+  const [copiedMode, setCopiedMode] = useState<'cmd' | 'url' | 'desktop' | 'err' | null>(null);
   const [exportingPoster, setExportingPoster] = useState(false);
   const [shareMode, setShareMode] = useState<'duel' | 'mystery'>(defaultMode);
   const copyTimerRef = React.useRef<number | null>(null);
@@ -70,23 +70,24 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
 
   const shareInfo = React.useMemo(() => {
     if (!open) {
-      return { commandText: '', url: '', token: '' };
+      return { commandText: '', url: '', desktopShareUrl: '', token: '' };
     }
     return buildDuelCommandText({
       fen,
       movesIccs: isMystery ? [] : movesIccs,
+      flipped,
       title,
       redName,
       blackName,
       mode: shareMode,
       hintIdea: isMystery ? hintIdea : undefined,
     });
-  }, [open, fen, movesIccs, title, redName, blackName, shareMode, isMystery, hintIdea]);
+  }, [open, fen, movesIccs, flipped, title, redName, blackName, shareMode, isMystery, hintIdea]);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    QRCode.toDataURL(shareInfo.url, {
+    QRCode.toDataURL(isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url, {
       width: 240,
       margin: 2,
       color: { dark: '#2D2821', light: '#FAF6EE' },
@@ -98,9 +99,9 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, shareInfo.url]);
+  }, [open, isMystery, shareInfo.url, shareInfo.desktopShareUrl]);
 
-  const handleCopy = async (text: string, mode: 'cmd' | 'url') => {
+  const handleCopy = async (text: string, mode: 'cmd' | 'url' | 'desktop') => {
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
     }
@@ -130,7 +131,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         board,
         flipped,
         boardMaterial,
-        qrUrl: shareInfo.url,
+        qrUrl: isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url,
         rankLabel,
         mystery: isMystery,
         hintIdea,
@@ -144,7 +145,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title={isMystery ? '悬念残局自测卡' : '局面口令与扫码导出'}
+      title={isMystery ? '悬念残局自测卡' : '跨端直链与扫码分享'}
       closeLabel="关闭分享窗口"
       titleIcon={<QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
     >
@@ -168,7 +169,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
                 !isMystery ? 'xq-btn-primary font-semibold' : 'xq-text-secondary'
               }`}
             >
-              常规局面导出
+              跨端拆棋分享
             </button>
           </div>
         )}
@@ -192,7 +193,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           <div className="text-[11px] xq-text-muted text-center">
             {isMystery
               ? '扫码后直接进入独立残局自测，隐藏参考着法，破局后方可揭晓'
-              : '手机或桌面端扫码即可载入当前局面并拆招演练'}
+              : '兼容桌面版 #share= 协议与移动端扫码，即点即入「拆棋复盘」'}
           </div>
         </div>
 
@@ -213,15 +214,26 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {copiedMode === 'cmd' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-4 h-4" />}
-            <span>{copiedMode === 'cmd' ? '口令已复制' : isMystery ? '复制自测口令' : '复制局面口令'}</span>
+            <span>{copiedMode === 'cmd' ? '口令已复制' : isMystery ? '复制自测口令' : '复制分享口令'}</span>
           </button>
           <button
             type="button"
-            onClick={() => handleCopy(shareInfo.url, 'url')}
+            onClick={() =>
+              handleCopy(
+                isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url,
+                'desktop'
+              )
+            }
             className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            {copiedMode === 'url' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Link2 className="w-4 h-4" />}
-            <span>{copiedMode === 'url' ? '链接已复制' : '复制直达链接'}</span>
+            {copiedMode === 'desktop' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Link2 className="w-4 h-4" />}
+            <span>
+              {copiedMode === 'desktop'
+                ? '直链已复制'
+                : isMystery
+                ? '复制自测链接'
+                : '复制 #share= 直链'}
+            </span>
           </button>
         </div>
 

@@ -91,6 +91,38 @@ export function clearAuthToken(): void {
   setStoredAccessToken(null);
 }
 
+export interface DesktopBackendEndpointSpec {
+  id: 'auth-session' | 'cloud-sync' | 'quota-policy';
+  title: string;
+  method: 'GET' | 'POST' | 'PUT';
+  path: string;
+  summary: string;
+}
+
+export const DESKTOP_BACKEND_CONTRACT_ENDPOINTS: DesktopBackendEndpointSpec[] = [
+  {
+    id: 'auth-session',
+    title: '统一账号鉴权（桌面 / 移动端共用）',
+    method: 'POST',
+    path: '/api/v1/auth/session',
+    summary: '由后端统一接入微信扫码、手机号验证码或 SSO 签发会话令牌',
+  },
+  {
+    id: 'cloud-sync',
+    title: '多端棋谱库与研究树云同步',
+    method: 'PUT',
+    path: '/api/v1/sync/study-state',
+    summary: '支持桌面端与移动端之间增量同步棋谱库、分支变着树、错题本及标注快照',
+  },
+  {
+    id: 'quota-policy',
+    title: '会员权益与云端配额校验',
+    method: 'GET',
+    path: '/api/v1/account/entitlements',
+    summary: '由后端下发用户权益、云盘容量上限与多端在线设备许可状态',
+  },
+];
+
 export function getBackendConnectionInfo(): BackendConnectionInfo {
   const isCloud = Boolean(API_BASE_URL);
   return {

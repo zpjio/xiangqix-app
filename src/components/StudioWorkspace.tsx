@@ -90,6 +90,16 @@ interface StudioWorkspaceProps {
     enableAnalysis?: boolean;
     opponentMode?: 'ai' | 'local-pvp';
   }) => void;
+  onTransferToStudy?: (payload: {
+    baseFen: string;
+    movesIccs: string[];
+    currentPly?: number;
+    flipped?: boolean;
+    title?: string;
+    redName?: string;
+    blackName?: string;
+    autoRunReview?: boolean;
+  }) => void;
   onSaveToArchive: (item: {
     title: string;
     source: 'studio' | 'import';
@@ -140,6 +150,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   onClearGradedReceipts,
   onAddMistakes,
   onSendToPlay,
+  onTransferToStudy,
   onSaveToArchive,
   onSaveToRepertoire,
   onRenameSavedGame,
@@ -586,24 +597,24 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
   return (
     <div className="flex flex-col gap-4 max-w-6xl mx-auto">
-      {/* 顶部子导航 */}
-      <div className="flex items-end justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">研社工坊</h1>
-          <p className="text-xs xq-text-secondary mt-0.5">
-            自由摆盘与拆解 · 闯关题单分享 · 含分支 PGN 导入导出 · 我的珍藏
+      {/* 顶部子导航（对齐桌面版「局面编辑」工作台，移动端单行紧凑） */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary">局面编辑</h1>
+          <p className="hidden sm:block text-xs xq-text-secondary mt-0.5">
+            纯摆局编辑器 · 跨端 #share= 与 PGN 导入导出 · 闯关题单分享 · 我的珍藏
           </p>
         </div>
 
         <div className="overflow-x-auto no-scrollbar max-w-full">
           <SegmentedTabs
-            ariaLabel="研社工坊标签切换"
+            ariaLabel="局面编辑标签切换"
             value={subTab}
             onChange={setSubTab}
             items={[
-              { id: 'setup', label: '自由摆盘' },
-              { id: 'assignments', label: '闯关题单' },
+              { id: 'setup', label: '纯摆局编辑' },
               { id: 'import', label: '导入导出' },
+              { id: 'assignments', label: '闯关题单' },
               { id: 'archive', label: `我的珍藏 (${progress.savedGames.length})` },
             ]}
           />
@@ -612,8 +623,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
       {/* 子标签 1：自由摆盘 */}
       {subTab === 'setup' && (
-        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
-          <div className="w-full lg:col-span-7 flex flex-col gap-2">
+        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-3 lg:gap-4 items-start">
+          <div className="w-full lg:col-span-7 flex flex-col gap-1.5">
             <XiangqiBoard
               board={setupBoard}
               flipped={flipped}
@@ -627,19 +638,21 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               setupAllowedTargets={setupAllowedTargets}
               onSquareClick={handleSetupSquareClick}
             />
-            <div className="text-[11px] xq-text-muted text-center">
+            <div className="hidden sm:block text-[11px] xq-text-muted text-center">
               提示：选择下方棋子后点击棋盘高亮位置放置；点击棋盘上已有棋子可直接移除。
             </div>
           </div>
 
-          <aside className="w-full lg:col-span-5 flex flex-col gap-3">
-            <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          <aside className="w-full lg:col-span-5 flex flex-col gap-2.5 sm:gap-3">
+            <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold xq-text-secondary">子力拾取盘</span>
+                <span className="text-xs font-semibold xq-text-secondary">
+                  子力拾取盘 <span className="font-normal xq-text-muted sm:hidden">（点选后点棋盘放置/移除）</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => setSelectedTool('eraser')}
-                  className={`min-h-[42px] px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[36px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                     selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
                   }`}
                 >
@@ -649,32 +662,32 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </div>
 
               <div>
-                <div className="text-[11px] font-medium mb-1.5" style={{ color: 'var(--xq-eval-red)' }}>
+                <div className="text-[11px] font-medium mb-1" style={{ color: 'var(--xq-eval-red)' }}>
                   红方棋子
                 </div>
                 {renderPaletteRow('red')}
               </div>
 
               <div>
-                <div className="text-[11px] font-medium xq-text-secondary mb-1.5">黑方棋子</div>
+                <div className="text-[11px] font-medium xq-text-secondary mb-1">黑方棋子</div>
                 {renderPaletteRow('black')}
               </div>
 
               {setupHint && (
-                <div className="text-xs px-3 py-2 rounded-xl xq-elevated xq-text-secondary">
+                <div className="text-xs px-3 py-1.5 rounded-xl xq-elevated xq-text-secondary">
                   {setupHint}
                 </div>
               )}
 
-              {/* 快捷操作与先手切换 */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              {/* 快捷操作与先手切换（移动端 5 列单行紧凑排布） */}
+              <div className="grid grid-cols-5 gap-1 sm:gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                 <button
                   type="button"
                   onClick={() => {
                     setSetupBoard(createKingsOnlyBoard());
                     setSetupHint('已清空为仅留将帅');
                   }}
-                  className="min-h-[44px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   仅留将帅
                 </button>
@@ -685,44 +698,70 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setSetupTurn('red');
                     setSetupHint('已恢复标准开局');
                   }}
-                  className="min-h-[44px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <RotateCcw className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
                   <span>恢复初始</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFlipped((f) => !f)}
-                  className="min-h-[44px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  onClick={() => {
+                    setSetupBoard((prev) =>
+                      prev.map((row, rIdx) =>
+                        [...row].reverse().map((cell, cIdx) =>
+                          cell ? { ...cell, row: rIdx, col: cIdx } : null
+                        )
+                      )
+                    );
+                    setSetupHint('已执行「左右镜像」对称转换');
+                  }}
+                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
-                  <FlipVertical className="w-3.5 h-3.5 shrink-0" />
+                  左右镜像
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlipped((f) => !f)}
+                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <FlipVertical className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
                   <span>翻转</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
-                  className="min-h-[44px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
-                  {setupTurn === 'red' ? '红方先走' : '黑方先走'}
+                  {setupTurn === 'red' ? '红先走' : '黑先走'}
                 </button>
               </div>
             </div>
 
             {/* 合法性校验 & FEN & 启动入口 */}
-            <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              {setupValidation.valid ? (
-                <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
-                  局面合法 · 可直接送入引擎推演或挑战 AI
-                </div>
-              ) : (
-                <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
-                  {setupValidation.errors.map((err, i) => (
-                    <div key={i}>• {err}</div>
-                  ))}
-                </div>
-              )}
+            <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="flex items-center justify-between gap-2">
+                {setupValidation.valid ? (
+                  <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
+                    局面合法 · 可直接推演或挑战 AI
+                  </div>
+                ) : (
+                  <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
+                    {setupValidation.errors.map((err, i) => (
+                      <div key={i}>• {err}</div>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => copyText('setup-fen', setupFen)}
+                  className="sm:hidden min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  {copiedKey === 'setup-fen' ? <Check className="w-3 h-3" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedKey === 'setup-fen' ? '已复制' : '复制 FEN'}</span>
+                </button>
+              </div>
 
-              <div className="flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
+              <div className="hidden sm:flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
                 <code className="flex-1 text-[11px] font-mono-tech xq-text-secondary break-all select-all">{setupFen}</code>
                 <button
                   type="button"
@@ -738,20 +777,32 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   disabled={!setupValidation.valid}
-                  onClick={() =>
-                    onSendToPlay({
-                      baseFen: setupFen,
-                      movesIccs: [],
-                      redName: '自摆局面·红',
-                      blackName: '自摆局面·黑',
-                      enableAnalysis: false,
-                      opponentMode: 'local-pvp',
-                    })
-                  }
+                  onClick={() => {
+                    if (onTransferToStudy) {
+                      onTransferToStudy({
+                        baseFen: setupFen,
+                        movesIccs: [],
+                        flipped,
+                        title: '自摆局面拆解',
+                        redName: '自摆局面·红',
+                        blackName: '自摆局面·黑',
+                        autoRunReview: false,
+                      });
+                    } else {
+                      onSendToPlay({
+                        baseFen: setupFen,
+                        movesIccs: [],
+                        redName: '自摆局面·红',
+                        blackName: '自摆局面·黑',
+                        enableAnalysis: true,
+                        opponentMode: 'local-pvp',
+                      });
+                    }
+                  }}
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <Activity className="w-4 h-4 shrink-0" />
-                  <span>送入摆盘推演</span>
+                  <span>转入拆棋复盘</span>
                 </button>
                 <button
                   type="button"
@@ -769,7 +820,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <Swords className="w-4 h-4 shrink-0" />
-                  <span>以此局挑战 AI</span>
+                  <span>转入实战对弈</span>
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1077,7 +1128,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 value={importInput}
                 onChange={(e) => setImportInput(e.target.value)}
                 rows={8}
-                placeholder="支持含 (变着) 与 {讲评} 的中文纵线 PGN、【象棋X】口令/链接、或标准中国象棋 FEN"
+                placeholder="支持桌面端 #share= 直链、含 (变着) 与 {讲评} 的中文纵线 PGN、【象棋X】口令或标准中国象棋 FEN"
                 className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               />
@@ -1131,19 +1182,30 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   disabled={!importPreview?.ok}
                   onClick={() => {
                     if (!importPreview?.ok) return;
-                    onSendToPlay({
-                      baseFen: importPreview.parsed.baseFen,
-                      movesIccs: importPreview.parsed.movesIccs,
-                      redName: importPreview.parsed.redName || '红方',
-                      blackName: importPreview.parsed.blackName || '黑方',
-                      enableAnalysis: false,
-                      opponentMode: 'local-pvp',
-                    });
+                    if (onTransferToStudy) {
+                      onTransferToStudy({
+                        baseFen: importPreview.parsed.baseFen,
+                        movesIccs: importPreview.parsed.movesIccs,
+                        title: importTitle.trim() || importPreview.parsed.title || '导入棋谱拆解',
+                        redName: importPreview.parsed.redName || '红方',
+                        blackName: importPreview.parsed.blackName || '黑方',
+                        autoRunReview: importPreview.parsed.movesIccs.length >= 2,
+                      });
+                    } else {
+                      onSendToPlay({
+                        baseFen: importPreview.parsed.baseFen,
+                        movesIccs: importPreview.parsed.movesIccs,
+                        redName: importPreview.parsed.redName || '红方',
+                        blackName: importPreview.parsed.blackName || '黑方',
+                        enableAnalysis: false,
+                        opponentMode: 'local-pvp',
+                      });
+                    }
                   }}
                   className="flex-1 min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <Play className="w-4 h-4 shrink-0" />
-                  <span>载入对弈推演</span>
+                  <span>载入拆棋复盘</span>
                 </button>
                 <button
                   type="button"
@@ -1337,20 +1399,31 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          onSendToPlay({
-                            baseFen: item.baseFen,
-                            movesIccs: item.movesIccs,
-                            redName: item.redName,
-                            blackName: item.blackName,
-                            enableAnalysis: false,
-                            opponentMode: 'local-pvp',
-                          })
-                        }
+                        onClick={() => {
+                          if (onTransferToStudy) {
+                            onTransferToStudy({
+                              baseFen: item.baseFen,
+                              movesIccs: item.movesIccs,
+                              title: item.title,
+                              redName: item.redName,
+                              blackName: item.blackName,
+                              autoRunReview: item.movesIccs.length >= 2,
+                            });
+                          } else {
+                            onSendToPlay({
+                              baseFen: item.baseFen,
+                              movesIccs: item.movesIccs,
+                              redName: item.redName,
+                              blackName: item.blackName,
+                              enableAnalysis: false,
+                              opponentMode: 'local-pvp',
+                            });
+                          }
+                        }}
                         className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 shrink-0" />
-                        <span>载入复盘</span>
+                        <span>载入拆棋复盘</span>
                       </button>
                       <button
                         type="button"

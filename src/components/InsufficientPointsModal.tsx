@@ -62,7 +62,7 @@ export const InsufficientPointsModal: React.FC<InsufficientPointsModalProps> = (
         </div>
 
         <div className="text-xs xq-text-secondary leading-relaxed px-0.5">
-          正常走棋对弈、危险雷达、新手微课与棋社作业仍可畅玩。您可通过以下方式快速补领积分：
+          正常走棋对弈、丢子预警、新手微课与棋社作业仍可畅玩。您可通过以下方式快速补领积分：
         </div>
 
         <div

@@ -28,7 +28,9 @@ import {
   Camp,
   MistakePuzzleItem,
   Piece,
+  ProRepertoireTree,
   PuzzleChallenge,
+  RepertoireMasteryRecord,
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
@@ -75,10 +77,14 @@ const loadOnboardingStage = () =>
 const loadShareChallengeModal = () =>
   import('./ShareChallengeModal').then((m) => ({ default: m.ShareChallengeModal }));
 
+const loadProRepertoireTrainer = () =>
+  import('./ProRepertoireTrainer').then((m) => ({ default: m.ProRepertoireTrainer }));
+
 const TacticEncyclopediaView = lazy(loadTacticEncyclopediaView);
 const EndgameTheoryView = lazy(loadEndgameTheoryView);
 const BlindfoldTrainView = lazy(loadBlindfoldTrainView);
 const OnboardingStage = lazy(loadOnboardingStage);
+const ProRepertoireTrainer = lazy(loadProRepertoireTrainer);
 const ShareChallengeModal = lazy(loadShareChallengeModal);
 
 interface ChallengeWorkspaceProps {
@@ -86,8 +92,26 @@ interface ChallengeWorkspaceProps {
   progress: UserProgress;
   mysteryChallenge?: DuelSharePayload | null;
   onClearMysteryChallenge?: () => void;
-  quickShortcut?: { id: number; target: 'daily' | 'mistakes' | 'onboarding' } | null;
+  quickShortcut?: { id: number; target: 'daily' | 'mistakes' | 'onboarding' | 'repertoire' } | null;
   onConsumeQuickShortcut?: () => void;
+  repertoireQuickJump?: {
+    id: number;
+    repertoireId: string;
+    branchIndex?: number;
+    cursorPly?: number;
+  } | null;
+  onConsumeRepertoireQuickJump?: () => void;
+  onUpdateRepertoireMastery: (repertoireId: string, record: RepertoireMasteryRecord) => void;
+  onSaveCustomRepertoire: (tree: ProRepertoireTree) => void;
+  onDeleteCustomRepertoire: (id: string) => void;
+  onSendToPlay: (payload: {
+    baseFen: string;
+    movesIccs: string[];
+    redName: string;
+    blackName: string;
+    opponentMode?: 'ai' | 'local-pvp';
+    enableAnalysis?: boolean;
+  }) => void;
   onMarkSolved: (puzzleId: string, steps: number) => void;
   onRecordDailySolve: (dateKey: string, steps: number, parSteps: number) => number;
   onReviewMistakeOutcome: (id: string, success: boolean) => void;
@@ -150,6 +174,12 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onClearMysteryChallenge,
   quickShortcut,
   onConsumeQuickShortcut,
+  repertoireQuickJump,
+  onConsumeRepertoireQuickJump,
+  onUpdateRepertoireMastery,
+  onSaveCustomRepertoire,
+  onDeleteCustomRepertoire,
+  onSendToPlay,
   onMarkSolved,
   onRecordDailySolve,
   onReviewMistakeOutcome,
@@ -164,7 +194,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onGoToPlay,
   onStartGraduationMatch,
 }) => {
-  const [libraryMode, setLibraryMode] = useState<'puzzles' | 'mistakes' | 'blindfold' | 'onboarding'>('puzzles');
+  const [libraryMode, setLibraryMode] = useState<'puzzles' | 'repertoire' | 'mistakes' | 'blindfold' | 'onboarding'>('puzzles');
   const [puzzleSubMode, setPuzzleSubMode] = useState<'ancient' | 'tactics' | 'endgame'>('ancient');
   const [selectedPuzzle, setSelectedPuzzle] = useState<PuzzleChallenge | null>(null);
   const [selectedMistake, setSelectedMistake] = useState<MistakePuzzleItem | null>(null);
@@ -368,7 +398,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     loadPuzzle(virtualPuzzle, false, true);
   }, [mysteryChallenge, loadPuzzle]);
 
-  // 积分钱包 / 补给引导 / 破冰直达
+  // 积分钱包 / 补给引导 / 破冰直达 / 开局背谱直达
   useEffect(() => {
     if (!quickShortcut) return;
     clearStreakTimer();
@@ -380,6 +410,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       setSelectedPuzzle(null);
       setSelectedMistake(null);
       setLibraryMode('onboarding');
+    } else if (quickShortcut.target === 'repertoire') {
+      setSelectedPuzzle(null);
+      setSelectedMistake(null);
+      setLibraryMode('repertoire');
     } else {
       setSelectedPuzzle(null);
       setSelectedMistake(null);
@@ -387,6 +421,16 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     }
     onConsumeQuickShortcut?.();
   }, [quickShortcut, clearStreakTimer, loadPuzzle, todayInfo.puzzle, onConsumeQuickShortcut]);
+
+  // 收到外部脱谱重背请求时，自动切至「开局背谱」
+  useEffect(() => {
+    if (!repertoireQuickJump) return;
+    clearStreakTimer();
+    setStreakState(null);
+    setSelectedPuzzle(null);
+    setSelectedMistake(null);
+    setLibraryMode('repertoire');
+  }, [repertoireQuickJump, clearStreakTimer]);
 
   const loadMistake = useCallback(
     (item: MistakePuzzleItem) => {
@@ -1396,24 +1440,22 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        <div className="flex flex-col gap-3 pt-1">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-            <div>
-              <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">专项特训中心</h1>
-              <p className="text-xs xq-text-secondary mt-0.5 font-mono-tabular">
-                破冰 {onboardingDoneCount}/{ONBOARDING_LESSONS.length} · 古谱 {solvedCount}/{totalCount} · 杀法 {Object.keys(progress.masteredTactics || {}).length}/{TACTIC_ENCYCLOPEDIA.length} · 错题{' '}
-                {mistakeSolvedCount}/{progress.mistakeBook.length}
-              </p>
-            </div>
+        <div className="flex flex-col gap-2.5 pt-0.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary shrink-0">专项特训</h1>
+            <p className="text-[11px] sm:text-xs xq-text-secondary font-mono-tabular truncate">
+              古谱 {solvedCount}/{totalCount} · 杀法 {Object.keys(progress.masteredTactics || {}).length}/{TACTIC_ENCYCLOPEDIA.length} · 错题 {mistakeSolvedCount}/{progress.mistakeBook.length}
+            </p>
           </div>
 
-          <div className="overflow-x-auto no-scrollbar max-w-full pb-1">
+          <div className="overflow-x-auto no-scrollbar max-w-full pb-0.5">
             <SegmentedTabs
-              ariaLabel="特训模块切换"
+              ariaLabel="专项特训模块切换"
               value={libraryMode}
               onChange={setLibraryMode}
               items={[
-                { id: 'puzzles', label: '题库闯关' },
+                { id: 'puzzles', label: '残局闯关' },
+                { id: 'repertoire', label: '开局背谱' },
                 {
                   id: 'mistakes',
                   label: `实战错题 (${progress.mistakeBook.length})`,
@@ -1428,7 +1470,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
         {/* 题库闯关：二级模式切换栏（整合古谱闯关、基本杀法、实用残局） */}
         {libraryMode === 'puzzles' && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
             <div className="overflow-x-auto no-scrollbar max-w-full">
               <SegmentedTabs
                 size="sm"
@@ -1448,48 +1490,48 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 ]}
               />
             </div>
-            <span className="text-[11px] xq-text-muted font-mono-tabular">
+            <span className="hidden sm:inline text-[11px] xq-text-muted font-mono-tabular">
               残局正着提示与复盘已全部免费开放
             </span>
           </div>
         )}
 
-        {/* 每日一局 + P0-B 杀法连击挑战双入口（古谱与连击视图顶部） */}
+        {/* 每日一局 + P0-B 杀法连击挑战双入口（移动端双列紧凑卡片，让下方题库首屏即见） */}
         {libraryMode === 'puzzles' && puzzleSubMode === 'ancient' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {/* 每日一局 */}
             <div
-              className="p-4 sm:p-5 rounded-2xl border xq-elevated flex flex-col justify-between gap-3"
+              className="p-3 sm:p-5 rounded-2xl border xq-elevated flex flex-col justify-between gap-2.5 sm:gap-3"
               style={{ borderColor: 'var(--xq-accent-gold)' }}
             >
               <div className="min-w-0">
-                <div className="flex items-center flex-wrap gap-2 text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                  <CalendarDays className="w-4 h-4 shrink-0" />
-                  <span className="font-mono-tabular">每日一局 #{todayInfo.dailyNumber} · {todayInfo.dateKey}</span>
+                <div className="flex items-center flex-wrap gap-1.5 text-[11px] sm:text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                  <CalendarDays className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="font-mono-tabular">每日 #{todayInfo.dailyNumber}</span>
                   {progress.dailyChallenge.currentStreak > 0 && (
                     <span className="flex items-center gap-0.5 font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
-                      <Flame className="w-3.5 h-3.5" />
-                      <span>连胜 {progress.dailyChallenge.currentStreak} 天</span>
+                      <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                      <span>{progress.dailyChallenge.currentStreak}天</span>
                     </span>
                   )}
                 </div>
-                <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-1 truncate">
+                <h2 className="text-sm sm:text-lg font-bold font-serif-sc xq-text-primary mt-1 truncate">
                   {todayInfo.puzzle.title}
                 </h2>
-                <p className="text-xs xq-text-secondary mt-0.5">
+                <p className="text-[11px] sm:text-xs xq-text-secondary mt-0.5 line-clamp-1 sm:line-clamp-none">
                   {todayDailyRecord
-                    ? `今日已破关（${todayDailyRecord.steps} 步 · 超越 ${todayDailyRecord.percentile}% 棋友）`
-                    : `源自 ${todayInfo.puzzle.source} · 标准 ${todayInfo.puzzle.expectedSteps} 步杀 · 每日打卡`}
+                    ? `今日已破关（${todayDailyRecord.steps} 步）`
+                    : `${todayInfo.puzzle.source} · ${todayInfo.puzzle.expectedSteps} 步杀`}
                 </p>
               </div>
-              <div className="flex items-center justify-end gap-2 shrink-0 flex-wrap">
+              <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 flex-wrap">
                 {todayDailyRecord && (
                   <>
                     <button
                       type="button"
                       disabled={exportingStreakCard}
                       onClick={handleExportDailyCard}
-                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
+                      className="hidden sm:flex min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-medium items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
                     >
                       <ImageDown className="w-4 h-4 shrink-0" />
                       <span>{exportingStreakCard ? '合成中…' : '战绩卡'}</span>
@@ -1498,7 +1540,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                       type="button"
                       disabled={exportingKillPoster}
                       onClick={() => handleExportPuzzleKillPoster(todayInfo.puzzle)}
-                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
+                      className="hidden sm:flex min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-medium items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none"
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                       <span>{exportingKillPoster ? '合成中…' : '三步杀图'}</span>
@@ -1508,36 +1550,36 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => loadPuzzle(todayInfo.puzzle, true)}
-                  className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[38px] sm:min-h-[44px] px-3 sm:px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <span>{todayDailyRecord ? '重刷今日局' : '迎战今日杀局'}</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <span>{todayDailyRecord ? '重刷今日局' : '迎战今日局'}</span>
+                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 </button>
               </div>
             </div>
 
             {/* P0-B 杀法连击挑战（3 滴血） */}
             <div
-              className="p-4 sm:p-5 rounded-2xl border xq-surface flex flex-col justify-between gap-3"
+              className="p-3 sm:p-5 rounded-2xl border xq-surface flex flex-col justify-between gap-2.5 sm:gap-3"
               style={{ borderColor: 'var(--xq-border-strong)' }}
             >
               <div className="min-w-0">
-                <div className="flex items-center flex-wrap gap-2 text-xs font-semibold" style={{ color: 'var(--xq-eval-red)' }}>
-                  <Zap className="w-4 h-4 shrink-0" />
-                  <span>杀法连击挑战（3 滴血）</span>
+                <div className="flex items-center flex-wrap gap-1.5 text-[11px] sm:text-xs font-semibold" style={{ color: 'var(--xq-eval-red)' }}>
+                  <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span>杀法连击</span>
                   <span className="font-mono-tabular xq-text-muted font-normal">
-                    最高连击 {progress.puzzleStreakBest || 0} 题
+                    最高 {progress.puzzleStreakBest || 0}
                   </span>
                 </div>
-                <h2 className="text-base sm:text-lg font-bold font-serif-sc xq-text-primary mt-1 truncate">
-                  无提示连续绝杀闯关
+                <h2 className="text-sm sm:text-lg font-bold font-serif-sc xq-text-primary mt-1 truncate">
+                  3 滴血无提示闯关
                 </h2>
-                <p className="text-xs xq-text-secondary mt-0.5">
-                  由浅入深连续破关（1★ → 2★ → 3★ 古谱精要），走错扣 1 滴血，考验真实一眼杀棋直觉
+                <p className="text-[11px] sm:text-xs xq-text-secondary mt-0.5 line-clamp-1 sm:line-clamp-none">
+                  1★→3★ 连续破关，考验一眼杀棋直觉
                 </p>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 text-xs font-mono-tabular xq-text-muted">
+                <div className="hidden sm:flex items-center gap-1 text-xs font-mono-tabular xq-text-muted">
                   <Heart className="w-3.5 h-3.5 fill-current" style={{ color: 'var(--xq-eval-red)' }} />
                   <Heart className="w-3.5 h-3.5 fill-current" style={{ color: 'var(--xq-eval-red)' }} />
                   <Heart className="w-3.5 h-3.5 fill-current" style={{ color: 'var(--xq-eval-red)' }} />
@@ -1546,10 +1588,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={startStreakMode}
-                  className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[38px] sm:min-h-[44px] px-3 sm:px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <span>开始连击闯关</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <span>开始连击</span>
+                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 </button>
               </div>
             </div>
@@ -1578,6 +1620,23 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               prefs={prefs}
               progress={progress}
               onClearEndgame={onClearEndgame}
+            />
+          </Suspense>
+        ) : libraryMode === 'repertoire' ? (
+          <Suspense
+            fallback={
+              <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载开局背谱中心…</div>
+            }
+          >
+            <ProRepertoireTrainer
+              prefs={prefs}
+              progress={progress}
+              quickJump={repertoireQuickJump}
+              onConsumeQuickJump={onConsumeRepertoireQuickJump}
+              onUpdateMastery={onUpdateRepertoireMastery}
+              onSaveCustomRepertoire={onSaveCustomRepertoire}
+              onDeleteCustomRepertoire={onDeleteCustomRepertoire}
+              onSendToPlay={onSendToPlay}
             />
           </Suspense>
         ) : libraryMode === 'blindfold' ? (
@@ -1889,7 +1948,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               },
               {
                 key: 'analyze',
-                label: '拆解推演',
+                label: '转拆棋',
                 icon: <ArrowRight className="w-3.5 h-3.5 shrink-0" />,
                 variant: 'primary',
                 onClick: () =>
@@ -2209,7 +2268,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             },
             {
               key: 'analyze',
-              label: '拆解推演',
+              label: '转拆棋',
               icon: <ArrowRight className="w-3.5 h-3.5 shrink-0" />,
               variant: 'primary',
               onClick: () =>
@@ -2224,8 +2283,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         />
       </div>
 
-      {/* 右侧解题与着法栏 */}
-      <aside className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+      {/* 右侧解题与着法栏（移动端无着法时自动隐藏，保持棋盘首屏纯净） */}
+      <aside
+        className={`rounded-2xl border p-3.5 sm:p-5 xq-surface flex-col gap-3 ${
+          movesNotation.length === 0 ? 'hidden lg:flex' : 'flex'
+        }`}
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold font-serif-sc xq-text-primary">
             {streakState?.active ? '连击实况' : '闯关记录'}

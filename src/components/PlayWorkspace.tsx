@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Award,
   BookmarkPlus,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -169,6 +170,16 @@ interface PlayWorkspaceProps {
     redName: string;
     blackName: string;
   }) => void;
+  onTransferToStudy?: (payload: {
+    baseFen: string;
+    movesIccs: string[];
+    currentPly?: number;
+    flipped?: boolean;
+    title?: string;
+    redName?: string;
+    blackName?: string;
+    autoRunReview?: boolean;
+  }) => void;
 }
 
 const CLOCK_PRESETS: Record<ClockPresetId, { label: string; initialMs: number; incrementMs: number }> = {
@@ -208,6 +219,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   onOpenOnboarding,
   onStartEscortMatch,
   onSaveGame,
+  onTransferToStudy,
 }) => {
   const currentRankInfo = useMemo(() => getRankForElo(rankProfile.elo), [rankProfile.elo]);
   const mbtiArchetype = useMemo(() => getChessMbtiArchetype(styleProfile), [styleProfile]);
@@ -2429,13 +2441,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setRadarEnabled((v) => !v)}
-                  title="当前页面危险雷达开关（高亮白送威胁、可白吃目标与高危落点）"
+                  title="当前页面丢子预警开关（高亮受攻威胁、可白吃目标与高危落点）"
                   className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                     radarEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
                   }`}
                 >
                   <Radar className="w-3.5 h-3.5 shrink-0" />
-                  <span>{radarEnabled ? '雷达开' : '雷达关'}</span>
+                  <span>{radarEnabled ? '预警开' : '预警关'}</span>
                 </button>
               </>
             )}
@@ -2668,7 +2680,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             const fullDetailTip = turnFoulRisk
               ? `棋规预警：${turnFoulRisk.label}（选子后棋盘将标注「禁/警」警示环）`
               : hasThreatAlert
-              ? `雷达警报：${threats[0].reason}${threats.length > 1 ? `（另有 ${threats.length - 1} 处子力受攻）` : ''}`
+              ? `受攻预警：${threats[0].reason}${threats.length > 1 ? `（另有 ${threats.length - 1} 处子力受攻）` : ''}`
               : visibleCoach
               ? `${visibleCoach.tag} · ${visibleCoach.headline}${visibleCoach.detail ? ` —— ${visibleCoach.detail}` : ''}`
               : '';
@@ -2704,7 +2716,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     <>
                       <Radar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
                       <span className="font-semibold shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
-                        雷达警报
+                        受攻预警
                       </span>
                       <span className="xq-text-muted shrink-0">·</span>
                       <span className="font-medium xq-text-primary truncate">{threats[0].reason}</span>
@@ -3037,6 +3049,27 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               )}
             </div>
             <div className="flex items-center flex-wrap gap-1.5">
+              {onTransferToStudy && moves.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTransferToStudy({
+                      baseFen,
+                      movesIccs: moves.map((m) => m.iccs),
+                      currentPly: moves.length,
+                      flipped,
+                      title: openingMatch?.name ? `实战复盘 · ${openingMatch.name}` : '实战对弈复盘',
+                      redName,
+                      blackName,
+                      autoRunReview: true,
+                    })
+                  }
+                  className="min-h-[40px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>转入拆棋复盘</span>
+                </button>
+              )}
               {moves.length >= 4 && (
                 <button
                   type="button"
@@ -3045,14 +3078,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   className="min-h-[40px] px-2.5 rounded-lg xq-btn-engine-on text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
-                  <span>{isReviewing ? '复盘中…' : '带教复盘'}</span>
+                  <span>{isReviewing ? '复盘中…' : '原地带教'}</span>
                 </button>
               )}
               {moves.length >= 4 && (
                 <button
                   type="button"
                   onClick={() => setStyleModalOpen(true)}
-                  className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className="hidden sm:flex min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Compass className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
                   <span>棋风名片</span>
@@ -3064,7 +3097,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     type="button"
                     disabled={isExportingGif}
                     onClick={handleExportGif}
-                    className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    className="hidden sm:flex min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                   >
                     <Film className="w-3.5 h-3.5" />
                     <span className="tabular-nums">{isExportingGif ? `${gifProgress}%` : 'GIF'}</span>
@@ -3073,7 +3106,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     type="button"
                     disabled={isExportingReport}
                     onClick={handleExportReport}
-                    className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    className="hidden sm:flex min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                   >
                     <ImageDown className="w-3.5 h-3.5" />
                     <span>战报</span>
@@ -3083,7 +3116,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                       type="button"
                       disabled={isExportingKillPoster}
                       onClick={handleExportKillPoster}
-                      className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      className="hidden sm:flex min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                     >
                       <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
                       <span>{isExportingKillPoster ? '合成中…' : '三步杀图'}</span>
@@ -3306,6 +3339,27 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               </button>
             </div>
             <div className="flex items-center gap-1.5">
+              {onTransferToStudy && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTransferToStudy({
+                      baseFen,
+                      movesIccs: moves.map((m) => m.iccs),
+                      currentPly: activePly,
+                      flipped,
+                      title: openingMatch?.name ? `拆棋 · ${openingMatch.name}` : '实战转入拆棋',
+                      redName,
+                      blackName,
+                      autoRunReview: moves.length >= 2,
+                    })
+                  }
+                  className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>转入拆棋复盘</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleSaveToArchive}
@@ -3320,7 +3374,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <QrCode className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>局面码</span>
+                <span>跨端分享</span>
               </button>
             </div>
           </div>
@@ -3392,14 +3446,38 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         title={analysisEnabled ? '棋谱与复盘分析' : '着法棋谱记录'}
         closeLabel="关闭抽屉"
         headerExtra={
-          <button
-            type="button"
-            onClick={handleSaveToArchive}
-            className="min-h-[40px] px-3 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <BookmarkPlus className="w-3.5 h-3.5" />
-            <span>珍藏</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onTransferToStudy && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSheetOpen(false);
+                  onTransferToStudy({
+                    baseFen,
+                    movesIccs: moves.map((m) => m.iccs),
+                    currentPly: activePly,
+                    flipped,
+                    title: openingMatch?.name ? `拆棋 · ${openingMatch.name}` : '实战转入拆棋',
+                    redName,
+                    blackName,
+                    autoRunReview: moves.length >= 2,
+                  });
+                }}
+                className="min-h-[40px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>转拆棋</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSaveToArchive}
+              className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              <span>珍藏</span>
+            </button>
+          </div>
         }
       >
         <AnalysisPanel

@@ -710,16 +710,12 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
 
     return (
       <div className="flex flex-col gap-4 max-w-5xl mx-auto">
-        {/* 顶部页面标题 + 进度摘要 + 导入自建背谱树 */}
-        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold font-serif-sc xq-text-primary">
-              开局武器库与背谱中心
-            </h1>
-            <p className="text-xs xq-text-secondary mt-0.5 font-mono-tabular">
-              已背熟 {totalClearedBranches}/{totalBranchesCount} 条路线 · 从入门定式到锦标赛多分支变着 · 分叉回退与随机抽考
-            </p>
-          </div>
+        {/* 顶部进度摘要 + 导入自建背谱树（避免与父级「拆棋复盘」标题双重堆叠） */}
+        <section className="flex items-center justify-between gap-2 pt-0.5">
+          <p className="text-xs xq-text-secondary font-mono-tabular truncate">
+            已背熟 <strong className="xq-text-primary">{totalClearedBranches}/{totalBranchesCount}</strong> 条路线
+            <span className="hidden sm:inline"> · 从入门定式到锦标赛多分支变着 · 分叉回退与随机抽考</span>
+          </p>
 
           <button
             type="button"
@@ -727,10 +723,10 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
               setCreatorError(null);
               setCreatorOpen((v) => !v);
             }}
-            className="min-h-[42px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[38px] sm:min-h-[42px] px-3 sm:px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <FolderPlus className="w-4 h-4 shrink-0" />
-            <span>{creatorOpen ? '收起自建导入' : '导入自建背谱树'}</span>
+            <FolderPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>{creatorOpen ? '收起导入' : '导入自建谱'}</span>
           </button>
         </section>
 
@@ -911,8 +907,8 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
 
                   <p className="text-xs xq-text-secondary mt-2 leading-relaxed">{tree.subtitle}</p>
 
-                  {/* 分支预览清单 */}
-                  <div className="mt-3 pt-2.5 border-t flex flex-col gap-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  {/* 分支预览清单（移动端折叠以压缩卡片高度，平板/桌面端展开） */}
+                  <div className="hidden sm:flex mt-3 pt-2.5 border-t flex-col gap-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                     {treeBranches.slice(0, 3).map((b) => {
                       const isDone = m?.clearedBranchKeys.includes(b.branchKey);
                       return (

@@ -6,6 +6,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavigationShell } from './components/NavigationShell';
 import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
+import type { StudyLoadPayload } from './components/OpeningWorkspace';
 import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
 import { ExternalLoadPayload, PlayWorkspace } from './components/PlayWorkspace';
 import { PointsFeedbackToast, PointsToastPayload } from './components/PointsFeedbackToast';
@@ -152,6 +153,7 @@ export default function App() {
   const syncTimerRef = useRef<number | null>(null);
   const hasMountedProgressRef = useRef(false);
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
+  const [studyLoad, setStudyLoad] = useState<StudyLoadPayload | null>(null);
   const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
   const [incomingAssignmentPack, setIncomingAssignmentPack] = useState<ClubAssignmentPack | null>(null);
   const [triageSuppressedForDuel] = useState<boolean>(() =>
@@ -163,7 +165,7 @@ export default function App() {
   const [dayKey, setDayKey] = useState(() => getLocalDateKey());
   const [challengeShortcut, setChallengeShortcut] = useState<{
     id: number;
-    target: 'daily' | 'mistakes' | 'onboarding';
+    target: 'daily' | 'mistakes' | 'onboarding' | 'repertoire';
   } | null>(null);
   const [studioShortcut, setStudioShortcut] = useState<{
     id: number;
@@ -418,10 +420,13 @@ export default function App() {
     [awardPoints]
   );
 
-  const handleOpenChallengeShortcut = useCallback((target: 'daily' | 'mistakes' | 'onboarding') => {
-    setChallengeShortcut({ id: Date.now(), target });
-    setActiveTab('challenge');
-  }, []);
+  const handleOpenChallengeShortcut = useCallback(
+    (target: 'daily' | 'mistakes' | 'onboarding' | 'repertoire') => {
+      setChallengeShortcut({ id: Date.now(), target });
+      setActiveTab('challenge');
+    },
+    []
+  );
 
   const handleConsumeChallengeShortcut = useCallback(() => {
     setChallengeShortcut(null);
@@ -439,7 +444,7 @@ export default function App() {
   const handleJumpToRepertoire = useCallback(
     (payload: { repertoireId: string; branchIndex: number; cursorPly: number }) => {
       setOpeningQuickJump({ id: Date.now(), ...payload });
-      setActiveTab('opening');
+      setActiveTab('challenge');
     },
     []
   );
@@ -465,41 +470,61 @@ export default function App() {
     setActiveTab('play');
   }, []);
 
-  // 启动时解析 URL 中的局面分享二维码/口令参数 (?xqx=XQX1_... 或 ?xqa=XQA1_...)
+  const handleTransferToStudy = useCallback((payload: Omit<StudyLoadPayload, 'id'>) => {
+    setStudyLoad({ ...payload, id: Date.now() });
+    setActiveTab('opening');
+  }, []);
+
+  const handleConsumeStudyLoad = useCallback(() => {
+    setStudyLoad(null);
+  }, []);
+
+  // 启动或 Hash 变化时解析 URL 中的跨端分享参数（兼容桌面版 #share=... 与移动端 ?xqx=XQX1_... / ?xqa=XQA1_...）
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const xqaPack = decodeAssignmentPack(window.location.href);
-    if (xqaPack) {
-      setIncomingAssignmentPack(xqaPack);
-      setActiveTab('studio');
+
+    const parseIncomingUrl = () => {
+      const href = window.location.href;
+      const xqaPack = decodeAssignmentPack(href);
+      if (xqaPack) {
+        setIncomingAssignmentPack(xqaPack);
+        setActiveTab('studio');
+        try {
+          window.history.replaceState({}, '', window.location.pathname);
+        } catch {
+          // ignore history errors
+        }
+        return;
+      }
+
+      const duel = extractDuelFromTextOrUrl(href);
+      if (!duel) return;
+      if (duel.mode === 'mystery') {
+        setMysteryChallenge(duel);
+        setActiveTab('challenge');
+      } else {
+        handleTransferToStudy({
+          baseFen: duel.fen,
+          movesIccs: duel.movesIccs,
+          currentPly: duel.currentPly,
+          flipped: duel.flipped,
+          title: duel.title || (duel.fromDesktopShare ? '桌面端 #share= 棋谱' : '分享棋谱拆解'),
+          redName: duel.redName || '红方',
+          blackName: duel.blackName || '黑方',
+          autoRunReview: duel.movesIccs.length >= 2,
+        });
+      }
       try {
         window.history.replaceState({}, '', window.location.pathname);
       } catch {
         // ignore history errors
       }
-      return;
-    }
+    };
 
-    const duel = extractDuelFromTextOrUrl(window.location.href);
-    if (!duel) return;
-    if (duel.mode === 'mystery') {
-      setMysteryChallenge(duel);
-      setActiveTab('challenge');
-    } else {
-      handleRouteToPlay({
-        baseFen: duel.fen,
-        movesIccs: duel.movesIccs,
-        redName: duel.redName || '红方',
-        blackName: duel.blackName || '黑方',
-        opponentMode: 'local-pvp',
-      });
-    }
-    try {
-      window.history.replaceState({}, '', window.location.pathname);
-    } catch {
-      // ignore history errors
-    }
-  }, [handleRouteToPlay]);
+    parseIncomingUrl();
+    window.addEventListener('hashchange', parseIncomingUrl);
+    return () => window.removeEventListener('hashchange', parseIncomingUrl);
+  }, [handleTransferToStudy]);
 
   const handleSaveGame = useCallback(
     (payload: {
@@ -1209,6 +1234,7 @@ export default function App() {
           onOpenOnboarding={handleOpenOnboarding}
           onStartEscortMatch={handleStartEscortMatch}
           onSaveGame={(p) => handleSaveGame({ ...p, source: 'play' })}
+          onTransferToStudy={handleTransferToStudy}
         />
       </div>
 
@@ -1228,6 +1254,17 @@ export default function App() {
               onClearMysteryChallenge={() => setMysteryChallenge(null)}
               quickShortcut={challengeShortcut}
               onConsumeQuickShortcut={handleConsumeChallengeShortcut}
+              repertoireQuickJump={openingQuickJump}
+              onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
+              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
+              onSaveCustomRepertoire={handleSaveCustomRepertoire}
+              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
+              onSendToPlay={(p) =>
+                handleRouteToPlay({
+                  opponentMode: 'local-pvp',
+                  ...p,
+                })
+              }
               onMarkSolved={handleMarkPuzzleSolved}
               onRecordDailySolve={handleRecordDailySolve}
               onReviewMistakeOutcome={handleReviewMistakeOutcome}
@@ -1239,9 +1276,10 @@ export default function App() {
               onCompleteOnboarding={handleCompleteOnboarding}
               onConsumeFeature={handleConsumePointsFeature}
               onSendToAnalysis={(p) =>
-                handleRouteToPlay({
+                handleTransferToStudy({
                   ...p,
-                  opponentMode: 'local-pvp',
+                  title: '专项特训拆解',
+                  autoRunReview: false,
                 })
               }
               onGoToPlay={() => setActiveTab('play')}
@@ -1255,11 +1293,12 @@ export default function App() {
             <OpeningWorkspace
               prefs={prefs}
               progress={progress}
-              quickJump={openingQuickJump}
-              onConsumeQuickJump={handleConsumeOpeningQuickJump}
-              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
-              onSaveCustomRepertoire={handleSaveCustomRepertoire}
-              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
+              studyLoad={studyLoad}
+              onConsumeStudyLoad={handleConsumeStudyLoad}
+              onJumpToRepertoire={handleJumpToRepertoire}
+              onOpenRepertoireTab={() => handleOpenChallengeShortcut('repertoire')}
+              onAddMistakes={handleAddMistakes}
+              onSaveGame={(p) => handleSaveGame({ ...p, source: p.source || 'study' })}
               onSendToPlay={(p) =>
                 handleRouteToPlay({
                   opponentMode: 'local-pvp',
@@ -1286,6 +1325,7 @@ export default function App() {
               onClearGradedReceipts={handleClearGradedReceipts}
               onAddMistakes={handleAddMistakes}
               onSendToPlay={(p) => handleRouteToPlay(p)}
+              onTransferToStudy={handleTransferToStudy}
               onSaveToArchive={(p) => handleSaveGame(p)}
               onSaveToRepertoire={handleSaveCustomRepertoire}
               onRenameSavedGame={handleRenameSavedGame}

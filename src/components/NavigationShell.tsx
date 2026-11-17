@@ -20,10 +20,10 @@ interface NavigationShellProps {
 }
 
 const TABS: { id: MobileTab; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
-  { id: 'play', label: '对弈', icon: Swords },
-  { id: 'opening', label: '开局', icon: BookOpen },
-  { id: 'challenge', label: '特训', icon: Trophy },
-  { id: 'studio', label: '研社', icon: PenTool },
+  { id: 'play', label: '实战对弈', icon: Swords },
+  { id: 'opening', label: '拆棋复盘', icon: BookOpen },
+  { id: 'challenge', label: '专项特训', icon: Trophy },
+  { id: 'studio', label: '局面编辑', icon: PenTool },
 ];
 
 export const NavigationShell: React.FC<NavigationShellProps> = ({
@@ -43,6 +43,12 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   children,
 }) => {
   const themeLabel = theme === 'eyecare' ? '护眼' : theme === 'light' ? '浅色' : '夜案';
+  const themeFullTitle =
+    theme === 'eyecare'
+      ? '当前：温润护眼（点击切换至清朗浅色）'
+      : theme === 'light'
+      ? '当前：清朗浅色（点击切换至深色夜案）'
+      : '当前：深色夜案（点击切换至温润护眼）';
 
   return (
     <div className="min-h-dvh flex flex-col xq-canvas overflow-x-clip">
@@ -57,9 +63,10 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             paddingRight: 'max(0.625rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
           }}
         >
-          {/* Zone 1: 朱砂方印 Logo */}
+          {/* Zone 1: 朱砂方印 Logo（与桌面版 xiangqix-ui 同源） */}
           <a
             href="#play"
+            title="象棋X —— 一方雅案，千变棋理"
             onClick={(e) => {
               e.preventDefault();
               onChangeTab('play');
@@ -97,7 +104,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: 精简三件套（主题切换 + 系统设置 + 个人中心含积分） */}
+          {/* Zone 3: 精简三件套（三态护眼主题 + 系统设置 + 个人中心含积分） */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isOnline && (
               <span className="hidden min-[360px]:inline text-[10px] font-medium px-1.5 py-0.5 rounded xq-elevated xq-text-secondary whitespace-nowrap">
@@ -107,7 +114,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             <button
               type="button"
               onClick={onCycleTheme}
-              aria-label={`切换主题，当前${themeLabel}`}
+              title={themeFullTitle}
+              aria-label={themeFullTitle}
               className="min-w-[38px] min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               {theme === 'dark' ? (
@@ -123,7 +131,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               type="button"
               onClick={onOpenSettings}
               aria-label="打开系统设置"
-              title="音效、棋盘画质与全局系统设置"
+              title="音效、棋盘考工材质与全局系统设置"
               className="min-w-[38px] min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
