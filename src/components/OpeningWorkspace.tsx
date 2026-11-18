@@ -1,17 +1,15 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpDown,
   Award,
   BookmarkPlus,
-  BookOpen,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Compass,
-  Eye,
-  EyeOff,
+  Cpu,
   FlipHorizontal,
-  FlipVertical,
   GitBranch,
   GraduationCap,
   ListOrdered,
@@ -183,7 +181,6 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const [moves, setMoves] = useState<MoveRecord[]>([]);
   const [activePly, setActivePly] = useState<number>(0);
   const [flipped, setFlipped] = useState<boolean>(false);
-  const [spoilerMask, setSpoilerMask] = useState<boolean>(false);
   const [analysisEnabled, setAnalysisEnabled] = useState<boolean>(true);
   const [selectedSquare, setSelectedSquare] = useState<{ row: number; col: number } | null>(null);
 
@@ -275,7 +272,6 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     setBlackName(studyLoad.blackName || '黑方');
     setSelectedSquare(null);
     setRetryMistake(null);
-    setSpoilerMask(false);
     setAnalysisEnabled(true);
     onConsumeStudyLoad?.();
 
@@ -394,9 +390,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     return getLegalMovesForSquare(currentPosition.board, selectedSquare.row, selectedSquare.col);
   }, [selectedSquare, currentPosition.board, currentPosition.turn]);
 
-  // 棋盘箭头：主变最佳着法（翠玉绿）+ 对方威胁着法（朱砂红），讲棋防剧透遮罩开启时隐藏
+  // 棋盘箭头：主变最佳着法（翠玉绿）+ 对方威胁着法（朱砂红），引擎关闭时自动隐藏
   const boardArrows = useMemo<BoardArrow[]>(() => {
-    if (!analysisEnabled || spoilerMask || !evaluation) return [];
+    if (!analysisEnabled || !evaluation) return [];
     const list: BoardArrow[] = [];
     if (evaluation.bestMoveIccs) {
       list.push({
@@ -414,7 +410,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       });
     }
     return list;
-  }, [analysisEnabled, spoilerMask, evaluation]);
+  }, [analysisEnabled, evaluation]);
 
   // 在当前盘面执行一步着法（若与主线下一手相同则直接前进一步，否则从当前手数分叉推演）
   const executeMoveIccs = useCallback(
@@ -707,21 +703,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSpoilerMask((v) => !v);
-                    showNotice(
-                      !spoilerMask
-                        ? '已开启「讲棋防剧透遮罩」：隐藏评估分与主变箭头'
-                        : '已关闭「讲棋防剧透遮罩」：恢复显示引擎评估'
-                    );
-                  }}
-                  title="讲棋防剧透遮罩（隐藏引擎评分与推荐箭头）"
+                  onClick={() => setAnalysisEnabled((v) => !v)}
+                  title="开启或关闭本地象棋引擎实时审局（胜率条与主变箭头）"
                   className={`min-h-[38px] px-2 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                    spoilerMask ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                    analysisEnabled ? 'xq-btn-engine-on font-semibold' : 'xq-btn-secondary'
                   }`}
                 >
-                  {spoilerMask ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  <span>{spoilerMask ? '遮罩中' : '遮罩'}</span>
+                  <Cpu className="w-3.5 h-3.5 shrink-0" />
+                  <span>{analysisEnabled ? '引擎开' : '引擎关'}</span>
                 </button>
 
                 <button
@@ -737,10 +726,10 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setFlipped((f) => !f)}
-                  title="上下翻转棋盘视角"
+                  title="上下翻转棋盘（红黑视角互换）"
                   className="min-h-[38px] px-2 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <FlipVertical className="w-3.5 h-3.5" />
+                  <ArrowUpDown className="w-3.5 h-3.5" />
                   <span className="hidden min-[380px]:inline">翻转</span>
                 </button>
 
@@ -810,8 +799,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </div>
             )}
 
-            {/* 胜率评估条（讲棋防剧透遮罩开启时隐藏） */}
-            {analysisEnabled && !spoilerMask && (
+            {/* 胜率评估条（引擎关闭时自动收起） */}
+            {analysisEnabled && (
               <EvalBar
                 winRateRed={evaluation?.winRateRed ?? 50}
                 scoreCp={evaluation?.scoreCp ?? 0}
@@ -854,7 +843,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               topCamp={topCamp}
               netRedAdvantage={currentPosition.material.netRedAdvantage}
               openingName={bookLookup.currentOpening?.name}
-              analysisEnabled={analysisEnabled && !spoilerMask}
+              analysisEnabled={analysisEnabled}
             />
 
             {/* 单行智能伴读槽：优先显示开局脱谱 / 败着重练快捷入口 / 下一手定式热词，零跳动 */}
@@ -868,7 +857,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   : 'var(--xq-border-subtle)',
               }}
             >
-              {openingDeviation && !spoilerMask ? (
+              {openingDeviation ? (
                 <>
                   <div className="flex items-center gap-1.5 min-w-0 flex-1 truncate">
                     <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -904,7 +893,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     )}
                   </div>
                 </>
-              ) : mistakeList.length > 0 && !spoilerMask ? (
+              ) : mistakeList.length > 0 ? (
                 <>
                   <div className="flex items-center gap-1.5 min-w-0 shrink-0">
                     <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -954,11 +943,11 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               ) : (
                 <>
                   <span className="xq-text-muted truncate">
-                    {evaluation?.bestMoveNotation && !spoilerMask
+                    {analysisEnabled && evaluation?.bestMoveNotation
                       ? `主变推荐：${evaluation.bestMoveNotation}（可直接走子试下分叉）`
                       : '在棋盘上直接点选棋子即可自由拆解与分叉推演'}
                   </span>
-                  {evaluation?.bestMoveIccs && !spoilerMask && (
+                  {analysisEnabled && evaluation?.bestMoveIccs && (
                     <button
                       type="button"
                       onClick={() => executeMoveIccs(evaluation.bestMoveIccs!)}
@@ -1124,7 +1113,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           {/* 桌面端右侧常驻复盘报告、失误重练与定式查询舱（移动端通过底部抽屉按需唤起，消除长滚屏） */}
           <aside className="hidden lg:flex lg:col-span-5 min-w-0 flex-col gap-3.5">
             {/* 1. 关键失误「在此手重练」快捷卡 */}
-            {mistakeList.length > 0 && !spoilerMask && (
+            {mistakeList.length > 0 && (
               <div
                 className="rounded-2xl border p-3.5 xq-surface flex flex-col gap-2.5"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -1172,15 +1161,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <AnalysisPanel
-                moves={spoilerMask ? moves.slice(0, activePly) : moves}
+                moves={moves}
                 activePly={activePly}
-                evaluation={spoilerMask ? null : evaluation}
-                analysisEnabled={analysisEnabled && !spoilerMask}
+                evaluation={evaluation}
+                analysisEnabled={analysisEnabled}
                 isEvaluating={isEvaluating}
                 isReviewing={isReviewing}
                 reviewProgress={reviewProgress}
                 savedMistakeIds={savedMistakeIds}
-                highlights={spoilerMask ? [] : highlights}
+                highlights={highlights}
                 onSelectPly={(ply) => {
                   setSelectedSquare(null);
                   setActivePly(ply);
@@ -1291,7 +1280,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       >
         {mobileSheetTab === 'analysis' ? (
           <div className="flex flex-col gap-3">
-            {mistakeList.length > 0 && !spoilerMask && (
+            {mistakeList.length > 0 && (
               <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold font-serif-sc xq-text-primary">
@@ -1326,15 +1315,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             )}
 
             <AnalysisPanel
-              moves={spoilerMask ? moves.slice(0, activePly) : moves}
+              moves={moves}
               activePly={activePly}
-              evaluation={spoilerMask ? null : evaluation}
-              analysisEnabled={analysisEnabled && !spoilerMask}
+              evaluation={evaluation}
+              analysisEnabled={analysisEnabled}
               isEvaluating={isEvaluating}
               isReviewing={isReviewing}
               reviewProgress={reviewProgress}
               savedMistakeIds={savedMistakeIds}
-              highlights={spoilerMask ? [] : highlights}
+              highlights={highlights}
               onSelectPly={(ply) => {
                 setSelectedSquare(null);
                 setActivePly(ply);

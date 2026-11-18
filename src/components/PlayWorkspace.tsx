@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  ArrowUpDown,
   Award,
   BookmarkPlus,
   BookOpen,
@@ -24,7 +25,6 @@ import {
   Play,
   QrCode,
   Radar,
-  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sliders,
@@ -3212,9 +3212,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setFlipped((f) => !f)}
+            title="上下翻转棋盘（红黑视角互换）"
             className="hidden lg:flex min-h-[44px] rounded-xl xq-btn-secondary flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4" />
+            <ArrowUpDown className="w-4 h-4" />
             <span>翻转</span>
           </button>
           <button
@@ -3740,7 +3741,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             }}
             className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4" />
+            <ArrowUpDown className="w-4 h-4" />
             <span>翻转棋盘</span>
           </button>
           <button

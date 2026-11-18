@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowUpDown,
   BookmarkPlus,
   Check,
   ChevronLeft,
@@ -10,7 +11,6 @@ import {
   Copy,
   Eraser,
   FileUp,
-  FlipVertical,
   FolderOpen,
   GitBranch,
   GraduationCap,
@@ -686,9 +686,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setFlipped((f) => !f)}
+                  title="上下翻转棋盘（红黑视角互换）"
                   className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <FlipVertical className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
+                  <ArrowUpDown className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
                   <span>翻转</span>
                 </button>
                 <button
@@ -846,9 +847,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => setStudyFlipped((f) => !f)}
+                      title="上下翻转棋盘（红黑视角互换）"
                       className="min-h-[44px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
-                      <FlipVertical className="w-3.5 h-3.5 shrink-0" />
+                      <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
                       <span>翻转</span>
                     </button>
                   }
