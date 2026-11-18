@@ -335,16 +335,26 @@ html[data-theme="dark"] {
   margin-inline: auto;
 }
 
+.xq-stage-compact .xq-board-stage {
+  max-width: clamp(256px, min(100%, calc((100dvh - 284px - var(--xq-status-bar-top, 0px)) * 0.9)), 520px);
+}
+
 @media (max-height: 700px) and (max-width: 639px) {
   /* 针对微信小程序顶栏+底栏压缩后的紧凑视口或小屏手机（如 iPhone SE / 紧凑安卓屏）自动收敛棋盘高度 */
   .xq-board-stage {
     max-width: clamp(256px, min(100%, calc((100dvh - 216px) * 0.89)), 420px);
+  }
+  .xq-stage-compact .xq-board-stage {
+    max-width: clamp(244px, min(100%, calc((100dvh - 262px) * 0.89)), 390px);
   }
 }
 
 @media (min-width: 1024px) {
   .xq-board-stage {
     max-width: clamp(380px, min(540px, calc((100dvh - 210px) * 0.9)), 540px);
+  }
+  .xq-stage-compact .xq-board-stage {
+    max-width: clamp(360px, min(520px, calc((100dvh - 246px) * 0.9)), 520px);
   }
 }
 

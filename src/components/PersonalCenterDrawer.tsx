@@ -73,7 +73,7 @@ interface PersonalCenterDrawerProps {
   onLogout: () => void;
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
-  onOpenChallengeShortcut?: (target: 'daily' | 'mistakes') => void;
+  onOpenChallengeShortcut?: (target: 'daily' | 'mistakes' | 'repertoire') => void;
   onOpenStudioShortcut?: (target: 'archive') => void;
   onCheckIn: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
@@ -141,11 +141,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     if (digest.openingDrillsCount < 3) {
       return {
         title: '建立主修开局背谱树（防前 12 手吃亏）',
-        detail: '前往「拆棋复盘 · 多分支开局背谱」，盲练通关后支持一键续盘实战',
-        cta: '去拆棋背谱',
+        detail: '前往「专项特训 · 开局背谱」，盲练通关后支持一键续盘实战',
+        cta: '去练开局谱',
         onAction: () => {
           onClose();
-          onNavigateTab('opening');
+          if (onOpenChallengeShortcut) onOpenChallengeShortcut('repertoire');
+          else onNavigateTab('challenge');
         },
       };
     }

@@ -979,7 +979,7 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
   // ========== 通关即时结算画面（朱砂方印盖章礼 + 修业值激励） ==========
   if (summaryData) {
     return (
-      <div className="max-w-lg mx-auto py-3 sm:py-6 flex flex-col gap-4">
+      <div className="w-full min-w-0 max-w-lg mx-auto py-3 sm:py-6 flex flex-col gap-4">
         <div
           className="rounded-2xl border p-5 sm:p-6 xq-surface flex flex-col items-center text-center gap-4"
           style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -1081,7 +1081,7 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
   if (!activeQuestion) return null;
 
   return (
-    <div className="max-w-[580px] mx-auto flex flex-col gap-2 sm:gap-2.5">
+    <div className="w-full min-w-0 max-w-[580px] mx-auto flex flex-col gap-1.5 sm:gap-2.5 xq-stage-compact">
       {/* 顶部专注式闯关进度栏（退出 · 进度条 · 连击 · 红心体力） */}
       <div className="xq-board-stage flex items-center gap-2.5 min-h-[44px]">
         <button
@@ -1093,8 +1093,8 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
           <X className="w-4 h-4" />
         </button>
 
-        <div className="flex-1 flex flex-col gap-1">
-          <div className="flex items-center justify-between text-[11px] xq-text-muted font-mono-tabular">
+        <div className="flex-1 min-w-0 flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2 text-[11px] xq-text-muted font-mono-tabular">
             <span className="truncate">
               {isRescueDrill
                 ? '急救回血题 · 答对即回 +1 心继续'

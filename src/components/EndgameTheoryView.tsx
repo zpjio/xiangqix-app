@@ -330,9 +330,9 @@ export const EndgameTheoryView: React.FC<EndgameTheoryViewProps> = ({
 
   if (!selectedItem) {
     return (
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
+      <div className="w-full min-w-0 flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
+          <div className="min-w-0">
             <div className="text-sm font-bold font-serif-sc xq-text-primary flex items-center gap-2">
               <Target className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span>实用残局定式与攻守法门</span>
@@ -342,7 +342,7 @@ export const EndgameTheoryView: React.FC<EndgameTheoryViewProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto no-scrollbar max-w-full self-start sm:self-auto">
+          <div className="w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar max-w-full self-start sm:self-auto">
             <SegmentedTabs
               ariaLabel="残局定式分类"
               value={filter}
@@ -417,8 +417,8 @@ export const EndgameTheoryView: React.FC<EndgameTheoryViewProps> = ({
   const nextEndgame = activeIdx >= 0 && activeIdx + 1 < ENDGAME_THEORY_LIST.length ? ENDGAME_THEORY_LIST[activeIdx + 1] : null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
-      <div className="flex flex-col gap-2.5 sm:gap-3">
+    <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
+      <div className="min-w-0 flex flex-col gap-2.5 sm:gap-3">
         <BoardStageHeader
           backLabel="返回定式"
           onBack={() => setSelectedItem(null)}

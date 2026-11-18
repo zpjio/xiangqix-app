@@ -2349,12 +2349,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     <div
       className={
         isZenMode
-          ? 'max-w-[580px] mx-auto flex flex-col gap-2'
-          : 'grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-4 lg:gap-5 items-start'
+          ? 'w-full min-w-0 max-w-[580px] mx-auto flex flex-col gap-2'
+          : 'w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start'
       }
     >
       {/* 左侧主舞台：棋盘中心主义紧凑一屏 */}
-      <div className="flex flex-col gap-1 sm:gap-2">
+      <div className="min-w-0 flex flex-col gap-1 sm:gap-2">
         {/* 顶部模式与核心开关栏 */}
         <div className="xq-board-stage flex items-center justify-between gap-1.5">
           {!isZenMode ? (

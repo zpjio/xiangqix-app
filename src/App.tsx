@@ -15,7 +15,7 @@ import { PosterPreviewModal } from './components/ui/PosterPreviewModal';
 import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from './data/puzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
-import { normalizeHabitState } from './data/skillPath';
+import { grantHabitXp, normalizeHabitState } from './data/skillPath';
 
 const loadPlayWorkspace = () =>
   import('./components/PlayWorkspace').then((m) => ({ default: m.PlayWorkspace }));
@@ -165,7 +165,7 @@ export default function App() {
   const [dayKey, setDayKey] = useState(() => getLocalDateKey());
   const [challengeShortcut, setChallengeShortcut] = useState<{
     id: number;
-    target: 'daily' | 'mistakes' | 'onboarding' | 'path';
+    target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire';
   } | null>(null);
   const [studioShortcut, setStudioShortcut] = useState<{
     id: number;
@@ -421,7 +421,7 @@ export default function App() {
   );
 
   const handleOpenChallengeShortcut = useCallback(
-    (target: 'daily' | 'mistakes' | 'onboarding' | 'path') => {
+    (target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire') => {
       setChallengeShortcut({ id: Date.now(), target });
       setActiveTab('challenge');
     },
@@ -444,7 +444,7 @@ export default function App() {
   const handleJumpToRepertoire = useCallback(
     (payload: { repertoireId: string; branchIndex: number; cursorPly: number }) => {
       setOpeningQuickJump({ id: Date.now(), ...payload });
-      setActiveTab('opening');
+      setActiveTab('challenge');
     },
     []
   );
@@ -812,6 +812,8 @@ export default function App() {
   const handleUpdateRepertoireMastery = useCallback(
     (repertoireId: string, record: RepertoireMasteryRecord) => {
       const cur = progressRef.current;
+      const prevClearedCount = cur.repertoireMastery?.[repertoireId]?.clearedBranchKeys.length || 0;
+      const gainedNewBranch = record.clearedBranchKeys.length > prevClearedCount;
       const existingDrill = cur.openingDrills[repertoireId];
       const nextOpeningDrills =
         record.clearedBranchKeys.length > 0
@@ -825,8 +827,12 @@ export default function App() {
               },
             }
           : cur.openingDrills;
+      const nextHabit = gainedNewBranch
+        ? grantHabitXp(normalizeHabitState(cur.habitState, cur), 10, getLocalDateKey()).nextHabit
+        : cur.habitState;
       const nextProgress: UserProgress = {
         ...cur,
+        habitState: nextHabit,
         openingDrills: nextOpeningDrills,
         repertoireMastery: {
           ...(cur.repertoireMastery || {}),
@@ -1193,6 +1199,11 @@ export default function App() {
           onClearMysteryChallenge={() => setMysteryChallenge(null)}
           quickShortcut={challengeShortcut}
           onConsumeQuickShortcut={handleConsumeChallengeShortcut}
+          repertoireQuickJump={openingQuickJump}
+          onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
+          onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
+          onSaveCustomRepertoire={handleSaveCustomRepertoire}
+          onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
           onUpdateHabitState={handleUpdateHabitState}
           onSpendPointsForHabit={handleSpendPointsForHabit}
           onAwardHabitMilestonePoints={handleAwardHabitMilestonePoints}
@@ -1215,7 +1226,7 @@ export default function App() {
           onSendToAnalysis={(p) =>
             handleTransferToStudy({
               ...p,
-              title: '专项特训拆解',
+              title: p.title || '专项特训拆解',
               autoRunReview: false,
             })
           }
@@ -1268,11 +1279,8 @@ export default function App() {
               progress={progress}
               studyLoad={studyLoad}
               onConsumeStudyLoad={handleConsumeStudyLoad}
-              repertoireQuickJump={openingQuickJump}
-              onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
-              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
-              onSaveCustomRepertoire={handleSaveCustomRepertoire}
-              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
+              onJumpToRepertoire={handleJumpToRepertoire}
+              onOpenRepertoireLibrary={() => handleOpenChallengeShortcut('repertoire')}
               onAddMistakes={handleAddMistakes}
               onSaveGame={(p) => handleSaveGame({ ...p, source: p.source || 'study' })}
               onSendToPlay={(p) =>

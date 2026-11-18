@@ -327,9 +327,9 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
 
   if (!selectedDrill) {
     return (
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
+      <div className="w-full min-w-0 flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
+          <div className="min-w-0">
             <div className="text-sm font-bold font-serif-sc xq-text-primary flex items-center gap-2">
               <Brain className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span>盲棋记忆与读谱心算训练</span>
@@ -339,7 +339,7 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto no-scrollbar max-w-full self-start sm:self-auto">
+          <div className="w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar max-w-full self-start sm:self-auto">
             <SegmentedTabs
               ariaLabel="盲棋训练模式过滤"
               value={filter}
@@ -414,8 +414,8 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
       : lastMove;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
-      <div className="flex flex-col gap-2.5 sm:gap-3">
+    <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start xq-stage-compact">
+      <div className="min-w-0 flex flex-col gap-2.5 sm:gap-3">
         <BoardStageHeader
           backLabel="返回盲棋"
           onBack={() => setSelectedDrill(null)}

@@ -37,7 +37,8 @@ import {
   parseFen,
   STANDARD_FEN,
 } from '../utils/xiangqiRules';
-import { BoardActionDock, BoardActionItem, BoardStageHeader } from './ui/BoardStagePrimitives';
+import { BoardActionDock, BoardActionItem } from './ui/BoardStagePrimitives';
+import { BottomSheetModal } from './ui/BottomSheetModal';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, XiangqiBoard } from './XiangqiBoard';
 
@@ -51,9 +52,19 @@ interface ProRepertoireTrainerProps {
     cursorPly?: number;
   } | null;
   onConsumeQuickJump?: () => void;
+  onActiveTreeChange?: (active: boolean) => void;
   onUpdateMastery: (repertoireId: string, record: RepertoireMasteryRecord) => void;
   onSaveCustomRepertoire: (tree: ProRepertoireTree) => void;
   onDeleteCustomRepertoire: (id: string) => void;
+  onLoadIntoStudy?: (payload: {
+    baseFen: string;
+    movesIccs: string[];
+    currentPly: number;
+    flipped: boolean;
+    title: string;
+    redName: string;
+    blackName: string;
+  }) => void;
   onSendToPlay: (payload: {
     baseFen: string;
     movesIccs: string[];
@@ -72,15 +83,25 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
   progress,
   quickJump,
   onConsumeQuickJump,
+  onActiveTreeChange,
   onUpdateMastery,
   onSaveCustomRepertoire,
   onDeleteCustomRepertoire,
+  onLoadIntoStudy,
   onSendToPlay,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<RepertoireFilter>('all');
   const [selectedTree, setSelectedTree] = useState<ProRepertoireTree | null>(null);
   const [trainerMode, setTrainerMode] = useState<TrainerMode>('sequential');
   const [drillSide, setDrillSide] = useState<Camp>('red');
+  const [branchSheetOpen, setBranchSheetOpen] = useState(false);
+
+  useEffect(() => {
+    onActiveTreeChange?.(Boolean(selectedTree));
+    return () => {
+      onActiveTreeChange?.(false);
+    };
+  }, [selectedTree, onActiveTreeChange]);
 
   // 分支与游标状态
   const [branchIndex, setBranchIndex] = useState(0);
@@ -94,7 +115,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
   const [attemptsCount, setAttemptsCount] = useState(0);
   const [mistakesCount, setMistakesCount] = useState(0);
   const [sessionWeakNodes, setSessionWeakNodes] = useState<string[]>([]);
-  const [weakDrillIdx, setWeakDrillIdx] = useState(0);
+  const [, setWeakDrillIdx] = useState(0);
   const [feedback, setFeedback] = useState<{
     tone: 'ok' | 'warn' | 'done' | 'fork';
     text: string;
@@ -709,10 +730,10 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
     ];
 
     return (
-      <div className="flex flex-col gap-4 max-w-5xl mx-auto">
+      <div className="w-full min-w-0 flex flex-col gap-3.5 sm:gap-4">
         {/* 顶部进度摘要 + 导入自建背谱树（避免与父级「拆棋复盘」标题双重堆叠） */}
-        <section className="flex items-center justify-between gap-2 pt-0.5">
-          <p className="text-xs xq-text-secondary font-mono-tabular truncate">
+        <section className="w-full min-w-0 flex items-center justify-between gap-2 pt-0.5">
+          <p className="min-w-0 flex-1 text-xs xq-text-secondary font-mono-tabular truncate">
             已背熟 <strong className="xq-text-primary">{totalClearedBranches}/{totalBranchesCount}</strong> 条路线
             <span className="hidden sm:inline"> · 从入门定式到锦标赛多分支变着 · 分叉回退与随机抽考</span>
           </p>
@@ -723,7 +744,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
               setCreatorError(null);
               setCreatorOpen((v) => !v);
             }}
-            className="min-h-[38px] sm:min-h-[42px] px-3 sm:px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[42px] px-3 sm:px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FolderPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             <span>{creatorOpen ? '收起导入' : '导入自建谱'}</span>
@@ -733,21 +754,21 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
         {/* 自建/导入多分支 PGN 背谱树面板 */}
         {creatorOpen && (
           <section
-            className="rounded-2xl border p-4 sm:p-5 xq-elevated flex flex-col gap-3.5"
+            className="w-full min-w-0 rounded-2xl border p-3.5 sm:p-5 xq-elevated flex flex-col gap-3.5"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold font-serif-sc xq-text-primary">
                   创建 / 导入个人多分支背谱树
                 </h3>
-                <p className="text-xs xq-text-secondary mt-0.5">
-                  粘贴含 (变着) 与 {'{批注}'} 的中文纵线 PGN，或从「研社 · 珍藏」一键转入背谱库
+                <p className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
+                  粘贴含 (变着) 与 {'{批注}'} 的中文纵线 PGN，或从「局面编辑 · 我的珍藏」一键转入背谱库
                 </p>
               </div>
               {progress.savedGames.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] xq-text-muted">从珍藏调入：</span>
+                <div className="flex items-center gap-1.5 max-w-full overflow-x-auto no-scrollbar">
+                  <span className="text-[11px] xq-text-muted shrink-0">从珍藏调入：</span>
                   {progress.savedGames.slice(0, 3).map((g) => (
                     <button
                       key={g.id}
@@ -758,7 +779,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                           setCustomPgn(g.pgnText);
                         }
                       }}
-                      className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                      className="min-h-[38px] max-w-[160px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer truncate shrink-0"
                     >
                       {g.title}
                     </button>
@@ -773,7 +794,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
                 placeholder="谱库名称（如：五七炮进三兵飞刀谱）"
-                className="min-h-[42px] px-3 py-2 rounded-xl border text-xs xq-surface xq-text-primary"
+                className="w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border text-xs xq-surface xq-text-primary"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               />
               <input
@@ -781,11 +802,11 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                 value={customSubtitle}
                 onChange={(e) => setCustomSubtitle(e.target.value)}
                 placeholder="核心要点备注（选填）"
-                className="min-h-[42px] px-3 py-2 rounded-xl border text-xs xq-surface xq-text-primary"
+                className="w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border text-xs xq-surface xq-text-primary"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               />
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                <span className="text-xs xq-text-secondary whitespace-nowrap">主修方位</span>
+              <div className="min-w-0 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                <span className="text-xs xq-text-secondary whitespace-nowrap shrink-0">主修方位</span>
                 <SegmentedTabs
                   size="sm"
                   ariaLabel="自建谱主修方位"
@@ -804,7 +825,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
               onChange={(e) => setCustomPgn(e.target.value)}
               rows={6}
               placeholder="粘贴支持 (变着) 与 {解说} 的中文 PGN 棋谱..."
-              className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-surface xq-text-primary leading-relaxed"
+              className="w-full min-w-0 p-3 rounded-xl border text-xs font-mono-tech xq-surface xq-text-primary leading-relaxed"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             />
 
@@ -814,7 +835,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-end gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => setCreatorOpen(false)}
@@ -834,8 +855,8 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
           </section>
         )}
 
-        {/* 谱库分类过滤 */}
-        <div className="overflow-x-auto no-scrollbar pb-0.5">
+        {/* 谱库分类过滤（严格限制于当前视口宽度内横向滚动，杜绝撑宽整页） */}
+        <div className="w-full min-w-0 overflow-x-auto no-scrollbar pb-0.5">
           <SegmentedTabs
             ariaLabel="多分支谱库分类筛选"
             value={categoryFilter}
@@ -845,7 +866,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
         </div>
 
         {/* 谱库卡片网格 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="w-full min-w-0 grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {visiblePreparedRepertoires.map(({ tree, treeBranches }) => {
             const legacyDrill = progress.openingDrills?.[tree.id];
             const m: RepertoireMasteryRecord | undefined =
@@ -867,12 +888,12 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
             return (
               <div
                 key={tree.id}
-                className="xq-card-virtual rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col justify-between gap-3.5 transition-colors hover:border-[var(--xq-border-strong)]"
+                className="min-w-0 xq-card-virtual rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col justify-between gap-3.5 transition-colors hover:border-[var(--xq-border-strong)]"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-base font-bold font-serif-sc xq-text-primary leading-snug">
+                    <h3 className="min-w-0 text-base font-bold font-serif-sc xq-text-primary leading-snug">
                       {tree.title}
                     </h3>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -884,7 +905,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                           type="button"
                           onClick={() => onDeleteCustomRepertoire(tree.id)}
                           aria-label="删除自建谱"
-                          className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg xq-btn-secondary cursor-pointer"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg xq-btn-secondary cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -893,15 +914,15 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                   </div>
 
                   {/* 零胶囊纯文本元数据 */}
-                  <div className="text-xs xq-text-muted mt-1 font-mono-tabular">
+                  <div className="text-xs xq-text-muted mt-1 font-mono-tabular flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
                     <span>{tree.category}</span>
-                    <span aria-hidden="true"> · </span>
+                    <span aria-hidden="true">·</span>
                     <span>{tree.difficulty}</span>
-                    <span aria-hidden="true"> · </span>
+                    <span aria-hidden="true">·</span>
                     <span style={{ color: tree.recommendedCamp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}>
                       {tree.recommendedCamp === 'red' ? '推荐执红' : '推荐执黑'}
                     </span>
-                    <span aria-hidden="true"> · </span>
+                    <span aria-hidden="true">·</span>
                     <span>共 {treeBranches.length} 条分支</span>
                   </div>
 
@@ -916,7 +937,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                           <span className="xq-text-secondary truncate">
                             {b.branchIndex === 0 ? '主线' : `⎇ 分支${b.branchIndex}`} · {b.forkMoveNotation}
                           </span>
-                          <span style={{ color: isDone ? 'var(--xq-accent-jade)' : 'var(--xq-text-muted)' }}>
+                          <span className="shrink-0" style={{ color: isDone ? 'var(--xq-accent-jade)' : 'var(--xq-text-muted)' }}>
                             {isDone ? '已背熟' : `${b.nodeIds.length}手`}
                           </span>
                         </div>
@@ -925,14 +946,14 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  <div className="flex items-center justify-between text-[11px] font-mono-tabular xq-text-muted">
-                    <span>
+                <div className="min-w-0 flex flex-col gap-2 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular xq-text-muted">
+                    <span className="truncate">
                       已背熟分支 <strong className="xq-text-primary">{clearedCount}/{treeBranches.length}</strong>
                       {m && m.bestAccuracy > 0 ? ` · 最佳准确率 ${m.bestAccuracy}%` : ''}
                     </span>
                     {weakCount > 0 && (
-                      <span style={{ color: 'var(--xq-eval-red)' }}>待消卡点 {weakCount} 处</span>
+                      <span className="shrink-0" style={{ color: 'var(--xq-eval-red)' }}>待消卡点 {weakCount} 处</span>
                     )}
                   </div>
 
@@ -940,18 +961,18 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                     <button
                       type="button"
                       onClick={() => openRepertoireTree(tree, 'explore')}
-                      className="min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      className="min-w-0 min-h-[44px] px-2.5 sm:px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                      <span>分支图谱精讲</span>
+                      <span className="truncate">分支图谱精讲</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => openRepertoireTree(tree, 'sequential')}
-                      className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      className="min-w-0 min-h-[44px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <GitBranch className="w-3.5 h-3.5 shrink-0" />
-                      <span>多分支背谱特训</span>
+                      <span className="truncate">多分支背谱特训</span>
                     </button>
                   </div>
                 </div>
@@ -965,7 +986,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
             <button
               type="button"
               onClick={() => setVisibleCount((prev) => prev + 16)}
-              className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+              className="min-h-[44px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
             >
               展开更多谱库（剩余 {filteredPreparedRepertoires.length - visibleCount} 套）
             </button>
@@ -1065,52 +1086,297 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
           },
         ];
 
+  const handleChangeTrainerMode = (mode: TrainerMode) => {
+    if (mode === 'weak-nodes') {
+      if (combinedWeakNodeIds.length > 0) {
+        startWeakNodesMode();
+      } else {
+        setTrainerMode('sequential');
+        setFeedback({ tone: 'ok', text: '当前暂无易错卡点记录，可先进行遍历背谱或随机抽考。' });
+      }
+      return;
+    }
+    setTrainerMode(mode);
+    setCursorPly(0);
+    setSelectedSq(null);
+    setShowHintArrow(false);
+    if (mode === 'random-exam') {
+      const randIdx = Math.floor(Math.random() * Math.max(1, branches.length));
+      setBranchIndex(randIdx);
+      setFeedback({
+        tone: 'ok',
+        text: '实战随机抽考已启动：对手将在分叉点随机变招，请凭记忆沉着应对！',
+      });
+    } else {
+      setFeedback(null);
+    }
+  };
+
+  const renderBranchConsoleContent = (closeSheetOnSelect = false) => (
+    <div className="flex flex-col gap-3.5 min-w-0">
+      <div className="min-w-0">
+        <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">{selectedTree.title}</h2>
+        <div className="text-xs xq-text-muted mt-0.5 font-mono-tabular truncate">
+          {trainerMode === 'random-exam' && !branchFinished
+            ? `实战随机抽考中 · 当前第 ${cursorPly} 手`
+            : `${activeBranch?.label || '主线'} · 进度 ${cursorPly}/${activeBranch?.nodeIds.length || 0} 手`}
+        </div>
+      </div>
+
+      {/* 配置性开关 */}
+      <div className="grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setSmartForkRewind((v) => !v)}
+          className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+            smartForkRewind ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+          }`}
+        >
+          <GitBranch className="w-3.5 h-3.5 shrink-0" />
+          <span>回退 {smartForkRewind ? '开' : '关'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setBlindMask((v) => !v)}
+          className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+            blindMask ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+          }`}
+        >
+          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+          <span>盲算 {blindMask ? '开' : '关'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const nextSide: Camp = drillSide === 'red' ? 'black' : 'red';
+            setDrillSide(nextSide);
+            setCursorPly(0);
+            setSelectedSq(null);
+          }}
+          className="min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center whitespace-nowrap cursor-pointer"
+        >
+          <span>{drillSide === 'red' ? '执红视角' : '执黑视角'}</span>
+        </button>
+      </div>
+
+      {/* 分支树导航图谱（支持一键切分支或跳至分叉点） */}
+      <div className="flex flex-col gap-1.5 min-w-0">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold xq-text-secondary truncate">多分支变着树 ({branches.length} 条路线)</span>
+          <span className="font-mono-tabular text-[11px] xq-text-muted shrink-0">
+            准确率 {attemptsCount === 0 ? 100 : Math.max(0, Math.round(((attemptsCount - mistakesCount) / attemptsCount) * 100))}%
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-0.5">
+          {branches.map((b, idx) => {
+            const isCur = idx === branchIndex;
+            const isCleared = activeMastery.clearedBranchKeys.includes(b.branchKey);
+            return (
+              <div
+                key={b.branchKey}
+                className={`p-2.5 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors xq-elevated ${
+                  isCur ? 'ring-1 ring-[var(--xq-accent-gold)]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    jumpToBranch(idx, false);
+                    if (closeSheetOnSelect) setBranchSheetOpen(false);
+                  }}
+                  className="flex-1 min-w-0 text-left cursor-pointer"
+                >
+                  <div className="font-semibold xq-text-primary truncate">
+                    {trainerMode === 'random-exam' && !branchFinished && isCur
+                      ? '随机盲考路线（完赛揭晓）'
+                      : b.label}
+                  </div>
+                  <div className="text-[11px] xq-text-muted font-mono-tabular mt-0.5 truncate">
+                    {b.forkPly > 0 ? `⎇ 自第 ${b.forkPly} 手分叉 · 共 ${b.nodeIds.length} 手` : `主干全长 ${b.nodeIds.length} 手`}
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {b.forkPly > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        jumpToBranch(idx, true);
+                        if (closeSheetOnSelect) setBranchSheetOpen(false);
+                      }}
+                      title="直接跳至该分支的分叉点开始背谱"
+                      className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      从分叉背
+                    </button>
+                  )}
+                  <span
+                    className="text-[11px] font-mono-tabular font-semibold whitespace-nowrap"
+                    style={{
+                      color: isCleared
+                        ? 'var(--xq-accent-jade)'
+                        : isCur
+                        ? 'var(--xq-accent-gold)'
+                        : 'var(--xq-text-muted)',
+                    }}
+                  >
+                    {isCleared ? '已背熟' : isCur ? '当前' : '待背'}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {trainerMode === 'explore' && activeBranch && parsedStudy && (
+        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          {activeBranch.nodeIds.map((nid, idx) => {
+            const nd = parsedStudy.nodes[nid];
+            if (!nd) return null;
+            const isCur = cursorPly === idx + 1;
+            const isFork = idx === activeBranch.forkPly && activeBranch.forkPly > 0;
+            const isWeak = combinedWeakNodeIds.includes(nid);
+            return (
+              <button
+                key={nid}
+                type="button"
+                onClick={() => {
+                  setCursorPly(idx + 1);
+                  if (closeSheetOnSelect) setBranchSheetOpen(false);
+                }}
+                className={`min-h-[38px] px-2.5 rounded-lg text-xs font-serif-sc cursor-pointer whitespace-nowrap ${
+                  isCur ? 'xq-btn-primary font-semibold' : 'xq-elevated xq-text-primary'
+                }`}
+              >
+                {idx + 1}.{nd.notation}
+                {isFork ? ' ⎇' : ''}
+                {isWeak ? ' !' : ''}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 底部审局与实战衔接区 */}
+      <div className="pt-2.5 border-t grid grid-cols-1 sm:grid-cols-2 gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <button
+          type="button"
+          onClick={() => {
+            if (!parsedStudy || !activeBranch) return;
+            const sliceIds = activeBranch.nodeIds.slice(0, cursorPly > 0 ? cursorPly : activeBranch.nodeIds.length);
+            const movesIccs = sliceIds.map((id) => parsedStudy.nodes[id]?.iccs).filter(Boolean);
+            setBranchSheetOpen(false);
+            if (onLoadIntoStudy) {
+              onLoadIntoStudy({
+                baseFen: parsedStudy.baseFen,
+                movesIccs,
+                currentPly: movesIccs.length,
+                flipped: drillSide === 'black',
+                title: `${selectedTree.title} · ${activeBranch.label}`,
+                redName: `${selectedTree.title}·红`,
+                blackName: `${selectedTree.title}·黑`,
+              });
+            } else {
+              onSendToPlay({
+                baseFen: parsedStudy.baseFen,
+                movesIccs,
+                redName: `${selectedTree.title}·红`,
+                blackName: `${selectedTree.title}·黑`,
+                opponentMode: 'local-pvp',
+                enableAnalysis: true,
+              });
+            }
+          }}
+          className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+        >
+          <Target className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          <span>送入拆棋审局</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!parsedStudy || !activeBranch) return;
+            const sliceIds = activeBranch.nodeIds.slice(0, cursorPly > 0 ? cursorPly : activeBranch.nodeIds.length);
+            const movesIccs = sliceIds.map((id) => parsedStudy.nodes[id]?.iccs).filter(Boolean);
+            setBranchSheetOpen(false);
+            onSendToPlay({
+              baseFen: parsedStudy.baseFen,
+              movesIccs,
+              redName: drillSide === 'red' ? '我方（红）' : '象棋X 锦标赛陪练',
+              blackName: drillSide === 'black' ? '我方（黑）' : '象棋X 锦标赛陪练',
+              opponentMode: 'ai',
+              enableAnalysis: false,
+            });
+          }}
+          className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+        >
+          <Play className="w-4 h-4 shrink-0" />
+          <span>接此分支实战</span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
-      {/* 左侧 4 层统一棋盘舞台 */}
-      <div className="flex flex-col gap-2.5 sm:gap-3">
-        <BoardStageHeader
-          backLabel="返回谱库"
-          onBack={() => setSelectedTree(null)}
-          rightSlot={
-            <SegmentedTabs
-              size="sm"
-              ariaLabel="背谱训练模式切换"
-              value={trainerMode}
-              onChange={(mode) => {
-                if (mode === 'weak-nodes') {
-                  if (combinedWeakNodeIds.length > 0) {
-                    startWeakNodesMode();
-                  } else {
-                    setTrainerMode('sequential');
-                    setFeedback({ tone: 'ok', text: '当前暂无易错卡点记录，可先进行遍历背谱或随机抽考。' });
-                  }
-                  return;
-                }
-                setTrainerMode(mode);
-                setCursorPly(0);
-                setSelectedSq(null);
-                setShowHintArrow(false);
-                if (mode === 'random-exam') {
-                  const randIdx = Math.floor(Math.random() * Math.max(1, branches.length));
-                  setBranchIndex(randIdx);
-                  setFeedback({
-                    tone: 'ok',
-                    text: '实战随机抽考已启动：对手将在分叉点随机变招，请凭记忆沉着应对！',
-                  });
-                } else {
-                  setFeedback(null);
-                }
-              }}
-              items={[
-                { id: 'explore', label: '图谱精讲' },
-                { id: 'sequential', label: '遍历背谱' },
-                { id: 'random-exam', label: '随机抽考' },
-                { id: 'weak-nodes', label: `卡点 (${combinedWeakNodeIds.length})` },
-              ]}
-            />
-          }
-        />
+    <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-5 items-start xq-stage-compact">
+      {/* 左侧 7 列统一棋盘舞台（移动端一屏紧凑呈现，桌面端与拆棋审局严格同构） */}
+      <div className="lg:col-span-7 min-w-0 flex flex-col gap-1.5 sm:gap-2.5">
+        {/* 第一行：返回谱库 + 当前谱名与步数 + 移动端路线/偏好抽屉入口 */}
+        <div className="xq-board-stage flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setBranchSheetOpen(false);
+              setSelectedTree(null);
+            }}
+            className="min-h-[42px] px-2.5 sm:px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4 shrink-0" />
+            <span>返回谱库</span>
+          </button>
+
+          <div className="min-w-0 flex-1 text-center lg:text-right px-1">
+            <div className="text-xs sm:text-sm font-serif-sc font-bold xq-text-primary truncate">
+              {selectedTree.title}
+            </div>
+            <div className="text-[11px] font-mono-tabular xq-text-muted truncate">
+              {trainerMode === 'random-exam' && !branchFinished
+                ? `随机盲考 · 第 ${cursorPly} 手`
+                : `${activeBranch?.label || '主线'} · ${cursorPly}/${activeBranch?.nodeIds.length || 0}手`}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setBranchSheetOpen(true)}
+            className="lg:hidden min-h-[42px] px-2.5 rounded-xl xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+            <span className="font-mono-tabular">路线 ({branches.length})</span>
+          </button>
+        </div>
+
+        {/* 第二行：全宽等分 4 态训练模式切换（零横向裁切、零双排挤压） */}
+        <div className="xq-board-stage">
+          <SegmentedTabs
+            fullWidth
+            size="sm"
+            ariaLabel="背谱训练模式切换"
+            value={trainerMode}
+            onChange={handleChangeTrainerMode}
+            items={[
+              { id: 'explore', label: '图谱精讲' },
+              { id: 'sequential', label: '遍历背谱' },
+              { id: 'random-exam', label: '随机抽考' },
+              { id: 'weak-nodes', label: `卡点(${combinedWeakNodeIds.length})` },
+            ]}
+          />
+        </div>
 
         <XiangqiBoard
           board={board}
@@ -1132,7 +1398,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
 
         {/* Layer 3 · 提示与反馈槽（实时反馈 / 布局要旨直接紧贴棋盘下方） */}
         <div
-          className="xq-board-stage p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2"
+          className="xq-board-stage px-3 py-2 sm:p-3 rounded-xl border text-xs leading-snug sm:leading-relaxed flex items-start gap-2"
           style={{
             backgroundColor:
               feedback?.tone === 'warn' ? 'var(--xq-radar-warn-bg)' : 'var(--xq-bg-elevated)',
@@ -1157,7 +1423,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
           {feedback?.tone === 'warn' && <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
           {feedback?.tone === 'done' && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />}
           {feedback?.tone === 'fork' && <GitBranch className="w-4 h-4 shrink-0 mt-0.5" />}
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 line-clamp-2 sm:line-clamp-none">
             {feedback ? (
               <span className="font-medium">{feedback.text}</span>
             ) : !blindMask || trainerMode === 'explore' || branchFinished ? (
@@ -1181,196 +1447,27 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
         <BoardActionDock items={dockItems} columns={4} />
       </div>
 
-      {/* 右侧分支树图谱与训练偏好控制台 */}
-      <aside className="flex flex-col gap-3">
+      {/* 桌面端右侧 5 列：分支树图谱与训练偏好常驻控制台 (>=1024px) */}
+      <aside className="hidden lg:flex lg:col-span-5 min-w-0 flex-col gap-3">
         <div
-          className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3.5"
+          className="rounded-2xl border p-4 sm:p-5 xq-surface"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <div>
-            <h2 className="text-base font-bold font-serif-sc xq-text-primary">{selectedTree.title}</h2>
-            <div className="text-xs xq-text-muted mt-0.5 font-mono-tabular">
-              {trainerMode === 'random-exam' && !branchFinished
-                ? `实战随机抽考中 · 当前第 ${cursorPly} 手`
-                : `${activeBranch?.label || '主线'} · 进度 ${cursorPly}/${activeBranch?.nodeIds.length || 0} 手`}
-            </div>
-          </div>
-
-          {/* 配置性开关从底部高频区剥离至控制台顶部 */}
-          <div className="grid grid-cols-3 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSmartForkRewind((v) => !v)}
-              className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
-                smartForkRewind ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
-              }`}
-            >
-              <GitBranch className="w-3.5 h-3.5 shrink-0" />
-              <span>回退 {smartForkRewind ? '开' : '关'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setBlindMask((v) => !v)}
-              className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
-                blindMask ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
-              }`}
-            >
-              <EyeOff className="w-3.5 h-3.5 shrink-0" />
-              <span>盲算 {blindMask ? '开' : '关'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const nextSide: Camp = drillSide === 'red' ? 'black' : 'red';
-                setDrillSide(nextSide);
-                setCursorPly(0);
-                setSelectedSq(null);
-              }}
-              className="min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center whitespace-nowrap cursor-pointer"
-            >
-              <span>{drillSide === 'red' ? '执红视角' : '执黑视角'}</span>
-            </button>
-          </div>
-
-          {/* 分支树导航图谱（支持一键切分支或跳至分叉点） */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold xq-text-secondary">多分支变着树导航 ({branches.length} 条路线)</span>
-              <span className="font-mono-tabular text-[11px] xq-text-muted">
-                准确率 {attemptsCount === 0 ? 100 : Math.max(0, Math.round(((attemptsCount - mistakesCount) / attemptsCount) * 100))}%
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5">
-              {branches.map((b, idx) => {
-                const isCur = idx === branchIndex;
-                const isCleared = activeMastery.clearedBranchKeys.includes(b.branchKey);
-                return (
-                  <div
-                    key={b.branchKey}
-                    className={`p-2.5 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors xq-elevated ${
-                      isCur ? 'ring-1 ring-[var(--xq-accent-gold)]' : 'opacity-90 hover:opacity-100'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => jumpToBranch(idx, false)}
-                      className="flex-1 min-w-0 text-left cursor-pointer"
-                    >
-                      <div className="font-semibold xq-text-primary truncate">
-                        {trainerMode === 'random-exam' && !branchFinished && isCur
-                          ? '随机盲考路线（完赛揭晓）'
-                          : b.label}
-                      </div>
-                      <div className="text-[11px] xq-text-muted font-mono-tabular mt-0.5">
-                        {b.forkPly > 0 ? `⎇ 自第 ${b.forkPly} 手分叉 · 共 ${b.nodeIds.length} 手` : `主干全长 ${b.nodeIds.length} 手`}
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {b.forkPly > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => jumpToBranch(idx, true)}
-                          title="直接跳至该分支的分叉点开始背谱"
-                          className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
-                        >
-                          从分叉背
-                        </button>
-                      )}
-                      <span
-                        className="text-[11px] font-mono-tabular font-semibold whitespace-nowrap"
-                        style={{
-                          color: isCleared
-                            ? 'var(--xq-accent-jade)'
-                            : isCur
-                            ? 'var(--xq-accent-gold)'
-                            : 'var(--xq-text-muted)',
-                        }}
-                      >
-                        {isCleared ? '已背熟' : isCur ? '当前' : '待背'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {trainerMode === 'explore' && activeBranch && parsedStudy && (
-            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pt-1 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              {activeBranch.nodeIds.map((nid, idx) => {
-                const nd = parsedStudy.nodes[nid];
-                if (!nd) return null;
-                const isCur = cursorPly === idx + 1;
-                const isFork = idx === activeBranch.forkPly && activeBranch.forkPly > 0;
-                const isWeak = combinedWeakNodeIds.includes(nid);
-                return (
-                  <button
-                    key={nid}
-                    type="button"
-                    onClick={() => setCursorPly(idx + 1)}
-                    className={`min-h-[40px] px-2.5 rounded-lg text-xs font-serif-sc cursor-pointer whitespace-nowrap ${
-                      isCur ? 'xq-btn-primary font-semibold' : 'xq-elevated xq-text-primary'
-                    }`}
-                  >
-                    {idx + 1}.{nd.notation}
-                    {isFork ? ' ⎇' : ''}
-                    {isWeak ? ' !' : ''}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* 底部实战衔接区 */}
-          <div className="pt-2.5 border-t grid grid-cols-1 sm:grid-cols-2 gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-            <button
-              type="button"
-              onClick={() => {
-                if (!parsedStudy || !activeBranch) return;
-                const sliceIds = activeBranch.nodeIds.slice(0, cursorPly > 0 ? cursorPly : activeBranch.nodeIds.length);
-                const movesIccs = sliceIds.map((id) => parsedStudy.nodes[id]?.iccs).filter(Boolean);
-                onSendToPlay({
-                  baseFen: parsedStudy.baseFen,
-                  movesIccs,
-                  redName: `${selectedTree.title}·红`,
-                  blackName: `${selectedTree.title}·黑`,
-                  opponentMode: 'local-pvp',
-                  enableAnalysis: true,
-                });
-              }}
-              className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Target className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>送入引擎深度拆解</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (!parsedStudy || !activeBranch) return;
-                const sliceIds = activeBranch.nodeIds.slice(0, cursorPly > 0 ? cursorPly : activeBranch.nodeIds.length);
-                const movesIccs = sliceIds.map((id) => parsedStudy.nodes[id]?.iccs).filter(Boolean);
-                onSendToPlay({
-                  baseFen: parsedStudy.baseFen,
-                  movesIccs,
-                  redName: '我方',
-                  blackName: '象棋X 锦标赛陪练',
-                  opponentMode: 'ai',
-                  enableAnalysis: false,
-                });
-              }}
-              className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Play className="w-4 h-4 shrink-0" />
-              <span>接此分支与 AI 实战</span>
-            </button>
-          </div>
+          {renderBranchConsoleContent(false)}
         </div>
       </aside>
+
+      {/* 移动端上拉抽屉：多分支路线树、视角盲算开关与审局/实战衔接 */}
+      <BottomSheetModal
+        open={branchSheetOpen}
+        onClose={() => setBranchSheetOpen(false)}
+        mobileOnly
+        title="多分支路线与背谱设置"
+        titleIcon={<GitBranch className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
+        closeLabel="收起面板"
+      >
+        {renderBranchConsoleContent(true)}
+      </BottomSheetModal>
     </div>
   );
 };

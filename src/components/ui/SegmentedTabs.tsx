@@ -25,14 +25,18 @@ export function SegmentedTabs<T extends string>({
 }: SegmentedTabsProps<T>) {
   const btnHeight =
     size === 'sm'
-      ? 'min-h-[40px] sm:min-h-[34px] px-2.5 text-xs'
-      : 'min-h-[44px] sm:min-h-[38px] px-3 text-xs';
+      ? `min-h-[40px] sm:min-h-[34px] ${fullWidth ? 'px-1.5 sm:px-2.5' : 'px-2.5'} text-xs`
+      : `min-h-[44px] sm:min-h-[38px] ${fullWidth ? 'px-2 sm:px-3' : 'px-3'} text-xs`;
 
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`${fullWidth ? 'grid' : 'inline-flex max-w-full overflow-x-auto no-scrollbar'} p-0.5 sm:p-1 rounded-xl border gap-0.5`}
+      className={`${
+        fullWidth
+          ? 'grid w-full min-w-0'
+          : 'inline-flex min-w-0 max-w-full overflow-x-auto no-scrollbar'
+      } p-0.5 sm:p-1 rounded-xl border gap-0.5`}
       style={{
         backgroundColor: 'var(--xq-bg-canvas)',
         borderColor: 'var(--xq-border-subtle)',
@@ -48,12 +52,16 @@ export function SegmentedTabs<T extends string>({
             type="button"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`${btnHeight} rounded-lg font-medium whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] ${
-              active ? 'xq-elevated font-semibold shadow-xs xq-text-primary' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
+            className={`${btnHeight} rounded-lg font-medium whitespace-nowrap ${
+              fullWidth ? 'min-w-0' : 'shrink-0'
+            } flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] ${
+              active
+                ? 'xq-elevated font-semibold shadow-xs xq-text-primary'
+                : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
             }`}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span className={fullWidth ? 'truncate' : ''}>{item.label}</span>
           </button>
         );
       })}

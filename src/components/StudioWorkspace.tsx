@@ -561,9 +561,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   );
 
   return (
-    <div className="flex flex-col gap-4 max-w-6xl mx-auto">
+    <div className="w-full min-w-0 flex flex-col gap-4 max-w-6xl mx-auto">
       {/* 顶部子导航（对齐桌面版「局面编辑」工作台，移动端单行紧凑） */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
         <div className="min-w-0">
           <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary">局面编辑</h1>
           <p className="hidden sm:block text-xs xq-text-secondary mt-0.5">
@@ -571,7 +571,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </p>
         </div>
 
-        <div className="overflow-x-auto no-scrollbar max-w-full">
+        <div className="w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar max-w-full">
           <SegmentedTabs
             ariaLabel="局面编辑标签切换"
             value={subTab}
@@ -587,8 +587,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
       {/* 子标签 1：自由摆盘 */}
       {subTab === 'setup' && (
-        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-3 lg:gap-4 items-start">
-          <div className="w-full lg:col-span-7 flex flex-col gap-1.5">
+        <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-3 lg:gap-4 items-start">
+          <div className="w-full min-w-0 lg:col-span-7 flex flex-col gap-1.5">
             <XiangqiBoard
               board={setupBoard}
               flipped={flipped}
@@ -607,7 +607,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             </div>
           </div>
 
-          <aside className="w-full lg:col-span-5 flex flex-col gap-2.5 sm:gap-3">
+          <aside className="w-full min-w-0 lg:col-span-5 flex flex-col gap-2.5 sm:gap-3">
             <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold xq-text-secondary">

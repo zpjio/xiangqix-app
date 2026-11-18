@@ -44,13 +44,16 @@ import {
   STREAK_FREEZE_COST_POINTS,
   WEEKLY_LEAGUE_TIERS,
 } from '../data/skillPath';
+import { ALL_BUILTIN_REPERTOIRE_TREES } from '../data/proRepertoires';
 import { TACTIC_ENCYCLOPEDIA } from '../data/tacticEncyclopedia';
 import {
   Camp,
   DifficultyLevel,
   MistakePuzzleItem,
   Piece,
+  ProRepertoireTree,
   PuzzleChallenge,
+  RepertoireMasteryRecord,
   TrainingHabitState,
   UserPreferences,
   UserProgress,
@@ -98,6 +101,8 @@ const loadBlindfoldTrainView = () =>
   import('./BlindfoldTrainView').then((m) => ({ default: m.BlindfoldTrainView }));
 const loadOnboardingStage = () =>
   import('./OnboardingStage').then((m) => ({ default: m.OnboardingStage }));
+const loadProRepertoireTrainer = () =>
+  import('./ProRepertoireTrainer').then((m) => ({ default: m.ProRepertoireTrainer }));
 const loadShareChallengeModal = () =>
   import('./ShareChallengeModal').then((m) => ({ default: m.ShareChallengeModal }));
 
@@ -105,6 +110,7 @@ const TacticEncyclopediaView = lazy(loadTacticEncyclopediaView);
 const EndgameTheoryView = lazy(loadEndgameTheoryView);
 const BlindfoldTrainView = lazy(loadBlindfoldTrainView);
 const OnboardingStage = lazy(loadOnboardingStage);
+const ProRepertoireTrainer = lazy(loadProRepertoireTrainer);
 const ShareChallengeModal = lazy(loadShareChallengeModal);
 
 interface ChallengeWorkspaceProps {
@@ -114,8 +120,21 @@ interface ChallengeWorkspaceProps {
   userSealChar?: string;
   mysteryChallenge?: DuelSharePayload | null;
   onClearMysteryChallenge?: () => void;
-  quickShortcut?: { id: number; target: 'daily' | 'mistakes' | 'onboarding' | 'path' } | null;
+  quickShortcut?: {
+    id: number;
+    target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire';
+  } | null;
   onConsumeQuickShortcut?: () => void;
+  repertoireQuickJump?: {
+    id: number;
+    repertoireId: string;
+    branchIndex?: number;
+    cursorPly?: number;
+  } | null;
+  onConsumeRepertoireQuickJump?: () => void;
+  onUpdateRepertoireMastery: (repertoireId: string, record: RepertoireMasteryRecord) => void;
+  onSaveCustomRepertoire: (tree: ProRepertoireTree) => void;
+  onDeleteCustomRepertoire: (id: string) => void;
   onUpdateHabitState?: (updater: (prev: TrainingHabitState) => TrainingHabitState) => void;
   onSpendPointsForHabit?: (
     action: 'buy_streak_freeze' | 'buy_heart_refill',
@@ -153,7 +172,15 @@ interface ChallengeWorkspaceProps {
     exemptReason?: string;
     customTitle?: string;
   }) => boolean;
-  onSendToAnalysis: (payload: { baseFen: string; movesIccs: string[]; redName: string; blackName: string }) => void;
+  onSendToAnalysis: (payload: {
+    baseFen: string;
+    movesIccs: string[];
+    currentPly?: number;
+    flipped?: boolean;
+    title?: string;
+    redName: string;
+    blackName: string;
+  }) => void;
   onGoToPlay?: () => void;
   onStartGraduationMatch?: () => void;
 }
@@ -201,6 +228,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onClearMysteryChallenge,
   quickShortcut,
   onConsumeQuickShortcut,
+  repertoireQuickJump,
+  onConsumeRepertoireQuickJump,
+  onUpdateRepertoireMastery,
+  onSaveCustomRepertoire,
+  onDeleteCustomRepertoire,
   onUpdateHabitState,
   onSpendPointsForHabit,
   onAwardHabitMilestonePoints,
@@ -220,9 +252,16 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onStartGraduationMatch,
 }) => {
   const [hubTab, setHubTab] = useState<'path' | 'refill' | 'league' | 'library'>('path');
-  const [freeLibMode, setFreeLibMode] = useState<'ancient' | 'tactics' | 'endgame' | 'blindfold' | 'onboarding'>(
-    'ancient'
-  );
+  const [freeLibMode, setFreeLibMode] = useState<
+    'repertoire' | 'tactics' | 'endgame' | 'ancient' | 'blindfold' | 'onboarding'
+  >('repertoire');
+  const [isDrillingRepertoire, setIsDrillingRepertoire] = useState(false);
+  const [localRepJump, setLocalRepJump] = useState<{
+    id: number;
+    repertoireId: string;
+    branchIndex?: number;
+    cursorPly?: number;
+  } | null>(null);
   const [activeRunnerSession, setActiveRunnerSession] = useState<{
     mode: 'node' | 'heart-refill';
     chapter?: SkillPathChapter;
@@ -287,6 +326,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
   const solvedCount = Object.keys(progress.solvedPuzzles).length;
   const onboardingDoneCount = Object.keys(progress.onboardingCompleted || {}).length;
+  const totalRepertoireCount = ALL_BUILTIN_REPERTOIRE_TREES.length + (progress.customRepertoires?.length || 0);
+  const clearedRepertoireCount = Object.keys(progress.openingDrills || {}).length;
   const totalCount = PUZZLE_CHALLENGES.length;
   const solvedPct = Math.round((solvedCount / totalCount) * 100);
 
@@ -627,6 +668,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           questions: pendingNode.questions,
         });
       }
+    } else if (quickShortcut.target === 'repertoire') {
+      setSelectedPuzzle(null);
+      setSelectedMistake(null);
+      setHubTab('library');
+      setFreeLibMode('repertoire');
     } else if (quickShortcut.target === 'path') {
       setSelectedPuzzle(null);
       setSelectedMistake(null);
@@ -638,6 +684,19 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     }
     onConsumeQuickShortcut?.();
   }, [quickShortcut, clearStreakTimer, loadPuzzle, todayInfo.puzzle, onConsumeQuickShortcut, habit.clearedNodes, habit.hearts]);
+
+  useEffect(() => {
+    if (!repertoireQuickJump) return;
+    clearStreakTimer();
+    setStreakState(null);
+    setActiveRunnerSession(null);
+    setSelectedPuzzle(null);
+    setSelectedMistake(null);
+    setLocalRepJump(repertoireQuickJump);
+    setHubTab('library');
+    setFreeLibMode('repertoire');
+    onConsumeRepertoireQuickJump?.();
+  }, [repertoireQuickJump, clearStreakTimer, onConsumeRepertoireQuickJump]);
 
   const loadMistake = useCallback(
     (item: MistakePuzzleItem) => {
@@ -970,7 +1029,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       if (iccs === selectedMistake.bestMoveIccs) {
         setSolvedNow(true);
         setSealDismissed(false);
-        setStatusMessage(`精准命中正着「${selectedMistake.bestMoveNotation}」！已推进复习间隔`);
+        updateHabit((prev) => {
+          const restored = Math.min(prev.maxHearts, prev.hearts + 1);
+          return grantHabitXp({ ...prev, hearts: restored }, 8, getLocalDateKey()).nextHabit;
+        });
+        setStatusMessage(`精准命中正着「${selectedMistake.bestMoveNotation}」！红心 +1 · 修业 +8 XP`);
         onReviewMistakeOutcome(selectedMistake.id, true);
         return;
       }
@@ -994,7 +1057,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         if (matchedPv && diff <= 35) {
           setSolvedNow(true);
           setSealDismissed(false);
-          setStatusMessage(`走出高水平替代正着「${notation}」（引擎首选为「${selectedMistake.bestMoveNotation}」）`);
+          updateHabit((prev) => {
+            const restored = Math.min(prev.maxHearts, prev.hearts + 1);
+            return grantHabitXp({ ...prev, hearts: restored }, 8, getLocalDateKey()).nextHabit;
+          });
+          setStatusMessage(`走出高水平替代正着「${notation}」（红心 +1 · 修业 +8 XP）`);
           onReviewMistakeOutcome(selectedMistake.id, true);
         } else {
           setFailedNow(true);
@@ -1009,7 +1076,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         setMistakeChecking(false);
       }
     },
-    [selectedMistake, board, prefs.soundEnabled, prefs.voiceEnabled, prefs.hapticsEnabled, onReviewMistakeOutcome]
+    [
+      selectedMistake,
+      board,
+      prefs.soundEnabled,
+      prefs.voiceEnabled,
+      prefs.hapticsEnabled,
+      onReviewMistakeOutcome,
+      updateHabit,
+    ]
   );
 
   // 启动错题本 5 回合实战发球机（在找对第 1 步正着后继续与 AI 推演 5 回合 = 10 手）
@@ -1610,7 +1685,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     );
   }
 
-  // 自由题库内完整破冰 12 关独立舞台
+  // 武功秘籍内完整破冰 12 关独立舞台
   if (!selectedPuzzle && !selectedMistake && hubTab === 'library' && freeLibMode === 'onboarding') {
     return (
       <Suspense
@@ -1652,7 +1727,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     const ringStrokeOffset = ringCircumference * (1 - dailyGoalPct / 100);
 
     return (
-      <div className="flex flex-col gap-3.5 sm:gap-4 max-w-5xl mx-auto">
+      <div className="w-full min-w-0 flex flex-col gap-3.5 sm:gap-4 max-w-6xl mx-auto">
         {habitToast && (
           <div
             className="fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl text-xs font-medium shadow-lg whitespace-nowrap"
@@ -1662,9 +1737,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        {/* 顶部修业状态条（连胜薪火 · 今日修业环 · 红心体力 · 周晋级榜） */}
+        {/* 顶部修业状态条（连胜薪火 · 今日修业环 · 红心体力 · 周晋级榜；手机端进入背谱棋盘时自动收起释放整屏空间） */}
         <div
-          className="grid grid-cols-4 gap-1.5 sm:gap-2.5 p-2 sm:p-2.5 rounded-2xl border xq-surface"
+          className={`${
+            hubTab === 'library' && freeLibMode === 'repertoire' && isDrillingRepertoire
+              ? 'hidden lg:grid'
+              : 'grid'
+          } grid-cols-4 gap-1.5 sm:gap-2.5 p-2 sm:p-2.5 rounded-2xl border xq-surface`}
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           {/* 1. 连胜薪火与护身符 */}
@@ -1774,13 +1853,22 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </button>
         </div>
 
-        {/* 二级主导航切换：闯关长卷 · 错题回血 · 周晋级榜 · 自由题库 */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="overflow-x-auto no-scrollbar max-w-full">
+        {/* 二级主导航切换：闯关长卷 · 错题回血 · 周晋级榜 · 武功秘籍（手机端深入背谱单谱训练时自动收起释放棋盘空间） */}
+        <div
+          className={`${
+            hubTab === 'library' && freeLibMode === 'repertoire' && isDrillingRepertoire
+              ? 'hidden lg:flex'
+              : 'flex'
+          } items-center justify-between gap-2 flex-wrap min-w-0`}
+        >
+          <div className="w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar max-w-full">
             <SegmentedTabs
               ariaLabel="专项特训视图切换"
               value={hubTab}
-              onChange={setHubTab}
+              onChange={(nextTab) => {
+                if (nextTab !== 'library') setIsDrillingRepertoire(false);
+                setHubTab(nextTab);
+              }}
               items={[
                 { id: 'path', label: '闯关长卷' },
                 {
@@ -1788,7 +1876,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   label: `错题回血${dueMistakes.length > 0 ? ` (${dueMistakes.length})` : ''}`,
                 },
                 { id: 'league', label: '周晋级榜' },
-                { id: 'library', label: '自由题库' },
+                { id: 'library', label: '武功秘籍' },
               ]}
             />
           </div>
@@ -1799,9 +1887,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
         {/* ==================== 视图 1：阶梯章节闯关长卷 ==================== */}
         {hubTab === 'path' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start min-w-0">
             {/* 左侧 7 列：宣纸卷轴式 5 卷 S 型阶梯路径 */}
-            <div className="lg:col-span-7 flex flex-col gap-5">
+            <div className="lg:col-span-7 min-w-0 flex flex-col gap-5">
               {SKILL_PATH_CHAPTERS.map((chapter, chapterIdx) => {
                 const chapterClearedCount = chapter.nodes.filter((n) => Boolean(habit.clearedNodes[n.id])).length;
                 const hasSeal = habit.collectedSeals.includes(chapter.seal.id);
@@ -1818,8 +1906,23 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                       style={{ borderColor: 'var(--xq-border-subtle)' }}
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="text-[11px] font-mono-tabular xq-text-muted">
-                          {chapter.volumeLabel} · 进度 {chapterClearedCount}/{chapter.nodes.length} 节
+                        <div className="text-[11px] font-mono-tabular xq-text-muted flex items-center flex-wrap gap-2">
+                          <span>
+                            {chapter.volumeLabel} · 进度 {chapterClearedCount}/{chapter.nodes.length} 节
+                          </span>
+                          {chapter.id === 'ch-3-opening' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHubTab('library');
+                                setFreeLibMode('repertoire');
+                              }}
+                              className="font-sans font-semibold hover:underline cursor-pointer"
+                              style={{ color: 'var(--xq-accent-gold)' }}
+                            >
+                              多分支背谱库 →
+                            </button>
+                          )}
                         </div>
                         <h2 className="text-base sm:text-lg font-serif-sc font-bold xq-text-primary">
                           {chapter.title}
@@ -1859,7 +1962,12 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                           nodeIdx === 0 || Boolean(habit.clearedNodes[chapter.nodes[nodeIdx - 1].id]);
                         // 每卷第 1 节默认开放跳章试炼，杜绝有基础棋友被锁死在入门关
                         const isUnlocked = isCleared || isFrontier || prevNodeCleared || nodeIdx === 0 || chapterIdx === 0;
-                        const translatePx = node.offsetStep * 28;
+                        const offsetShiftClass =
+                          node.offsetStep < 0
+                            ? '-translate-x-3 sm:-translate-x-6'
+                            : node.offsetStep > 0
+                            ? 'translate-x-3 sm:translate-x-6'
+                            : '';
 
                         if (isFrontier) {
                           return (
@@ -1913,8 +2021,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                         return (
                           <div
                             key={node.id}
-                            className="w-full max-w-[360px] flex flex-col items-center"
-                            style={{ transform: `translateX(${translatePx}px)` }}
+                            className={`w-[calc(100%-28px)] sm:w-full max-w-[340px] flex flex-col items-center ${offsetShiftClass}`}
                           >
                             <button
                               type="button"
@@ -1992,7 +2099,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </div>
 
             {/* 右侧 5 列：修业伴读侧栏（每日一局快捷卡 + 错题回血站 + 本周晋级微榜） */}
-            <aside className="lg:col-span-5 flex flex-col gap-3.5 lg:sticky lg:top-4">
+            <aside className="lg:col-span-5 min-w-0 flex flex-col gap-3.5 lg:sticky lg:top-4">
               {/* 每日一局快捷挑战卡 */}
               <div
                 className="rounded-2xl border p-4 xq-surface flex flex-col gap-3"
@@ -2375,18 +2482,28 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        {/* ==================== 视图 4：自由题库全览 ==================== */}
+        {/* ==================== 视图 4：武功秘籍全览（开 · 中 · 残 · 心算 四大训练支柱） ==================== */}
         {hubTab === 'library' && (
-          <div className="flex flex-col gap-3.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="overflow-x-auto no-scrollbar max-w-full">
+          <div className="w-full min-w-0 flex flex-col gap-3.5">
+            <div
+              className={`${
+                freeLibMode === 'repertoire' && isDrillingRepertoire ? 'hidden lg:flex' : 'flex'
+              } flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0`}
+            >
+              <div className="w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar max-w-full">
                 <SegmentedTabs
                   size="sm"
-                  ariaLabel="自由题库分类切换"
+                  ariaLabel="武功秘籍分类切换"
                   value={freeLibMode}
-                  onChange={setFreeLibMode}
+                  onChange={(nextMode) => {
+                    if (nextMode !== 'repertoire') setIsDrillingRepertoire(false);
+                    setFreeLibMode(nextMode);
+                  }}
                   items={[
-                    { id: 'ancient', label: `古谱与连击 (${solvedCount}/${totalCount})` },
+                    {
+                      id: 'repertoire',
+                      label: `开局背谱 (${clearedRepertoireCount}/${totalRepertoireCount})`,
+                    },
                     {
                       id: 'tactics',
                       label: `基本杀法 (${Object.keys(progress.masteredTactics || {}).length}/${TACTIC_ENCYCLOPEDIA.length})`,
@@ -2395,13 +2512,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                       id: 'endgame',
                       label: `实用残局 (${Object.keys(progress.endgameClears || {}).length}/${ENDGAME_THEORY_LIST.length})`,
                     },
+                    { id: 'ancient', label: `古谱连击 (${solvedCount}/${totalCount})` },
                     { id: 'blindfold', label: '盲棋心算' },
                     { id: 'onboarding', label: `破冰微课 (${onboardingDoneCount}/${ONBOARDING_LESSONS.length})` },
                   ]}
                 />
               </div>
-              <span className="hidden sm:inline text-[11px] xq-text-muted font-mono-tabular">
-                开局背谱已统一收拢至底部「拆棋复盘」模块
+              <span className="hidden xl:inline text-[11px] xq-text-muted font-mono-tabular whitespace-nowrap">
+                开 · 中 · 残 · 心算独门绝学
               </span>
             </div>
 
@@ -2486,7 +2604,36 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               </div>
             )}
 
-            {freeLibMode === 'tactics' ? (
+            {freeLibMode === 'repertoire' ? (
+              <Suspense
+                fallback={
+                  <div className="py-8 text-center text-xs font-medium xq-text-muted">正在展开多分支开局背谱库…</div>
+                }
+              >
+                <ProRepertoireTrainer
+                  prefs={prefs}
+                  progress={progress}
+                  quickJump={localRepJump}
+                  onConsumeQuickJump={() => setLocalRepJump(null)}
+                  onActiveTreeChange={setIsDrillingRepertoire}
+                  onUpdateMastery={onUpdateRepertoireMastery}
+                  onSaveCustomRepertoire={onSaveCustomRepertoire}
+                  onDeleteCustomRepertoire={onDeleteCustomRepertoire}
+                  onLoadIntoStudy={(payload) =>
+                    onSendToAnalysis({
+                      baseFen: payload.baseFen,
+                      movesIccs: payload.movesIccs,
+                      currentPly: payload.currentPly,
+                      flipped: payload.flipped,
+                      title: payload.title,
+                      redName: payload.redName,
+                      blackName: payload.blackName,
+                    })
+                  }
+                  onSendToPlay={onSendToPlay}
+                />
+              </Suspense>
+            ) : freeLibMode === 'tactics' ? (
               <Suspense
                 fallback={
                   <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载基本杀法库…</div>
@@ -2779,8 +2926,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     const nextMistake = idx >= 0 && idx + 1 < progress.mistakeBook.length ? progress.mistakeBook[idx + 1] : null;
 
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
-        <div className="flex flex-col gap-2.5 sm:gap-3">
+      <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
+        <div className="min-w-0 flex flex-col gap-2.5 sm:gap-3">
           <BoardStageHeader
             backLabel="返回回血营"
             onBack={() => {
@@ -2905,7 +3052,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           />
         </div>
 
-        <aside className="rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <aside className="min-w-0 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold font-serif-sc xq-text-primary">错题纠偏诊断</h3>
             <span className="text-xs font-mono-tabular" style={{ color: 'var(--xq-eval-red)' }}>
@@ -2934,8 +3081,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   // 古谱残局 / 连击 / 悬念挑战实战视图
   const activePuzzle = selectedPuzzle!;
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_1fr] gap-5 items-start">
-      <div className="flex flex-col gap-2.5 sm:gap-3">
+    <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
+      <div className="min-w-0 flex flex-col gap-2.5 sm:gap-3">
         {/* P0-B 连击模式状态 HUD */}
         {streakState?.active && (
           <div
@@ -2965,7 +3112,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         )}
 
         <BoardStageHeader
-          backLabel={streakState?.active ? '退出连击' : '返回题库'}
+          backLabel={streakState?.active ? '退出连击' : '返回秘籍'}
           onBack={() => {
             if (streakState?.active) {
               exitStreakMode();
@@ -3051,7 +3198,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 onClick={exitStreakMode}
                 className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
               >
-                返回题库
+                返回秘籍
               </button>
             </div>
           </div>
@@ -3227,7 +3374,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
       {/* 右侧解题与着法栏（移动端无着法时自动隐藏，保持棋盘首屏纯净） */}
       <aside
-        className={`rounded-2xl border p-3.5 sm:p-5 xq-surface flex-col gap-3 ${
+        className={`min-w-0 rounded-2xl border p-3.5 sm:p-5 xq-surface flex-col gap-3 ${
           movesNotation.length === 0 ? 'hidden lg:flex' : 'flex'
         }`}
         style={{ borderColor: 'var(--xq-border-subtle)' }}
