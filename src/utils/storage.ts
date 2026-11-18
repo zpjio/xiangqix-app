@@ -1,5 +1,6 @@
-import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, UserPreferences, UserProgress } from '../types/xiangqi';
+import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, NodeMasteryProgress, UserPreferences, UserProgress } from '../types/xiangqi';
 import { DEFAULT_RANK_PROFILE, getRankForElo } from '../data/rankSystem';
+import { createDefaultHabitState, normalizeHabitState } from '../data/skillPath';
 import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
@@ -45,11 +46,8 @@ export const DEFAULT_PROGRESS: UserProgress = {
   masteredTactics: {},
   endgameClears: {},
   blindfoldCleared: {},
-  clubReceipts: {},
   repertoireMastery: {},
   customRepertoires: [],
-  customClubPacks: [],
-  gradedClubReceipts: [],
   savedGames: [],
   mistakeBook: [],
   rankProfile: DEFAULT_RANK_PROFILE,
@@ -60,6 +58,7 @@ export const DEFAULT_PROGRESS: UserProgress = {
   },
   styleProfile: DEFAULT_STYLE_PROFILE,
   pointsWallet: createDefaultPointsWallet(true),
+  habitState: createDefaultHabitState(DEFAULT_RANK_PROFILE.elo),
   firstRunBannerDismissed: false,
   onboardingTriageCompleted: false,
   puzzleStreakBest: 0,
@@ -139,6 +138,16 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
     savedGames.length > 0 ||
     !!parsed.firstRunBannerDismissed;
 
+  const partialForHabit: Partial<UserProgress> = {
+    solvedPuzzles,
+    onboardingCompleted,
+    masteredTactics: parsed.masteredTactics || {},
+    endgameClears: parsed.endgameClears || {},
+    blindfoldCleared: parsed.blindfoldCleared || {},
+    rankProfile,
+    dailyChallenge: parsed.dailyChallenge || DEFAULT_PROGRESS.dailyChallenge,
+  };
+
   return {
     solvedPuzzles,
     openingDrills,
@@ -146,11 +155,8 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
     masteredTactics: parsed.masteredTactics || {},
     endgameClears: parsed.endgameClears || {},
     blindfoldCleared: parsed.blindfoldCleared || {},
-    clubReceipts: parsed.clubReceipts || {},
     repertoireMastery: parsed.repertoireMastery || {},
     customRepertoires: Array.isArray(parsed.customRepertoires) ? parsed.customRepertoires : [],
-    customClubPacks: Array.isArray(parsed.customClubPacks) ? parsed.customClubPacks : [],
-    gradedClubReceipts: Array.isArray(parsed.gradedClubReceipts) ? parsed.gradedClubReceipts : [],
     savedGames,
     mistakeBook,
     rankProfile,
@@ -172,6 +178,7 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
         }
       : DEFAULT_STYLE_PROFILE,
     pointsWallet: normalizePointsWallet(parsed.pointsWallet, hasLegacyActivity),
+    habitState: normalizeHabitState(parsed.habitState, partialForHabit),
     firstRunBannerDismissed: !!parsed.firstRunBannerDismissed,
     onboardingTriageCompleted:
       typeof parsed.onboardingTriageCompleted === 'boolean'
@@ -340,15 +347,25 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     if (!customRepMap.has(r.id)) customRepMap.set(r.id, r);
   }
 
-  const customPackMap = new Map((current.customClubPacks || []).map((p) => [p.packId, p]));
-  for (const p of incoming.customClubPacks || []) {
-    if (!customPackMap.has(p.packId)) customPackMap.set(p.packId, p);
+  const curHabit = normalizeHabitState(current.habitState, current);
+  const incHabit = normalizeHabitState(incoming.habitState, incoming);
+  const mergedClearedNodes: Record<string, NodeMasteryProgress> = { ...curHabit.clearedNodes };
+  for (const [nodeId, rec] of Object.entries(incHabit.clearedNodes)) {
+    const prev = mergedClearedNodes[nodeId];
+    if (!prev) {
+      mergedClearedNodes[nodeId] = rec;
+    } else {
+      mergedClearedNodes[nodeId] = {
+        stars: Math.max(prev.stars, rec.stars) as 1 | 2 | 3,
+        bestAccuracy: Math.max(prev.bestAccuracy, rec.bestAccuracy),
+        clearedCount: Math.max(prev.clearedCount, rec.clearedCount),
+        clearedAt: Math.max(prev.clearedAt, rec.clearedAt),
+      };
+    }
   }
-
-  const receiptMap = new Map<string, NonNullable<UserProgress['gradedClubReceipts']>[number]>();
-  for (const r of [...(current.gradedClubReceipts || []), ...(incoming.gradedClubReceipts || [])]) {
-    const key = r.receiptToken || `${r.packId}:${r.studentName}:${r.completedAt}`;
-    if (!receiptMap.has(key)) receiptMap.set(key, r);
+  const mergedDailyXp: Record<string, number> = { ...curHabit.dailyXpMap };
+  for (const [k, v] of Object.entries(incHabit.dailyXpMap)) {
+    mergedDailyXp[k] = Math.max(mergedDailyXp[k] || 0, v);
   }
 
   return {
@@ -359,11 +376,8 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     masteredTactics: { ...(current.masteredTactics || {}), ...(incoming.masteredTactics || {}) },
     endgameClears: { ...(current.endgameClears || {}), ...(incoming.endgameClears || {}) },
     blindfoldCleared: { ...(current.blindfoldCleared || {}), ...(incoming.blindfoldCleared || {}) },
-    clubReceipts: { ...(current.clubReceipts || {}), ...(incoming.clubReceipts || {}) },
     repertoireMastery,
     customRepertoires: Array.from(customRepMap.values()).slice(0, 40),
-    customClubPacks: Array.from(customPackMap.values()).slice(0, 30),
-    gradedClubReceipts: Array.from(receiptMap.values()).slice(0, 120),
     savedGames: mergedGames.slice(0, 80),
     mistakeBook: Array.from(mistakeMap.values()).slice(0, 80),
     rankProfile: useIncomingRank ? incoming.rankProfile : current.rankProfile,
@@ -377,6 +391,26 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
         ? incoming.styleProfile
         : current.styleProfile,
     pointsWallet: mergePointsWallets(current.pointsWallet, incoming.pointsWallet),
+    habitState: normalizeHabitState(
+      {
+        ...curHabit,
+        dailyGoalXp: incHabit.dailyGoalXp || curHabit.dailyGoalXp,
+        dailyXpMap: mergedDailyXp,
+        streakDays: Math.max(curHabit.streakDays, incHabit.streakDays),
+        bestStreakDays: Math.max(curHabit.bestStreakDays, incHabit.bestStreakDays),
+        lastActiveDate:
+          incHabit.lastActiveDate && (!curHabit.lastActiveDate || incHabit.lastActiveDate > curHabit.lastActiveDate)
+            ? incHabit.lastActiveDate
+            : curHabit.lastActiveDate,
+        streakFreezeCount: Math.max(curHabit.streakFreezeCount, incHabit.streakFreezeCount),
+        hearts: Math.max(curHabit.hearts, incHabit.hearts),
+        clearedNodes: mergedClearedNodes,
+        collectedSeals: Array.from(new Set([...curHabit.collectedSeals, ...incHabit.collectedSeals])),
+        weeklyXp: Math.max(curHabit.weeklyXp, incHabit.weeklyXp),
+        challengedPeerIds: Array.from(new Set([...curHabit.challengedPeerIds, ...incHabit.challengedPeerIds])),
+      },
+      current
+    ),
     firstRunBannerDismissed: current.firstRunBannerDismissed || incoming.firstRunBannerDismissed,
     onboardingTriageCompleted: current.onboardingTriageCompleted || incoming.onboardingTriageCompleted,
     puzzleStreakBest: Math.max(current.puzzleStreakBest || 0, incoming.puzzleStreakBest || 0),

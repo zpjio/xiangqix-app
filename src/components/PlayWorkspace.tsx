@@ -102,10 +102,8 @@ import {
   diagnoseBlockedMove,
   generateCoachComment,
 } from '../utils/tacticalRadar';
-import { AnalysisPanel } from './AnalysisPanel';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
 import { ChessStyleModal } from './ChessStyleModal';
-import { EvalBar } from './EvalBar';
 import { ShareChallengeModal } from './ShareChallengeModal';
 import { BottomSheetModal } from './ui/BottomSheetModal';
 import { SegmentedTabs } from './ui/SegmentedTabs';
@@ -2429,17 +2427,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAnalysisEnabled((v) => !v)}
-                  title="当前页面引擎分析开关（默认关闭）"
-                  className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                    analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
-                  }`}
-                >
-                  <Activity className="w-3.5 h-3.5 shrink-0" />
-                  <span>{analysisEnabled ? '分析开' : '分析关'}</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setRadarEnabled((v) => !v)}
                   title="当前页面丢子预警开关（高亮受攻威胁、可白吃目标与高危落点）"
                   className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
@@ -3073,17 +3060,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               {moves.length >= 4 && (
                 <button
                   type="button"
-                  disabled={isReviewing}
-                  onClick={() => void handleStartGuidedReplay()}
-                  className="min-h-[40px] px-2.5 rounded-lg xq-btn-engine-on text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                >
-                  <GraduationCap className="w-3.5 h-3.5" />
-                  <span>{isReviewing ? '复盘中…' : '原地带教'}</span>
-                </button>
-              )}
-              {moves.length >= 4 && (
-                <button
-                  type="button"
                   onClick={() => setStyleModalOpen(true)}
                   className="hidden sm:flex min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
@@ -3144,66 +3120,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   className="min-h-[40px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   再来一局
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ★ 实战开局脱谱诊断卡（自动比对个人开局背谱库并支持一键跳回分支重背） */}
-        {openingDeviation && (endState || analysisEnabled) && !guidedActive && (
-          <div
-            className="xq-board-stage px-3.5 py-2.5 rounded-xl border xq-surface flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            style={{ borderColor: 'var(--xq-accent-gold)' }}
-          >
-            <div className="min-w-0 text-xs leading-relaxed">
-              <div className="flex items-center gap-1.5 font-semibold xq-text-primary">
-                <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span className="truncate">
-                  开局脱谱诊断：第 {openingDeviation.divergePly} 手偏离《{openingDeviation.repertoireTitle}》
-                </span>
-              </div>
-              <div className="xq-text-secondary mt-0.5 font-mono-tabular">
-                实战走 <strong className="font-serif-sc" style={{ color: 'var(--xq-eval-red)' }}>{openingDeviation.playedNotation}</strong>
-                {' · '}谱库正着为{' '}
-                <strong className="font-serif-sc" style={{ color: 'var(--xq-accent-jade)' }}>
-                  {openingDeviation.expectedNotation}
-                </strong>
-                {openingDeviation.expectedComment ? `（${openingDeviation.expectedComment.slice(0, 26)}）` : ''}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActivePly(Math.max(0, openingDeviation.divergePly - 1))}
-                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-              >
-                回看该步
-              </button>
-              {onSaveCustomRepertoire && (
-                <button
-                  type="button"
-                  onClick={handleConvertOpeningToRepertoire}
-                  className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
-                  <span>存为自建谱</span>
-                </button>
-              )}
-              {onJumpToRepertoire && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onJumpToRepertoire({
-                      repertoireId: openingDeviation.repertoireId,
-                      branchIndex: openingDeviation.branchIndex,
-                      cursorPly: Math.max(0, openingDeviation.divergePly - 1),
-                    })
-                  }
-                  className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <GitBranch className="w-3.5 h-3.5 shrink-0" />
-                  <span>跳回背谱</span>
                 </button>
               )}
             </div>
@@ -3281,7 +3197,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             className="lg:hidden min-h-[44px] rounded-xl xq-btn-primary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
           >
             <ListOrdered className="w-4 h-4" />
-            <span>{analysisEnabled ? '复盘' : '棋谱'}</span>
+            <span>棋谱</span>
           </button>
           <button
             type="button"
@@ -3381,69 +3297,146 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         )}
       </div>
 
-      {/* 桌面端右侧常驻分析工作区 (>=1024px，静心模式隐藏) */}
+      {/* 桌面端右侧轻量着法棋谱与拆棋衔接栏 (>=1024px，静心模式隐藏) */}
       {!isZenMode && (
         <aside className="hidden lg:flex flex-col gap-3 rounded-2xl border p-4 xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold font-serif-sc xq-text-primary">
-              {analysisEnabled ? '棋局记录与本地引擎分析' : '着法棋谱记录'}
-            </h2>
+            <h2 className="text-sm font-bold font-serif-sc xq-text-primary">着法棋谱记录</h2>
             <span className="text-xs font-mono-tabular xq-text-muted">第 {activePly}/{moves.length} 手</span>
           </div>
-          {analysisEnabled && (
-            <EvalBar
-              winRateRed={evaluation?.winRateRed ?? 50}
-              scoreCp={evaluation?.scoreCp ?? 0}
-              mateIn={evaluation?.mateIn}
-              depth={evaluation?.depth}
-              isEvaluating={isEvaluating}
-              flipped={flipped}
-            />
-          )}
           <CapturedPiecesBar
             capturedByTop={topCamp === 'red' ? currentPosition.material.capturedByRed : currentPosition.material.capturedByBlack}
             capturedByBottom={bottomCamp === 'red' ? currentPosition.material.capturedByRed : currentPosition.material.capturedByBlack}
             topCamp={topCamp}
             netRedAdvantage={currentPosition.material.netRedAdvantage}
             openingName={openingMatch?.name}
-            analysisEnabled={analysisEnabled}
+            analysisEnabled={false}
           />
-        <AnalysisPanel
-          moves={moves}
-          activePly={activePly}
-          evaluation={evaluation}
-          analysisEnabled={analysisEnabled}
-          isEvaluating={isEvaluating}
-          isReviewing={isReviewing}
-          reviewProgress={reviewProgress}
-          savedMistakeIds={savedMistakeIds}
-          highlights={highlights}
-          onSelectPly={(ply) => {
-            setSandboxBranch(null);
-            setPendingTapTarget(null);
-            setActivePly(ply);
-          }}
-          onPlayPvMove={handlePlayPvMove}
-          onRunReview={handleRunReview}
-          onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
-          onCollectAllMistakes={handleCollectAllMistakes}
-          onCollectSingleMistake={handleCollectSingleMistake}
-          onExportReport={handleExportReport}
-          isExportingReport={isExportingReport}
-          onExportGif={handleExportGif}
-          isExportingGif={isExportingGif}
-          gifProgress={gifProgress}
-          reviewCostHint={reviewCostHint}
-        />
+
+          <div
+            className="min-h-[260px] max-h-[380px] overflow-y-auto rounded-xl border p-2.5 xq-elevated"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            {moves.length === 0 ? (
+              <div className="h-[220px] flex flex-col items-center justify-center text-center px-4 gap-1.5">
+                <span className="text-xs font-serif-sc font-semibold xq-text-secondary">棋枰待落子</span>
+                <span className="text-[11px] xq-text-muted">
+                  落子后自动生成红黑回合着法谱，终局或中途均可一键转入「拆棋复盘」深度审局
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {Array.from({ length: Math.ceil(moves.length / 2) }, (_, roundIdx) => {
+                  const redMove = moves[roundIdx * 2];
+                  const blackMove = moves[roundIdx * 2 + 1];
+                  return (
+                    <div
+                      key={roundIdx}
+                      className="grid grid-cols-[36px_1fr_1fr] items-center gap-1.5 text-xs py-0.5"
+                    >
+                      <span className="font-mono-tabular text-[11px] xq-text-muted text-right pr-1">
+                        {roundIdx + 1}.
+                      </span>
+                      {redMove && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSandboxBranch(null);
+                            setPendingTapTarget(null);
+                            setActivePly(redMove.ply);
+                          }}
+                          className={`min-h-[34px] px-2.5 rounded-lg text-left font-serif-sc transition-colors cursor-pointer whitespace-nowrap ${
+                            activePly === redMove.ply ? 'xq-btn-primary font-bold' : 'hover:bg-[var(--xq-bg-hover)] xq-text-primary'
+                          }`}
+                        >
+                          {redMove.notation}
+                        </button>
+                      )}
+                      {blackMove ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSandboxBranch(null);
+                            setPendingTapTarget(null);
+                            setActivePly(blackMove.ply);
+                          }}
+                          className={`min-h-[34px] px-2.5 rounded-lg text-left font-serif-sc transition-colors cursor-pointer whitespace-nowrap ${
+                            activePly === blackMove.ply ? 'xq-btn-primary font-bold' : 'hover:bg-[var(--xq-bg-hover)] xq-text-primary'
+                          }`}
+                        >
+                          {blackMove.notation}
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {onTransferToStudy && (
+            <button
+              type="button"
+              onClick={() =>
+                onTransferToStudy({
+                  baseFen,
+                  movesIccs: moves.map((m) => m.iccs),
+                  currentPly: activePly,
+                  flipped,
+                  title: openingMatch?.name ? `实战复盘 · ${openingMatch.name}` : '实战对弈复盘',
+                  redName,
+                  blackName,
+                  autoRunReview: moves.length >= 2,
+                })
+              }
+              className="w-full min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span>转入拆棋复盘（引擎审局与错招提炼）</span>
+            </button>
+          )}
+
+          {moves.length > 0 && (
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={isExportingReport}
+                onClick={handleExportReport}
+                className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                <ImageDown className="w-3.5 h-3.5 shrink-0" />
+                <span>{isExportingReport ? '生成中…' : '战报图'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isExportingGif}
+                onClick={handleExportGif}
+                className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                <Film className="w-3.5 h-3.5 shrink-0" />
+                <span className="tabular-nums">{isExportingGif ? `${gifProgress}%` : '动态GIF'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStyleModalOpen(true)}
+                className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>棋风卡</span>
+              </button>
+            </div>
+          )}
         </aside>
       )}
 
-      {/* 移动端上拉抽屉：棋谱、引擎与复盘 */}
+      {/* 移动端上拉抽屉：轻量着法棋谱与拆棋衔接 */}
       <BottomSheetModal
         open={mobileSheetOpen}
         onClose={() => setMobileSheetOpen(false)}
         mobileOnly
-        title={analysisEnabled ? '棋谱与复盘分析' : '着法棋谱记录'}
+        title="着法棋谱记录"
         closeLabel="关闭抽屉"
         headerExtra={
           <div className="flex items-center gap-1.5">
@@ -3466,7 +3459,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 className="min-h-[40px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>转拆棋</span>
+                <span>转拆棋复盘</span>
               </button>
             )}
             <button
@@ -3480,33 +3473,72 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </div>
         }
       >
-        <AnalysisPanel
-          moves={moves}
-          activePly={activePly}
-          evaluation={evaluation}
-          analysisEnabled={analysisEnabled}
-          isEvaluating={isEvaluating}
-          isReviewing={isReviewing}
-          reviewProgress={reviewProgress}
-          savedMistakeIds={savedMistakeIds}
-          highlights={highlights}
-          onSelectPly={(ply) => {
-            setSandboxBranch(null);
-            setPendingTapTarget(null);
-            setActivePly(ply);
-          }}
-          onPlayPvMove={handlePlayPvMove}
-          onRunReview={handleRunReview}
-          onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
-          onCollectAllMistakes={handleCollectAllMistakes}
-          onCollectSingleMistake={handleCollectSingleMistake}
-          onExportReport={handleExportReport}
-          isExportingReport={isExportingReport}
-          onExportGif={handleExportGif}
-          isExportingGif={isExportingGif}
-          gifProgress={gifProgress}
-          reviewCostHint={reviewCostHint}
-        />
+        <div className="flex flex-col gap-3">
+          <CapturedPiecesBar
+            capturedByTop={topCamp === 'red' ? currentPosition.material.capturedByRed : currentPosition.material.capturedByBlack}
+            capturedByBottom={bottomCamp === 'red' ? currentPosition.material.capturedByRed : currentPosition.material.capturedByBlack}
+            topCamp={topCamp}
+            netRedAdvantage={currentPosition.material.netRedAdvantage}
+            openingName={openingMatch?.name}
+            analysisEnabled={false}
+          />
+          {moves.length === 0 ? (
+            <div className="py-8 text-center text-xs xq-text-muted">
+              当前尚未落子，走子后可在此回看每一回合着法，或一键送入「拆棋复盘」深度审局。
+            </div>
+          ) : (
+            <div className="max-h-[46vh] overflow-y-auto rounded-xl border p-2.5 xq-surface flex flex-col gap-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              {Array.from({ length: Math.ceil(moves.length / 2) }, (_, roundIdx) => {
+                const redMove = moves[roundIdx * 2];
+                const blackMove = moves[roundIdx * 2 + 1];
+                return (
+                  <div
+                    key={roundIdx}
+                    className="grid grid-cols-[36px_1fr_1fr] items-center gap-1.5 text-xs py-0.5"
+                  >
+                    <span className="font-mono-tabular text-[11px] xq-text-muted text-right pr-1">
+                      {roundIdx + 1}.
+                    </span>
+                    {redMove && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSandboxBranch(null);
+                          setPendingTapTarget(null);
+                          setActivePly(redMove.ply);
+                          setMobileSheetOpen(false);
+                        }}
+                        className={`min-h-[40px] px-2.5 rounded-lg text-left font-serif-sc cursor-pointer whitespace-nowrap ${
+                          activePly === redMove.ply ? 'xq-btn-primary font-bold' : 'xq-elevated xq-text-primary'
+                        }`}
+                      >
+                        {redMove.notation}
+                      </button>
+                    )}
+                    {blackMove ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSandboxBranch(null);
+                          setPendingTapTarget(null);
+                          setActivePly(blackMove.ply);
+                          setMobileSheetOpen(false);
+                        }}
+                        className={`min-h-[40px] px-2.5 rounded-lg text-left font-serif-sc cursor-pointer whitespace-nowrap ${
+                          activePly === blackMove.ply ? 'xq-btn-primary font-bold' : 'xq-elevated xq-text-primary'
+                        }`}
+                      >
+                        {blackMove.notation}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </BottomSheetModal>
 
       {/* 对局设置与段位匹配抽屉 */}

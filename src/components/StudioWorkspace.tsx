@@ -24,8 +24,6 @@ import {
 import { getRankForElo } from '../data/rankSystem';
 import {
   Camp,
-  ClubAssignmentPack,
-  ClubAssignmentReceipt,
   MistakePuzzleItem,
   ParsedBranchPgnResult,
   Piece,
@@ -61,26 +59,16 @@ import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { XiangqiBoard } from './XiangqiBoard';
 
-const loadClubAssignmentView = () =>
-  import('./ClubAssignmentView').then((m) => ({ default: m.ClubAssignmentView }));
 const loadShareChallengeModal = () =>
   import('./ShareChallengeModal').then((m) => ({ default: m.ShareChallengeModal }));
 
-const ClubAssignmentView = lazy(loadClubAssignmentView);
 const ShareChallengeModal = lazy(loadShareChallengeModal);
 
 interface StudioWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
-  incomingAssignmentPack?: ClubAssignmentPack | null;
-  onClearIncomingAssignmentPack?: () => void;
-  quickShortcut?: { id: number; target: 'student' | 'coach' | 'archive' } | null;
+  quickShortcut?: { id: number; target: 'archive' } | null;
   onConsumeQuickShortcut?: () => void;
-  onSaveClubReceipt: (receipt: ClubAssignmentReceipt) => void;
-  onSaveCustomPack: (pack: ClubAssignmentPack) => void;
-  onDeleteCustomPack: (packId: string) => void;
-  onAddGradedReceipts: (receipts: ClubAssignmentReceipt[]) => void;
-  onClearGradedReceipts: () => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
   onSendToPlay: (payload: {
     baseFen: string;
@@ -114,7 +102,7 @@ interface StudioWorkspaceProps {
   onDeleteSavedGame: (id: string) => void;
 }
 
-type StudioSubTab = 'setup' | 'assignments' | 'import' | 'archive';
+type StudioSubTab = 'setup' | 'import' | 'archive';
 
 const PIECE_ORDER: PieceType[] = ['rook', 'horse', 'cannon', 'elephant', 'advisor', 'pawn', 'general'];
 
@@ -139,16 +127,8 @@ function createKingsOnlyBoard(): BoardMatrix {
 export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   prefs,
   progress,
-  incomingAssignmentPack,
-  onClearIncomingAssignmentPack,
   quickShortcut,
   onConsumeQuickShortcut,
-  onSaveClubReceipt,
-  onSaveCustomPack,
-  onDeleteCustomPack,
-  onAddGradedReceipts,
-  onClearGradedReceipts,
-  onAddMistakes,
   onSendToPlay,
   onTransferToStudy,
   onSaveToArchive,
@@ -157,7 +137,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   onDeleteSavedGame,
 }) => {
   const [subTab, setSubTab] = useState<StudioSubTab>('setup');
-  const [prefillCoachQuestion, setPrefillCoachQuestion] = useState<{ fen: string; nonce: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [visibleArchiveCount, setVisibleArchiveCount] = useState(12);
@@ -169,24 +148,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   }, [subTab]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadClubAssignmentView();
-    }, 400);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!incomingAssignmentPack) return;
-    setSubTab('assignments');
-  }, [incomingAssignmentPack]);
-
-  useEffect(() => {
     if (!quickShortcut) return;
-    setSubTab(
-      quickShortcut.target === 'archive'
-        ? 'archive'
-        : 'assignments'
-    );
+    if (quickShortcut.target === 'archive') {
+      setSubTab('archive');
+    }
     onConsumeQuickShortcut?.();
   }, [quickShortcut, onConsumeQuickShortcut]);
 
@@ -602,7 +567,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         <div className="min-w-0">
           <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary">局面编辑</h1>
           <p className="hidden sm:block text-xs xq-text-secondary mt-0.5">
-            纯摆局编辑器 · 跨端 #share= 与 PGN 导入导出 · 闯关题单分享 · 我的珍藏
+            纯摆局编辑器 · 跨端 #share= 与 PGN 导入导出 · 我的珍藏
           </p>
         </div>
 
@@ -614,7 +579,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             items={[
               { id: 'setup', label: '纯摆局编辑' },
               { id: 'import', label: '导入导出' },
-              { id: 'assignments', label: '闯关题单' },
               { id: 'archive', label: `我的珍藏 (${progress.savedGames.length})` },
             ]}
           />
@@ -847,41 +811,25 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   type="button"
                   disabled={!setupValidation.valid}
                   onClick={() => {
-                    setPrefillCoachQuestion({ fen: setupFen, nonce: Date.now() });
-                    setSubTab('assignments');
+                    onSaveToArchive({
+                      title: `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`,
+                      source: 'studio',
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      redName: '自摆·红',
+                      blackName: '自摆·黑',
+                    });
+                    setSetupHint('已存入「我的珍藏」，支持跨端同步与随时调阅');
                   }}
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
-                  <GraduationCap className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                  <span>加入自建题单</span>
+                  <BookmarkPlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                  <span>存入珍藏</span>
                 </button>
               </div>
             </div>
           </aside>
         </div>
-      )}
-
-      {/* 子标签 2：闯关题单与自建分享 */}
-      {subTab === 'assignments' && (
-        <Suspense
-          fallback={
-            <div className="py-8 text-center text-xs font-medium xq-text-muted">正在加载闯关题单与分享中心…</div>
-          }
-        >
-          <ClubAssignmentView
-            prefs={prefs}
-            progress={progress}
-            incomingPack={incomingAssignmentPack}
-            prefillQuestion={prefillCoachQuestion}
-            onClearIncomingPack={onClearIncomingAssignmentPack}
-            onSaveReceipt={onSaveClubReceipt}
-            onSaveCustomPack={onSaveCustomPack}
-            onDeleteCustomPack={onDeleteCustomPack}
-            onAddGradedReceipts={onAddGradedReceipts}
-            onClearGradedReceipts={onClearGradedReceipts}
-            onAddMistakes={onAddMistakes}
-          />
-        </Suspense>
       )}
 
       {/* 子标签 2：FEN / PGN 导入导出与含分支棋谱浏览 */}

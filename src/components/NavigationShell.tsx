@@ -20,9 +20,9 @@ interface NavigationShellProps {
 }
 
 const TABS: { id: MobileTab; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
+  { id: 'challenge', label: '专项特训', icon: Trophy },
   { id: 'play', label: '实战对弈', icon: Swords },
   { id: 'opening', label: '拆棋复盘', icon: BookOpen },
-  { id: 'challenge', label: '专项特训', icon: Trophy },
   { id: 'studio', label: '局面编辑', icon: PenTool },
 ];
 
@@ -65,11 +65,11 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         >
           {/* Zone 1: 朱砂方印 Logo（与桌面版 xiangqix-ui 同源） */}
           <a
-            href="#play"
+            href="#challenge"
             title="象棋X —— 一方雅案，千变棋理"
             onClick={(e) => {
               e.preventDefault();
-              onChangeTab('play');
+              onChangeTab('challenge');
             }}
             className="font-serif-sc font-bold text-sm min-[375px]:text-base tracking-wide xq-text-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 min-[375px]:gap-2 min-h-[40px] active:scale-[0.98] transition-transform"
           >

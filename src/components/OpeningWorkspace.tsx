@@ -70,6 +70,9 @@ import { BoardArrow, XiangqiBoard } from './XiangqiBoard';
 const ShareChallengeModal = lazy(() =>
   import('./ShareChallengeModal').then((m) => ({ default: m.ShareChallengeModal }))
 );
+const ProRepertoireTrainer = lazy(() =>
+  import('./ProRepertoireTrainer').then((m) => ({ default: m.ProRepertoireTrainer }))
+);
 
 export interface StudyLoadPayload {
   id: number;
@@ -88,8 +91,16 @@ interface OpeningWorkspaceProps {
   progress: UserProgress;
   studyLoad?: StudyLoadPayload | null;
   onConsumeStudyLoad?: () => void;
-  onJumpToRepertoire?: (payload: { repertoireId: string; branchIndex: number; cursorPly: number }) => void;
-  onOpenRepertoireTab?: () => void;
+  repertoireQuickJump?: {
+    id: number;
+    repertoireId: string;
+    branchIndex?: number;
+    cursorPly?: number;
+  } | null;
+  onConsumeRepertoireQuickJump?: () => void;
+  onUpdateRepertoireMastery: (repertoireId: string, record: RepertoireMasteryRecord) => void;
+  onSaveCustomRepertoire: (tree: ProRepertoireTree) => void;
+  onDeleteCustomRepertoire: (id: string) => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
   onSaveGame?: (payload: {
     title: string;
@@ -167,12 +178,22 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   progress,
   studyLoad,
   onConsumeStudyLoad,
-  onJumpToRepertoire,
-  onOpenRepertoireTab,
+  repertoireQuickJump,
+  onConsumeRepertoireQuickJump,
+  onUpdateRepertoireMastery,
+  onSaveCustomRepertoire,
+  onDeleteCustomRepertoire,
   onAddMistakes,
   onSaveGame,
   onSendToPlay,
 }) => {
+  const [workspaceMode, setWorkspaceMode] = useState<'study' | 'repertoire'>('study');
+  const [localRepJump, setLocalRepJump] = useState<{
+    id: number;
+    repertoireId: string;
+    branchIndex?: number;
+    cursorPly?: number;
+  } | null>(null);
 
   // 拆棋复盘核心状态（对标桌面版 xiangqix-ui `study` 工作台）
   const [studyTitle, setStudyTitle] = useState<string>('自由拆棋与定式推演');
@@ -265,6 +286,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         ? Math.max(0, Math.min(reconstructed.length, studyLoad.currentPly))
         : reconstructed.length;
 
+    setWorkspaceMode('study');
     setBaseFen(cleanFen);
     setMoves(reconstructed);
     setActivePly(targetPly);
@@ -282,6 +304,13 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       void runFullReview(cleanFen, reconstructed);
     }
   }, [studyLoad, onConsumeStudyLoad, runFullReview]);
+
+  useEffect(() => {
+    if (!repertoireQuickJump) return;
+    setLocalRepJump(repertoireQuickJump);
+    setWorkspaceMode('repertoire');
+    onConsumeRepertoireQuickJump?.();
+  }, [repertoireQuickJump, onConsumeRepertoireQuickJump]);
 
   // 计算当前游标手数对应的盘面、轮走方、子力差与终局状态
   const currentPosition = useMemo(() => {
@@ -662,40 +691,65 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   );
 
   return (
-    <div className="flex flex-col gap-2 sm:gap-3.5 max-w-6xl mx-auto">
-      {/* 顶部标题栏：移动端隐藏冗余大标题（直接展示棋盘工作台），桌面端展示考工标题 */}
-      <div className="hidden sm:flex items-center justify-between gap-2">
+    <div className="flex flex-col gap-2.5 sm:gap-3.5 max-w-6xl mx-auto">
+      {/* 顶部双模式切换条（拆棋审局 | 开局背谱，全端一致收拢背谱入口） */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold font-serif-sc xq-text-primary flex items-center gap-2">
+          <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary flex items-center gap-2">
             <span>拆棋复盘</span>
-            <span className="text-xs font-normal xq-text-secondary">
-              · 一方雅案，千变棋理
+            <span className="hidden sm:inline text-xs font-normal xq-text-secondary">
+              · 审局捉错与多分支开局背谱
             </span>
           </h1>
-          <p className="text-xs xq-text-secondary mt-0.5">
-            主引擎推演与整局复盘报告 · 败着当场重练 · 实时定式查询
-          </p>
         </div>
+        <SegmentedTabs
+          ariaLabel="拆棋复盘与开局背谱模式切换"
+          value={workspaceMode}
+          onChange={setWorkspaceMode}
+          items={[
+            { id: 'study', label: '拆棋审局' },
+            { id: 'repertoire', label: '开局背谱' },
+          ]}
+        />
       </div>
 
-      {noticeText && (
-        <div
-          className="px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 xq-elevated"
-          style={{ borderColor: 'var(--xq-accent-gold)', color: 'var(--xq-text-primary)' }}
+      {workspaceMode === 'repertoire' ? (
+        <Suspense
+          fallback={
+            <div className="py-10 text-center text-xs font-medium xq-text-muted">正在展开多分支开局背谱库…</div>
+          }
         >
-          <span className="truncate">{noticeText}</span>
-          <button
-            type="button"
-            onClick={() => setNoticeText(null)}
-            className="text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
-          >
-            收起
-          </button>
-        </div>
-      )}
+          <ProRepertoireTrainer
+            prefs={prefs}
+            progress={progress}
+            quickJump={localRepJump}
+            onConsumeQuickJump={() => setLocalRepJump(null)}
+            onUpdateMastery={onUpdateRepertoireMastery}
+            onSaveCustomRepertoire={onSaveCustomRepertoire}
+            onDeleteCustomRepertoire={onDeleteCustomRepertoire}
+            onSendToPlay={onSendToPlay}
+          />
+        </Suspense>
+      ) : (
+        <>
+          {noticeText && (
+            <div
+              className="px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 xq-elevated"
+              style={{ borderColor: 'var(--xq-accent-gold)', color: 'var(--xq-text-primary)' }}
+            >
+              <span className="truncate">{noticeText}</span>
+              <button
+                type="button"
+                onClick={() => setNoticeText(null)}
+                className="text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
+              >
+                收起
+              </button>
+            </div>
+          )}
 
-      {/* 拆棋与复盘报告（移动端棋盘一屏到底，桌面端双栏常驻） */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 items-start">
+          {/* 拆棋与复盘报告（移动端棋盘一屏到底，桌面端双栏常驻） */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 items-start">
           {/* 左侧棋盘舞台（7 列） */}
           <div className="lg:col-span-7 flex flex-col gap-1.5 sm:gap-2.5">
             {/* 紧凑单行棋局状态与考工工具条 */}
@@ -904,11 +958,13 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        onJumpToRepertoire?.({
+                        setLocalRepJump({
+                          id: Date.now(),
                           repertoireId: openingDeviation.repertoireId,
                           branchIndex: openingDeviation.branchIndex,
                           cursorPly: Math.max(0, openingDeviation.divergePly - 1),
                         });
+                        setWorkspaceMode('repertoire');
                       }}
                       className="min-h-[34px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                     >
@@ -1264,17 +1320,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               ) : (
                 <div className="p-3 rounded-xl xq-elevated flex items-center justify-between gap-2">
                   <span className="text-xs xq-text-secondary">
-                    当前盘面已脱离基础定式词典，可结合引擎主变自由拆解，或前往「专项特训 · 开局背谱」系统训练。
+                    当前盘面已脱离基础定式词典，可结合引擎主变拆解，或切至「开局背谱」系统训练。
                   </span>
-                  {onOpenRepertoireTab && (
-                    <button
-                      type="button"
-                      onClick={onOpenRepertoireTab}
-                      className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      开局背谱
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceMode('repertoire')}
+                    className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    开局背谱
+                  </button>
                 </div>
               )}
             </div>
@@ -1405,20 +1459,18 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             ) : (
               <div className="p-4 rounded-xl xq-elevated flex flex-col items-center gap-2.5 text-center">
                 <span className="text-xs xq-text-secondary">
-                  当前盘面已进入中残局自由拆解阶段，可前往「专项特训 · 开局背谱」系统训练多分支谱库。
+                  当前盘面已进入中残局自由拆解阶段，可切至「开局背谱」系统训练多分支谱库。
                 </span>
-                {onOpenRepertoireTab && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileSheetMode('none');
-                      onOpenRepertoireTab();
-                    }}
-                    className="min-h-[42px] px-4 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
-                  >
-                    前往开局背谱
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheetMode('none');
+                    setWorkspaceMode('repertoire');
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+                >
+                  切至开局背谱
+                </button>
               </div>
             )}
           </div>
@@ -1520,23 +1572,25 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         </div>
       </BottomSheetModal>
 
-      {shareOpen && (
-        <Suspense fallback={null}>
-          <ShareChallengeModal
-            open
-            title={studyTitle}
-            subtitle={`${redName} vs ${blackName} · 第 ${activePly}/${moves.length} 手`}
-            fen={baseFen}
-            movesIccs={moves.map((m) => m.iccs)}
-            redName={redName}
-            blackName={blackName}
-            board={currentPosition.board}
-            flipped={flipped}
-            boardMaterial={prefs.boardMaterial}
-            rankLabel={getRankForElo(progress.rankProfile.elo).current.name}
-            onClose={() => setShareOpen(false)}
-          />
-        </Suspense>
+          {shareOpen && (
+            <Suspense fallback={null}>
+              <ShareChallengeModal
+                open
+                title={studyTitle}
+                subtitle={`${redName} vs ${blackName} · 第 ${activePly}/${moves.length} 手`}
+                fen={baseFen}
+                movesIccs={moves.map((m) => m.iccs)}
+                redName={redName}
+                blackName={blackName}
+                board={currentPosition.board}
+                flipped={flipped}
+                boardMaterial={prefs.boardMaterial}
+                rankLabel={getRankForElo(progress.rankProfile.elo).current.name}
+                onClose={() => setShareOpen(false)}
+              />
+            </Suspense>
+          )}
+        </>
       )}
     </div>
   );

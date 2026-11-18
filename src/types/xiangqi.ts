@@ -372,6 +372,10 @@ export type PointsActionId =
   | 'opening_first'
   | 'club_assignment'
   | 'rank_promotion'
+  | 'micro_lesson_clear'
+  | 'chapter_seal_unlock'
+  | 'buy_streak_freeze'
+  | 'buy_heart_refill'
   | 'ai_hint'
   | 'game_review'
   | 'puzzle_hint';
@@ -445,6 +449,34 @@ export interface RepertoireMasteryRecord {
   lastDrilledAt: number;
 }
 
+export type WeeklyLeagueTierId = 'bronze' | 'silver' | 'gold' | 'zitan' | 'grandmaster';
+
+export interface NodeMasteryProgress {
+  stars: 1 | 2 | 3;
+  bestAccuracy: number;
+  clearedCount: number;
+  clearedAt: number;
+}
+
+export interface TrainingHabitState {
+  dailyGoalXp: 15 | 30 | 50;
+  dailyXpMap: Record<string, number>;
+  streakDays: number;
+  bestStreakDays: number;
+  lastActiveDate: string | null;
+  streakFreezeCount: number; // 0..2 断签护身符库存
+  lastFreezeSavedDate: string | null;
+  hearts: number; // 0..5 红心体力
+  maxHearts: number;
+  lastHeartUpdatedAt: number;
+  clearedNodes: Record<string, NodeMasteryProgress>;
+  collectedSeals: string[]; // 已解锁章节朱砂方印 ID
+  leagueWeekKey: string;
+  leagueTier: WeeklyLeagueTierId;
+  weeklyXp: number;
+  challengedPeerIds: string[];
+}
+
 export interface UserProgress {
   solvedPuzzles: Record<string, { bestMoves: number; solvedAt: number }>;
   openingDrills: Record<string, { bestAccuracy: number; completedAt: number }>;
@@ -452,17 +484,15 @@ export interface UserProgress {
   masteredTactics?: Record<string, { solvedAt: number; attempts: number }>;
   endgameClears?: Record<string, { bestSteps: number; clearedAt: number }>;
   blindfoldCleared?: Record<string, { clearedAt: number; attempts: number }>;
-  clubReceipts?: Record<string, ClubAssignmentReceipt>;
   repertoireMastery?: Record<string, RepertoireMasteryRecord>;
   customRepertoires?: ProRepertoireTree[];
-  customClubPacks?: ClubAssignmentPack[];
-  gradedClubReceipts?: ClubAssignmentReceipt[];
   savedGames: SavedGameItem[];
   mistakeBook: MistakePuzzleItem[];
   rankProfile: RankProfile;
   dailyChallenge: DailyChallengeState;
   styleProfile: ChessStyleProfile;
   pointsWallet?: PointsWalletState;
+  habitState?: TrainingHabitState;
   firstRunBannerDismissed?: boolean;
   onboardingTriageCompleted?: boolean;
   puzzleStreakBest?: number;

@@ -600,6 +600,57 @@ export function consumeFeatureQuotaOrPoints(
   };
 }
 
+export function spendPointsDirect(
+  rawWallet: PointsWalletState | undefined,
+  params: {
+    action: 'buy_streak_freeze' | 'buy_heart_refill';
+    title: string;
+    cost: number;
+  },
+  dateKey = getLocalDateKey()
+): {
+  ok: boolean;
+  nextWallet: PointsWalletState;
+  message: string;
+} {
+  const wallet = normalizePointsWallet(rawWallet, false, dateKey);
+  if (wallet.balance < params.cost) {
+    return {
+      ok: false,
+      nextWallet: wallet,
+      message: `荣誉积分不足（需 ${params.cost} 积分，当前 ${wallet.balance} 积分）`,
+    };
+  }
+  const now = Date.now();
+  const nextBalance = wallet.balance - params.cost;
+  const tx: PointsTransaction = {
+    id: makeTxId(params.action),
+    type: 'spend',
+    action: params.action,
+    title: params.title,
+    amount: -params.cost,
+    balanceAfter: nextBalance,
+    createdAt: now,
+    idempotencyKey: `spend:${params.action}:${now}:${Math.random().toString(36).slice(2, 6)}`,
+  };
+  const nextWallet: PointsWalletState = {
+    ...wallet,
+    balance: nextBalance,
+    totalSpent: wallet.totalSpent + params.cost,
+    ledger: [tx, ...wallet.ledger].slice(0, POINTS_CONFIG.MAX_LEDGER_ITEMS),
+    syncMeta: {
+      ...wallet.syncMeta,
+      version: wallet.syncMeta.version + 1,
+      pendingSync: true,
+    },
+  };
+  return {
+    ok: true,
+    nextWallet,
+    message: `${params.title}（-${params.cost} 积分）`,
+  };
+}
+
 export function mergePointsWallets(
   currentRaw: PointsWalletState | undefined,
   incomingRaw: PointsWalletState | undefined

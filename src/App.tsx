@@ -6,23 +6,25 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavigationShell } from './components/NavigationShell';
 import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
+import { ChallengeWorkspace } from './components/ChallengeWorkspace';
 import type { StudyLoadPayload } from './components/OpeningWorkspace';
 import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
-import { ExternalLoadPayload, PlayWorkspace } from './components/PlayWorkspace';
+import type { ExternalLoadPayload } from './components/PlayWorkspace';
 import { PointsFeedbackToast, PointsToastPayload } from './components/PointsFeedbackToast';
 import { PosterPreviewModal } from './components/ui/PosterPreviewModal';
 import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from './data/puzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
+import { normalizeHabitState } from './data/skillPath';
 
-const loadChallengeWorkspace = () =>
-  import('./components/ChallengeWorkspace').then((m) => ({ default: m.ChallengeWorkspace }));
+const loadPlayWorkspace = () =>
+  import('./components/PlayWorkspace').then((m) => ({ default: m.PlayWorkspace }));
 const loadOpeningWorkspace = () =>
   import('./components/OpeningWorkspace').then((m) => ({ default: m.OpeningWorkspace }));
 const loadStudioWorkspace = () =>
   import('./components/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }));
 
-const ChallengeWorkspace = lazy(loadChallengeWorkspace);
+const PlayWorkspace = lazy(loadPlayWorkspace);
 const OpeningWorkspace = lazy(loadOpeningWorkspace);
 const StudioWorkspace = lazy(loadStudioWorkspace);
 const SettingsModal = lazy(() =>
@@ -45,8 +47,6 @@ import {
   AccountSessionState,
   AppTheme,
   ChessStyleProfile,
-  ClubAssignmentPack,
-  ClubAssignmentReceipt,
   DifficultyLevel,
   MistakePuzzleItem,
   MobileTab,
@@ -55,6 +55,7 @@ import {
   RankTier,
   RepertoireMasteryRecord,
   SavedGameItem,
+  TrainingHabitState,
   UserPreferences,
   UserProgress,
 } from './types/xiangqi';
@@ -66,13 +67,13 @@ import {
   loadAccountSession,
   saveAccountSession,
 } from './utils/accountSession';
-import { decodeAssignmentPack } from './utils/assignmentProtocol';
 import {
   grantIdempotentReward,
   normalizePointsWallet,
   performDailyCheckIn,
   POINTS_CONFIG,
   QuotaFeatureId,
+  spendPointsDirect,
 } from './utils/pointsLedger';
 import {
   applyPlatformShellAttributes,
@@ -97,11 +98,11 @@ const THEME_COLOR_MAP: Record<AppTheme, string> = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<MobileTab>('play');
+  const [activeTab, setActiveTab] = useState<MobileTab>('challenge');
   const [visitedTabs, setVisitedTabs] = useState<Record<MobileTab, boolean>>({
-    play: true,
+    challenge: true,
+    play: false,
     opening: false,
-    challenge: false,
     studio: false,
   });
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
@@ -125,13 +126,13 @@ export default function App() {
     const conn = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
     const isSlowNet = Boolean(conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g');
 
-    // 在弱网或低端小程序/WebView 容器内延后后台分包预热，确保首屏棋盘 60fps 零卡顿交互
+    // 在弱网或低端小程序/WebView 容器内延后后台分包预热，确保首屏闯关长卷与微单元零卡顿交互
     const delay1 = env.isLowEndDevice || isSlowNet ? 1200 : 260;
     const delay2 = env.isLowEndDevice || isSlowNet ? 2400 : 750;
 
     const t1 = window.setTimeout(() => {
+      void loadPlayWorkspace();
       void loadOpeningWorkspace();
-      void loadChallengeWorkspace();
     }, delay1);
     const t2 = window.setTimeout(() => {
       void loadStudioWorkspace();
@@ -143,8 +144,8 @@ export default function App() {
   }, []);
 
   const handlePrefetchTab = useCallback((tab: MobileTab) => {
-    if (tab === 'opening') void loadOpeningWorkspace();
-    else if (tab === 'challenge') void loadChallengeWorkspace();
+    if (tab === 'play') void loadPlayWorkspace();
+    else if (tab === 'opening') void loadOpeningWorkspace();
     else if (tab === 'studio') void loadStudioWorkspace();
   }, []);
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
@@ -155,21 +156,20 @@ export default function App() {
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
   const [studyLoad, setStudyLoad] = useState<StudyLoadPayload | null>(null);
   const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
-  const [incomingAssignmentPack, setIncomingAssignmentPack] = useState<ClubAssignmentPack | null>(null);
   const [triageSuppressedForDuel] = useState<boolean>(() =>
     typeof window !== 'undefined'
-      ? Boolean(extractDuelFromTextOrUrl(window.location.href) || decodeAssignmentPack(window.location.href))
+      ? Boolean(extractDuelFromTextOrUrl(window.location.href))
       : false
   );
   const isOnline = useOnlineStatus();
   const [dayKey, setDayKey] = useState(() => getLocalDateKey());
   const [challengeShortcut, setChallengeShortcut] = useState<{
     id: number;
-    target: 'daily' | 'mistakes' | 'onboarding' | 'repertoire';
+    target: 'daily' | 'mistakes' | 'onboarding' | 'path';
   } | null>(null);
   const [studioShortcut, setStudioShortcut] = useState<{
     id: number;
-    target: 'student' | 'coach' | 'archive';
+    target: 'archive';
   } | null>(null);
   const [openingQuickJump, setOpeningQuickJump] = useState<{
     id: number;
@@ -421,7 +421,7 @@ export default function App() {
   );
 
   const handleOpenChallengeShortcut = useCallback(
-    (target: 'daily' | 'mistakes' | 'onboarding' | 'repertoire') => {
+    (target: 'daily' | 'mistakes' | 'onboarding' | 'path') => {
       setChallengeShortcut({ id: Date.now(), target });
       setActiveTab('challenge');
     },
@@ -432,7 +432,7 @@ export default function App() {
     setChallengeShortcut(null);
   }, []);
 
-  const handleOpenStudioShortcut = useCallback((target: 'student' | 'coach' | 'archive') => {
+  const handleOpenStudioShortcut = useCallback((target: 'archive') => {
     setStudioShortcut({ id: Date.now(), target });
     setActiveTab('studio');
   }, []);
@@ -444,7 +444,7 @@ export default function App() {
   const handleJumpToRepertoire = useCallback(
     (payload: { repertoireId: string; branchIndex: number; cursorPly: number }) => {
       setOpeningQuickJump({ id: Date.now(), ...payload });
-      setActiveTab('challenge');
+      setActiveTab('opening');
     },
     []
   );
@@ -479,24 +479,12 @@ export default function App() {
     setStudyLoad(null);
   }, []);
 
-  // 启动或 Hash 变化时解析 URL 中的跨端分享参数（兼容桌面版 #share=... 与移动端 ?xqx=XQX1_... / ?xqa=XQA1_...）
+  // 启动或 Hash 变化时解析 URL 中的跨端分享参数（兼容桌面版 #share=... 与移动端 ?xqx=XQX1_...）
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const parseIncomingUrl = () => {
       const href = window.location.href;
-      const xqaPack = decodeAssignmentPack(href);
-      if (xqaPack) {
-        setIncomingAssignmentPack(xqaPack);
-        setActiveTab('studio');
-        try {
-          window.history.replaceState({}, '', window.location.pathname);
-        } catch {
-          // ignore history errors
-        }
-        return;
-      }
-
       const duel = extractDuelFromTextOrUrl(href);
       if (!duel) return;
       if (duel.mode === 'mystery') {
@@ -768,23 +756,54 @@ export default function App() {
     [awardPoints]
   );
 
-  const handleSaveClubReceipt = useCallback(
-    (receipt: ClubAssignmentReceipt) => {
+  const handleUpdateHabitState = useCallback(
+    (updater: (prev: TrainingHabitState) => TrainingHabitState) => {
       const cur = progressRef.current;
+      const prevHabit = normalizeHabitState(cur.habitState, cur);
+      const nextHabit = updater(prevHabit);
       const nextProgress: UserProgress = {
         ...cur,
-        clubReceipts: {
-          ...(cur.clubReceipts || {}),
-          [receipt.packId]: receipt,
-        },
+        habitState: nextHabit,
       };
       progressRef.current = nextProgress;
       setProgress(nextProgress);
+    },
+    []
+  );
+
+  const handleSpendPointsForHabit = useCallback(
+    (action: 'buy_streak_freeze' | 'buy_heart_refill', cost: number, title: string): boolean => {
+      const cur = progressRef.current;
+      const res = spendPointsDirect(cur.pointsWallet, { action, title, cost });
+      if (!res.ok) return false;
+      const nextProgress: UserProgress = {
+        ...cur,
+        pointsWallet: res.nextWallet,
+      };
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      pushPointsToast({
+        kind: 'spend',
+        title,
+        deltaText: `-${cost} 积分`,
+      });
+      return true;
+    },
+    [pushPointsToast]
+  );
+
+  const handleAwardHabitMilestonePoints = useCallback(
+    (
+      action: 'micro_lesson_clear' | 'chapter_seal_unlock',
+      idempotencySuffix: string,
+      title: string
+    ) => {
+      const amount = action === 'chapter_seal_unlock' ? 35 : 10;
       awardPoints({
-        action: 'club_assignment',
-        title: `完成棋社作业「${receipt.packTitle}」`,
-        amount: POINTS_CONFIG.MILESTONE_REWARDS.club_assignment,
-        idempotencyKey: `club_assignment:${receipt.packId}`,
+        action,
+        title,
+        amount,
+        idempotencyKey: `${action}:${idempotencySuffix}`,
       });
     },
     [awardPoints]
@@ -843,52 +862,6 @@ export default function App() {
     setProgress((prev) => ({
       ...prev,
       customRepertoires: (prev.customRepertoires || []).filter((r) => r.id !== id),
-    }));
-  }, []);
-
-  const handleSaveCustomClubPack = useCallback((pack: ClubAssignmentPack) => {
-    setProgress((prev) => {
-      const existing = prev.customClubPacks || [];
-      const filtered = existing.filter((p) => p.packId !== pack.packId);
-      return {
-        ...prev,
-        customClubPacks: [pack, ...filtered].slice(0, 30),
-      };
-    });
-  }, []);
-
-  const handleDeleteCustomClubPack = useCallback((packId: string) => {
-    setProgress((prev) => ({
-      ...prev,
-      customClubPacks: (prev.customClubPacks || []).filter((p) => p.packId !== packId),
-    }));
-  }, []);
-
-  const handleAddGradedReceipts = useCallback((receipts: ClubAssignmentReceipt[]) => {
-    if (receipts.length === 0) return;
-    setProgress((prev) => {
-      const existing = prev.gradedClubReceipts || [];
-      const map = new Map<string, ClubAssignmentReceipt>();
-      for (const item of existing) {
-        const key = item.receiptToken || `${item.packId}:${item.studentName}:${item.completedAt}`;
-        map.set(key, item);
-      }
-      for (const item of receipts) {
-        const key = item.receiptToken || `${item.packId}:${item.studentName}:${item.completedAt}`;
-        map.set(key, item);
-      }
-      const nextList = Array.from(map.values()).sort((a, b) => b.completedAt - a.completedAt);
-      return {
-        ...prev,
-        gradedClubReceipts: nextList.slice(0, 120),
-      };
-    });
-  }, []);
-
-  const handleClearGradedReceipts = useCallback(() => {
-    setProgress((prev) => ({
-      ...prev,
-      gradedClubReceipts: [],
     }));
   }, []);
 
@@ -1210,31 +1183,44 @@ export default function App() {
       onOpenSettings={() => setSettingsOpen(true)}
       onOpenAccount={() => handleOpenAccount('card')}
     >
-      <div className={activeTab === 'play' ? 'block' : 'hidden'}>
-        <PlayWorkspace
-          isActive={activeTab === 'play'}
+      <div className={activeTab === 'challenge' ? 'block' : 'hidden'}>
+        <ChallengeWorkspace
           prefs={prefs}
-          rankProfile={progress.rankProfile}
-          styleProfile={progress.styleProfile}
-          onboardingCompletedCount={Object.keys(progress.onboardingCompleted || {}).length}
-          firstRunBannerDismissed={progress.firstRunBannerDismissed}
-          externalLoad={externalLoad}
-          savedMistakeBook={progress.mistakeBook}
-          customRepertoires={progress.customRepertoires}
-          pointsWallet={activeWallet}
+          progress={walletProgress}
+          userNickname={accountSession.profile?.nickname}
+          userSealChar={accountSession.profile?.sealChar}
+          mysteryChallenge={mysteryChallenge}
+          onClearMysteryChallenge={() => setMysteryChallenge(null)}
+          quickShortcut={challengeShortcut}
+          onConsumeQuickShortcut={handleConsumeChallengeShortcut}
+          onUpdateHabitState={handleUpdateHabitState}
+          onSpendPointsForHabit={handleSpendPointsForHabit}
+          onAwardHabitMilestonePoints={handleAwardHabitMilestonePoints}
+          onSendToPlay={(p) =>
+            handleRouteToPlay({
+              opponentMode: 'local-pvp',
+              ...p,
+            })
+          }
+          onMarkSolved={handleMarkPuzzleSolved}
+          onRecordDailySolve={handleRecordDailySolve}
+          onReviewMistakeOutcome={handleReviewMistakeOutcome}
+          onRecordStreakResult={handleRecordStreakResult}
+          onDeleteMistake={handleDeleteMistake}
+          onMasterTactic={handleMasterTactic}
+          onClearEndgame={handleClearEndgame}
+          onClearBlindfold={handleClearBlindfold}
+          onCompleteOnboarding={handleCompleteOnboarding}
           onConsumeFeature={handleConsumePointsFeature}
-          onCompletePlayMatch={handleCompletePlayMatch}
-          onAddMistakes={handleAddMistakes}
-          onJumpToRepertoire={handleJumpToRepertoire}
-          onSaveCustomRepertoire={handleSaveCustomRepertoire}
-          onRecordRankedResult={handleRecordRankedResult}
-          onUpdatePrefs={handleUpdatePrefs}
-          onUpdateStyleProfile={handleUpdateStyleProfile}
-          onDismissFirstRunBanner={handleDismissFirstRunBanner}
-          onOpenOnboarding={handleOpenOnboarding}
-          onStartEscortMatch={handleStartEscortMatch}
-          onSaveGame={(p) => handleSaveGame({ ...p, source: 'play' })}
-          onTransferToStudy={handleTransferToStudy}
+          onSendToAnalysis={(p) =>
+            handleTransferToStudy({
+              ...p,
+              title: '专项特训拆解',
+              autoRunReview: false,
+            })
+          }
+          onGoToPlay={() => setActiveTab('play')}
+          onStartGraduationMatch={handleStartEscortMatch}
         />
       </div>
 
@@ -1245,45 +1231,32 @@ export default function App() {
           </div>
         }
       >
-        {(visitedTabs.challenge || activeTab === 'challenge') && (
-          <div className={activeTab === 'challenge' ? 'block' : 'hidden'}>
-            <ChallengeWorkspace
+        {(visitedTabs.play || activeTab === 'play') && (
+          <div className={activeTab === 'play' ? 'block' : 'hidden'}>
+            <PlayWorkspace
+              isActive={activeTab === 'play'}
               prefs={prefs}
-              progress={walletProgress}
-              mysteryChallenge={mysteryChallenge}
-              onClearMysteryChallenge={() => setMysteryChallenge(null)}
-              quickShortcut={challengeShortcut}
-              onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-              repertoireQuickJump={openingQuickJump}
-              onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
-              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
-              onSaveCustomRepertoire={handleSaveCustomRepertoire}
-              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
-              onSendToPlay={(p) =>
-                handleRouteToPlay({
-                  opponentMode: 'local-pvp',
-                  ...p,
-                })
-              }
-              onMarkSolved={handleMarkPuzzleSolved}
-              onRecordDailySolve={handleRecordDailySolve}
-              onReviewMistakeOutcome={handleReviewMistakeOutcome}
-              onRecordStreakResult={handleRecordStreakResult}
-              onDeleteMistake={handleDeleteMistake}
-              onMasterTactic={handleMasterTactic}
-              onClearEndgame={handleClearEndgame}
-              onClearBlindfold={handleClearBlindfold}
-              onCompleteOnboarding={handleCompleteOnboarding}
+              rankProfile={progress.rankProfile}
+              styleProfile={progress.styleProfile}
+              onboardingCompletedCount={Object.keys(progress.onboardingCompleted || {}).length}
+              firstRunBannerDismissed={progress.firstRunBannerDismissed}
+              externalLoad={externalLoad}
+              savedMistakeBook={progress.mistakeBook}
+              customRepertoires={progress.customRepertoires}
+              pointsWallet={activeWallet}
               onConsumeFeature={handleConsumePointsFeature}
-              onSendToAnalysis={(p) =>
-                handleTransferToStudy({
-                  ...p,
-                  title: '专项特训拆解',
-                  autoRunReview: false,
-                })
-              }
-              onGoToPlay={() => setActiveTab('play')}
-              onStartGraduationMatch={handleStartEscortMatch}
+              onCompletePlayMatch={handleCompletePlayMatch}
+              onAddMistakes={handleAddMistakes}
+              onJumpToRepertoire={handleJumpToRepertoire}
+              onSaveCustomRepertoire={handleSaveCustomRepertoire}
+              onRecordRankedResult={handleRecordRankedResult}
+              onUpdatePrefs={handleUpdatePrefs}
+              onUpdateStyleProfile={handleUpdateStyleProfile}
+              onDismissFirstRunBanner={handleDismissFirstRunBanner}
+              onOpenOnboarding={handleOpenOnboarding}
+              onStartEscortMatch={handleStartEscortMatch}
+              onSaveGame={(p) => handleSaveGame({ ...p, source: 'play' })}
+              onTransferToStudy={handleTransferToStudy}
             />
           </div>
         )}
@@ -1295,8 +1268,11 @@ export default function App() {
               progress={progress}
               studyLoad={studyLoad}
               onConsumeStudyLoad={handleConsumeStudyLoad}
-              onJumpToRepertoire={handleJumpToRepertoire}
-              onOpenRepertoireTab={() => handleOpenChallengeShortcut('repertoire')}
+              repertoireQuickJump={openingQuickJump}
+              onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
+              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
+              onSaveCustomRepertoire={handleSaveCustomRepertoire}
+              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
               onAddMistakes={handleAddMistakes}
               onSaveGame={(p) => handleSaveGame({ ...p, source: p.source || 'study' })}
               onSendToPlay={(p) =>
@@ -1314,15 +1290,8 @@ export default function App() {
             <StudioWorkspace
               prefs={prefs}
               progress={progress}
-              incomingAssignmentPack={incomingAssignmentPack}
-              onClearIncomingAssignmentPack={() => setIncomingAssignmentPack(null)}
               quickShortcut={studioShortcut}
               onConsumeQuickShortcut={handleConsumeStudioShortcut}
-              onSaveClubReceipt={handleSaveClubReceipt}
-              onSaveCustomPack={handleSaveCustomClubPack}
-              onDeleteCustomPack={handleDeleteCustomClubPack}
-              onAddGradedReceipts={handleAddGradedReceipts}
-              onClearGradedReceipts={handleClearGradedReceipts}
               onAddMistakes={handleAddMistakes}
               onSendToPlay={(p) => handleRouteToPlay(p)}
               onTransferToStudy={handleTransferToStudy}

@@ -23,6 +23,7 @@ import {
 import { getChessMbtiArchetype } from '../data/chessMbti';
 import { getLocalDateKey } from '../data/dailyPuzzles';
 import { getRankForElo } from '../data/rankSystem';
+import { normalizeHabitState, SKILL_PATH_CHAPTERS } from '../data/skillPath';
 import {
   AccountSessionState,
   BoardMaterial,
@@ -73,7 +74,7 @@ interface PersonalCenterDrawerProps {
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
   onOpenChallengeShortcut?: (target: 'daily' | 'mistakes') => void;
-  onOpenStudioShortcut?: (target: 'student' | 'coach' | 'archive') => void;
+  onOpenStudioShortcut?: (target: 'archive') => void;
   onCheckIn: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
@@ -110,6 +111,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
+  const habit = useMemo(() => normalizeHabitState(progress.habitState, progress), [progress]);
   const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
   const todayKey = getLocalDateKey();
   const checkedInToday = useMemo(() => isCheckedInToday(wallet, todayKey), [wallet, todayKey]);
@@ -596,10 +598,41 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
                 </div>
                 <div className="p-3.5">
-                  <div className="text-[11px] xq-text-muted">每日一局连胜</div>
+                  <div className="text-[11px] xq-text-muted">修业连胜火苗</div>
                   <div className="text-base font-bold font-mono-tabular xq-text-primary mt-0.5">
-                    {digest.dailyBestStreak} 天
+                    {Math.max(habit.streakDays, digest.dailyBestStreak)} 天
                   </div>
+                </div>
+              </div>
+
+              {/* 五卷朱砂方印藏品架 */}
+              <div className="p-4 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] xq-text-muted">专项闯关 · 朱砂印谱藏品</span>
+                  <span className="text-[11px] font-mono-tabular xq-text-secondary">
+                    已钤印 {habit.collectedSeals.length}/{SKILL_PATH_CHAPTERS.length} 枚
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-2">
+                  {SKILL_PATH_CHAPTERS.map((ch) => {
+                    const unlocked = habit.collectedSeals.includes(ch.seal.id);
+                    return (
+                      <div
+                        key={ch.seal.id}
+                        title={unlocked ? `${ch.seal.name}：${ch.seal.description}` : `通关${ch.volumeLabel}解锁「${ch.seal.name}」`}
+                        className="py-2 px-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 select-none"
+                        style={{
+                          borderColor: unlocked ? 'var(--xq-eval-red)' : 'var(--xq-border-subtle)',
+                          color: unlocked ? 'var(--xq-eval-red)' : 'var(--xq-text-muted)',
+                          backgroundColor: unlocked ? 'var(--xq-bg-elevated)' : 'transparent',
+                          opacity: unlocked ? 1 : 0.48,
+                        }}
+                      >
+                        <span className="font-serif-sc font-black text-sm leading-none">{ch.seal.sealText}</span>
+                        <span className="text-[9px] truncate max-w-full">{ch.volumeLabel}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
