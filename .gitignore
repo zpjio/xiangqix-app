@@ -10,3 +10,4 @@ coverage/
 # AI Studio host metadata
 metadata.json
 .aistudio/
+.data/

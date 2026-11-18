@@ -3,10 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavigationShell } from './components/NavigationShell';
 import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
-import { ChallengeWorkspace } from './components/ChallengeWorkspace';
 import type { StudyLoadPayload } from './components/OpeningWorkspace';
 import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
 import type { ExternalLoadPayload } from './components/PlayWorkspace';
@@ -17,6 +16,8 @@ import { PUZZLE_CHALLENGES } from './data/puzzles';
 import { applyRankedMatchOutcome } from './data/rankSystem';
 import { grantHabitXp, normalizeHabitState } from './data/skillPath';
 
+const loadChallengeWorkspace = () =>
+  import('./components/ChallengeWorkspace').then((m) => ({ default: m.ChallengeWorkspace }));
 const loadPlayWorkspace = () =>
   import('./components/PlayWorkspace').then((m) => ({ default: m.PlayWorkspace }));
 const loadOpeningWorkspace = () =>
@@ -24,6 +25,7 @@ const loadOpeningWorkspace = () =>
 const loadStudioWorkspace = () =>
   import('./components/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }));
 
+const ChallengeWorkspace = lazy(loadChallengeWorkspace);
 const PlayWorkspace = lazy(loadPlayWorkspace);
 const OpeningWorkspace = lazy(loadOpeningWorkspace);
 const StudioWorkspace = lazy(loadStudioWorkspace);
@@ -97,6 +99,18 @@ const THEME_COLOR_MAP: Record<AppTheme, string> = {
   dark: '#141312',
 };
 
+/**
+ * 冻结后台隐藏 Tab 的重渲染边界：
+ * 当某个工作台处于非激活态（isActive = false）时，阻止由全局 progress / prefs 变更触发的无意义后台重绘，
+ * 再次切回该 Tab（next.isActive = true）时立即使用最新 props 同步刷新。
+ */
+const TabActivityBoundary = memo(
+  function TabActivityBoundary({ isActive, children }: { isActive: boolean; children: ReactNode }) {
+    return <div className={isActive ? 'block' : 'hidden'}>{children}</div>;
+  },
+  (prev, next) => !prev.isActive && !next.isActive
+);
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<MobileTab>('challenge');
   const [visitedTabs, setVisitedTabs] = useState<Record<MobileTab, boolean>>({
@@ -144,7 +158,8 @@ export default function App() {
   }, []);
 
   const handlePrefetchTab = useCallback((tab: MobileTab) => {
-    if (tab === 'play') void loadPlayWorkspace();
+    if (tab === 'challenge') void loadChallengeWorkspace();
+    else if (tab === 'play') void loadPlayWorkspace();
     else if (tab === 'opening') void loadOpeningWorkspace();
     else if (tab === 'studio') void loadStudioWorkspace();
   }, []);
@@ -1189,52 +1204,6 @@ export default function App() {
       onOpenSettings={() => setSettingsOpen(true)}
       onOpenAccount={() => handleOpenAccount('card')}
     >
-      <div className={activeTab === 'challenge' ? 'block' : 'hidden'}>
-        <ChallengeWorkspace
-          prefs={prefs}
-          progress={walletProgress}
-          userNickname={accountSession.profile?.nickname}
-          userSealChar={accountSession.profile?.sealChar}
-          mysteryChallenge={mysteryChallenge}
-          onClearMysteryChallenge={() => setMysteryChallenge(null)}
-          quickShortcut={challengeShortcut}
-          onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-          repertoireQuickJump={openingQuickJump}
-          onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
-          onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
-          onSaveCustomRepertoire={handleSaveCustomRepertoire}
-          onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
-          onUpdateHabitState={handleUpdateHabitState}
-          onSpendPointsForHabit={handleSpendPointsForHabit}
-          onAwardHabitMilestonePoints={handleAwardHabitMilestonePoints}
-          onSendToPlay={(p) =>
-            handleRouteToPlay({
-              opponentMode: 'local-pvp',
-              ...p,
-            })
-          }
-          onMarkSolved={handleMarkPuzzleSolved}
-          onRecordDailySolve={handleRecordDailySolve}
-          onReviewMistakeOutcome={handleReviewMistakeOutcome}
-          onRecordStreakResult={handleRecordStreakResult}
-          onDeleteMistake={handleDeleteMistake}
-          onMasterTactic={handleMasterTactic}
-          onClearEndgame={handleClearEndgame}
-          onClearBlindfold={handleClearBlindfold}
-          onCompleteOnboarding={handleCompleteOnboarding}
-          onConsumeFeature={handleConsumePointsFeature}
-          onSendToAnalysis={(p) =>
-            handleTransferToStudy({
-              ...p,
-              title: p.title || '专项特训拆解',
-              autoRunReview: false,
-            })
-          }
-          onGoToPlay={() => setActiveTab('play')}
-          onStartGraduationMatch={handleStartEscortMatch}
-        />
-      </div>
-
       <Suspense
         fallback={
           <div className="max-w-7xl mx-auto px-3 sm:px-6 py-8 flex items-center justify-center">
@@ -1242,8 +1211,56 @@ export default function App() {
           </div>
         }
       >
+        {(visitedTabs.challenge || activeTab === 'challenge') && (
+          <TabActivityBoundary isActive={activeTab === 'challenge'}>
+            <ChallengeWorkspace
+              prefs={prefs}
+              progress={walletProgress}
+              userNickname={accountSession.profile?.nickname}
+              userSealChar={accountSession.profile?.sealChar}
+              mysteryChallenge={mysteryChallenge}
+              onClearMysteryChallenge={() => setMysteryChallenge(null)}
+              quickShortcut={challengeShortcut}
+              onConsumeQuickShortcut={handleConsumeChallengeShortcut}
+              repertoireQuickJump={openingQuickJump}
+              onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
+              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
+              onSaveCustomRepertoire={handleSaveCustomRepertoire}
+              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
+              onUpdateHabitState={handleUpdateHabitState}
+              onSpendPointsForHabit={handleSpendPointsForHabit}
+              onAwardHabitMilestonePoints={handleAwardHabitMilestonePoints}
+              onSendToPlay={(p) =>
+                handleRouteToPlay({
+                  opponentMode: 'local-pvp',
+                  ...p,
+                })
+              }
+              onMarkSolved={handleMarkPuzzleSolved}
+              onRecordDailySolve={handleRecordDailySolve}
+              onReviewMistakeOutcome={handleReviewMistakeOutcome}
+              onRecordStreakResult={handleRecordStreakResult}
+              onDeleteMistake={handleDeleteMistake}
+              onMasterTactic={handleMasterTactic}
+              onClearEndgame={handleClearEndgame}
+              onClearBlindfold={handleClearBlindfold}
+              onCompleteOnboarding={handleCompleteOnboarding}
+              onConsumeFeature={handleConsumePointsFeature}
+              onSendToAnalysis={(p) =>
+                handleTransferToStudy({
+                  ...p,
+                  title: p.title || '专项特训拆解',
+                  autoRunReview: false,
+                })
+              }
+              onGoToPlay={() => setActiveTab('play')}
+              onStartGraduationMatch={handleStartEscortMatch}
+            />
+          </TabActivityBoundary>
+        )}
+
         {(visitedTabs.play || activeTab === 'play') && (
-          <div className={activeTab === 'play' ? 'block' : 'hidden'}>
+          <TabActivityBoundary isActive={activeTab === 'play'}>
             <PlayWorkspace
               isActive={activeTab === 'play'}
               prefs={prefs}
@@ -1269,11 +1286,11 @@ export default function App() {
               onSaveGame={(p) => handleSaveGame({ ...p, source: 'play' })}
               onTransferToStudy={handleTransferToStudy}
             />
-          </div>
+          </TabActivityBoundary>
         )}
 
         {(visitedTabs.opening || activeTab === 'opening') && (
-          <div className={activeTab === 'opening' ? 'block' : 'hidden'}>
+          <TabActivityBoundary isActive={activeTab === 'opening'}>
             <OpeningWorkspace
               prefs={prefs}
               progress={progress}
@@ -1290,11 +1307,11 @@ export default function App() {
                 })
               }
             />
-          </div>
+          </TabActivityBoundary>
         )}
 
         {(visitedTabs.studio || activeTab === 'studio') && (
-          <div className={activeTab === 'studio' ? 'block' : 'hidden'}>
+          <TabActivityBoundary isActive={activeTab === 'studio'}>
             <StudioWorkspace
               prefs={prefs}
               progress={progress}
@@ -1308,7 +1325,7 @@ export default function App() {
               onRenameSavedGame={handleRenameSavedGame}
               onDeleteSavedGame={handleDeleteSavedGame}
             />
-          </div>
+          </TabActivityBoundary>
         )}
       </Suspense>
 

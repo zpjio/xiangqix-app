@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowUpDown,
   BookmarkPlus,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   FolderOpen,
   GitBranch,
   GraduationCap,
+  Loader2,
   Pencil,
   Play,
   QrCode,
@@ -22,6 +24,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { getRankForElo } from '../data/rankSystem';
+import { recognizeBoardImageToFen } from '../services/backendApi';
 import {
   Camp,
   MistakePuzzleItem,
@@ -124,6 +127,50 @@ function createKingsOnlyBoard(): BoardMatrix {
   return b;
 }
 
+async function compressBoardImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('无法读取图片文件'));
+    reader.onload = () => {
+      const src = typeof reader.result === 'string' ? reader.result : '';
+      if (!src) {
+        reject(new Error('图片内容为空'));
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(src);
+      img.onload = () => {
+        const maxDim = 1152;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w <= 0 || h <= 0) {
+          resolve(src);
+          return;
+        }
+        if (w > maxDim || h > maxDim) {
+          const scale = maxDim / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(src);
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   prefs,
   progress,
@@ -191,6 +238,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     board: BoardMatrix;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const visionInputRef = useRef<HTMLInputElement | null>(null);
+  const [isRecognizingImage, setIsRecognizingImage] = useState(false);
+  const [visionStatus, setVisionStatus] = useState<{
+    tone: 'ok' | 'err';
+    title: string;
+    detail: string;
+    fen?: string;
+  } | null>(null);
   const currentRankName = useMemo(() => getRankForElo(progress.rankProfile.elo).current.name, [progress.rankProfile.elo]);
 
   const pieceCounts = useMemo(() => {
@@ -524,6 +579,86 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     e.target.value = '';
   };
 
+  const runVisionRecognition = useCallback(
+    async (file: File) => {
+      if (isRecognizingImage) return;
+      setIsRecognizingImage(true);
+      setVisionStatus(null);
+      try {
+        const compressedDataUrl = await compressBoardImageFile(file);
+        const res = await recognizeBoardImageToFen(compressedDataUrl);
+        if (!res.ok || !res.fen) {
+          playInvalidTapSound(prefs.soundEnabled);
+          setVisionStatus({
+            tone: 'err',
+            title: '识谱未能完成',
+            detail: res.message || '请上传清晰完整的十横九纵象棋截图',
+          });
+          return;
+        }
+
+        const parsed = parseFen(res.fen);
+        setSetupBoard(parsed.board);
+        setSetupTurn(res.activeTurn || parsed.turn);
+        setFlipped(Boolean(res.wasFlipped));
+        setImportInput(res.fen);
+        if (res.title) {
+          setImportTitle(res.title);
+        }
+        setSetupHint(`已自动摆入「${res.title || '识谱残局'}」· 可直接在棋盘微调棋子`);
+        setVisionStatus({
+          tone: 'ok',
+          title: `识谱成功 · ${res.title || '棋盘自动摆局'}`,
+          detail: `${res.summary || '已完成 10×9 盘面校验'} · ${
+            (res.activeTurn || parsed.turn) === 'red' ? '红先' : '黑先'
+          }`,
+          fen: res.fen,
+        });
+        playWoodClackSound(4, 4, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled });
+        triggerHapticFeedback('move', prefs.hapticsEnabled);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '读取图片异常';
+        setVisionStatus({
+          tone: 'err',
+          title: '读取截图失败',
+          detail: msg,
+        });
+      } finally {
+        setIsRecognizingImage(false);
+      }
+    },
+    [isRecognizingImage, prefs.soundEnabled, prefs.hapticsEnabled]
+  );
+
+  const handleVisionFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      void runVisionRecognition(file);
+    }
+    e.target.value = '';
+  };
+
+  // 支持直接 Ctrl+V / Cmd+V 粘贴剪贴板中的棋盘截图自动摆局
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            void runVisionRecognition(file);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [runVisionRecognition]);
+
   const renderPaletteRow = (camp: Camp) => (
     <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
       {PIECE_ORDER.map((type) => {
@@ -608,6 +743,83 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
 
           <aside className="w-full min-w-0 lg:col-span-5 flex flex-col gap-2.5 sm:gap-3">
+            <input
+              ref={visionInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleVisionFileChange}
+              className="hidden"
+            />
+
+            {/* 智能识谱 · 截图/拍照自动摆局卡 */}
+            <div
+              className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2"
+              style={{ borderColor: 'var(--xq-accent-gold)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-serif-sc font-bold xq-text-primary flex items-center gap-1.5">
+                    <Camera className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span>截图 / 拍照智能识谱</span>
+                  </div>
+                  <div className="text-[11px] xq-text-secondary mt-0.5">
+                    上传古书残局图、视频截图或直接按 Ctrl+V 粘贴图片自动摆盘
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isRecognizingImage}
+                  onClick={() => visionInputRef.current?.click()}
+                  className="min-h-[42px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55"
+                >
+                  {isRecognizingImage ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>识谱中…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
+                      <span>传图摆局</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {visionStatus && (
+                <div
+                  className="px-3 py-2 rounded-xl xq-elevated text-xs flex items-center justify-between gap-2"
+                  style={{
+                    color: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{visionStatus.title}</div>
+                    <div className="text-[11px] xq-text-secondary mt-0.5">{visionStatus.detail}</div>
+                  </div>
+                  {visionStatus.tone === 'ok' && visionStatus.fen && onTransferToStudy && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onTransferToStudy({
+                          baseFen: visionStatus.fen!,
+                          movesIccs: [],
+                          flipped,
+                          title: importTitle.trim() || '识谱局面拆解',
+                          redName: '红方',
+                          blackName: '黑方',
+                          autoRunReview: false,
+                        })
+                      }
+                      className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      去拆棋
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold xq-text-secondary">
@@ -1049,6 +1261,19 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isRecognizingImage}
+                    onClick={() => visionInputRef.current?.click()}
+                    className="min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-55"
+                  >
+                    {isRecognizingImage ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{isRecognizingImage ? '识谱中…' : '截图识谱'}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
                   >
@@ -1060,6 +1285,13 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     type="file"
                     accept=".fen,.pgn,.txt"
                     onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                  <input
+                    ref={visionInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleVisionFileChange}
                     className="hidden"
                   />
                 </div>

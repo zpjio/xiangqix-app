@@ -673,6 +673,16 @@ function quiescence(board: Int8Array, side: number, alpha: number, beta: number,
   return alpha;
 }
 
+function hasMajorPieces(board: Int8Array, side: number): boolean {
+  for (let i = 0; i < 90; i++) {
+    const p = board[i];
+    if (p === 0 || !sameSide(p, side)) continue;
+    const absP = p < 0 ? -p : p;
+    if (absP === 4 || absP === 5 || absP === 6) return true;
+  }
+  return false;
+}
+
 function alphaBeta(
   board: Int8Array,
   side: number,
@@ -681,7 +691,8 @@ function alphaBeta(
   beta: number,
   ply: number,
   hashHi: number,
-  hashLo: number
+  hashLo: number,
+  allowNull = true
 ): number {
   nodeCount++;
   if ((nodeCount & 1023) === 0 && performance.now() > searchDeadline) {
@@ -689,11 +700,12 @@ function alphaBeta(
     return 0;
   }
 
+  const isPvNode = beta - alpha > 1;
   const ttIdx = (hashLo ^ hashHi) & TT_MASK;
   let ttMove = 0;
   if (ttFlag[ttIdx] !== 0 && ttKeyHi[ttIdx] === hashHi && ttKeyLo[ttIdx] === hashLo) {
     ttMove = ttBestMove[ttIdx];
-    if (ttDepth[ttIdx] >= depth) {
+    if (!isPvNode && ttDepth[ttIdx] >= depth) {
       const cached = ttScore[ttIdx];
       if (ttFlag[ttIdx] === 1) return cached;
       if (ttFlag[ttIdx] === 2 && cached >= beta) return cached;
@@ -707,6 +719,30 @@ function alphaBeta(
 
   const inCheck = isInCheck(board, side);
   const effectiveDepth = inCheck && ply < 10 ? depth + 1 : depth;
+
+  // Null-Move Pruning (R = 2) in non-PV, non-check positions with major pieces
+  if (allowNull && !isPvNode && !inCheck && effectiveDepth >= 3 && hasMajorPieces(board, side)) {
+    const staticEval = evaluateBoard(board, side);
+    if (staticEval >= beta) {
+      const nullHi = (hashHi ^ ZOBRIST_TURN_HI) >>> 0;
+      const nullLo = (hashLo ^ ZOBRIST_TURN_LO) >>> 0;
+      const nullScore = -alphaBeta(
+        board,
+        -side,
+        effectiveDepth - 3,
+        -beta,
+        -beta + 1,
+        ply + 1,
+        nullHi,
+        nullLo,
+        false
+      );
+      if (searchAborted) return 0;
+      if (nullScore >= beta && nullScore < 25000) {
+        return beta;
+      }
+    }
+  }
 
   const moves = generatePseudoMoves(board, side, false);
   orderMoves(board, moves, ttMove, ply);
@@ -742,7 +778,24 @@ function alphaBeta(
       nextLo = (nextLo ^ ZOBRIST_LO[capIdx]) >>> 0;
     }
 
-    const score = -alphaBeta(board, -side, effectiveDepth - 1, -beta, -alpha, ply + 1, nextHi, nextLo);
+    let score: number;
+    if (legalCount === 1) {
+      score = -alphaBeta(board, -side, effectiveDepth - 1, -beta, -alpha, ply + 1, nextHi, nextLo, true);
+    } else {
+      const givesCheck = isInCheck(board, -side);
+      const isKiller = ply < 64 && (m === KILLER1[ply] || m === KILLER2[ply]);
+      const canReduce = effectiveDepth >= 3 && legalCount >= 4 && cap === 0 && !inCheck && !givesCheck && !isKiller;
+      const reducedDepth = canReduce ? effectiveDepth - 2 : effectiveDepth - 1;
+
+      score = -alphaBeta(board, -side, reducedDepth, -alpha - 1, -alpha, ply + 1, nextHi, nextLo, true);
+
+      if (!searchAborted && score > alpha && canReduce) {
+        score = -alphaBeta(board, -side, effectiveDepth - 1, -alpha - 1, -alpha, ply + 1, nextHi, nextLo, true);
+      }
+      if (!searchAborted && isPvNode && score > alpha && score < beta) {
+        score = -alphaBeta(board, -side, effectiveDepth - 1, -beta, -alpha, ply + 1, nextHi, nextLo, true);
+      }
+    }
 
     board[from] = moving;
     board[to] = cap;
@@ -1149,8 +1202,10 @@ self.onmessage = (e: MessageEvent) => {
   } else if (msg.type === 'reviewGame') {
     const fens: string[] = msg.fens || [];
     const results: { plyIndex: number; scoreCp: number; winRateRed: number; bestMoveIccs: string | null }[] = [];
+
+    // Stage 1: Fast full-game baseline scan
     for (let i = 0; i < fens.length; i++) {
-      const res = searchPosition(fens[i], { maxDepth: 3, timeLimitMs: 95, multiPv: 1 });
+      const res = searchPosition(fens[i], { maxDepth: 3, timeLimitMs: 70, multiPv: 1 });
       results.push({
         plyIndex: i,
         scoreCp: res.scoreCp,
@@ -1164,6 +1219,47 @@ self.onmessage = (e: MessageEvent) => {
         total: fens.length,
       });
     }
+
+    // Stage 2: Deep verification pass on top critical swing positions (|Δcp| >= 130)
+    const swingPairs: { idx: number; swing: number }[] = [];
+    for (let i = 1; i < results.length; i++) {
+      const prevCp = results[i - 1].scoreCp;
+      const curCp = results[i].scoreCp;
+      if (Math.abs(prevCp) > 24000 && Math.abs(curCp) > 24000) continue;
+      const swing = Math.abs(curCp - prevCp);
+      if (swing >= 130) {
+        swingPairs.push({ idx: i, swing });
+      }
+    }
+    swingPairs.sort((a, b) => b.swing - a.swing);
+
+    const deepTargets = new Set<number>();
+    for (const sp of swingPairs.slice(0, 5)) {
+      deepTargets.add(sp.idx - 1);
+      deepTargets.add(sp.idx);
+    }
+
+    const deepList = Array.from(deepTargets).sort((a, b) => a - b);
+    if (deepList.length > 0) {
+      const grandTotal = fens.length + deepList.length;
+      for (let k = 0; k < deepList.length; k++) {
+        const plyIdx = deepList[k];
+        const deepRes = searchPosition(fens[plyIdx], { maxDepth: 5, timeLimitMs: 180, multiPv: 1 });
+        results[plyIdx] = {
+          plyIndex: plyIdx,
+          scoreCp: deepRes.scoreCp,
+          winRateRed: deepRes.winRateRed,
+          bestMoveIccs: deepRes.bestMoveIccs,
+        };
+        self.postMessage({
+          type: 'reviewProgress',
+          requestId: msg.requestId,
+          completed: fens.length + k + 1,
+          total: grandTotal,
+        });
+      }
+    }
+
     self.postMessage({
       type: 'reviewResult',
       requestId: msg.requestId,

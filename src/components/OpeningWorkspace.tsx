@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Sparkles,
   Swords,
+  Trash2,
 } from 'lucide-react';
 import { queryOpeningBookContinuations } from '../data/openingBook';
 import { ALL_BUILTIN_REPERTOIRE_TREES } from '../data/proRepertoires';
@@ -28,6 +29,7 @@ import {
   EngineEvaluation,
   MistakePuzzleItem,
   MoveRecord,
+  Piece,
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
@@ -162,6 +164,13 @@ function mirrorIccsHorizontally(iccs: string): string {
   return coordsToIccs(c.fromRow, 8 - c.fromCol, c.toRow, 8 - c.toCol);
 }
 
+interface StudyBranch {
+  id: string;
+  label: string;
+  forkPly: number;
+  moves: MoveRecord[];
+}
+
 export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   prefs,
   progress,
@@ -173,16 +182,25 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   onSaveGame,
   onSendToPlay,
 }) => {
-  // 拆棋复盘核心状态（对标桌面版 xiangqix-ui `study` 工作台）
+  // 拆棋复盘核心状态（支持无损多分支变着树推演）
   const [studyTitle, setStudyTitle] = useState<string>('自由拆棋与定式推演');
   const [redName, setRedName] = useState<string>('红方');
   const [blackName, setBlackName] = useState<string>('黑方');
   const [baseFen, setBaseFen] = useState<string>(STANDARD_FEN);
-  const [moves, setMoves] = useState<MoveRecord[]>([]);
+  const [branches, setBranches] = useState<StudyBranch[]>(() => [
+    { id: 'main', label: '主变原谱', forkPly: 0, moves: [] },
+  ]);
+  const [activeBranchId, setActiveBranchId] = useState<string>('main');
   const [activePly, setActivePly] = useState<number>(0);
   const [flipped, setFlipped] = useState<boolean>(false);
   const [analysisEnabled, setAnalysisEnabled] = useState<boolean>(true);
   const [selectedSquare, setSelectedSquare] = useState<{ row: number; col: number } | null>(null);
+
+  const activeBranch = useMemo(
+    () => branches.find((b) => b.id === activeBranchId) || branches[0],
+    [branches, activeBranchId]
+  );
+  const moves = activeBranch.moves;
 
   // 引擎实时分析与整局复盘状态
   const [evaluation, setEvaluation] = useState<EngineEvaluation | null>(null);
@@ -221,9 +239,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     };
   }, []);
 
-  // 整局复盘执行函数
+  // 整局复盘执行函数（写入指定分支）
   const runFullReview = useCallback(
-    async (targetBaseFen: string, targetMoves: MoveRecord[]) => {
+    async (targetBaseFen: string, targetMoves: MoveRecord[], targetBranchId = activeBranchId) => {
       if (targetMoves.length === 0) return;
       setIsReviewing(true);
       setReviewProgress({ completed: 0, total: targetMoves.length });
@@ -231,14 +249,16 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         const reviewed = await engineClient.reviewGame(targetBaseFen, targetMoves, (completed, total) => {
           setReviewProgress({ completed, total });
         });
-        setMoves(reviewed);
+        setBranches((prev) =>
+          prev.map((b) => (b.id === targetBranchId ? { ...b, moves: reviewed } : b))
+        );
         const errs = extractMistakeCandidates(targetBaseFen, reviewed, studyTitle);
         if (errs.length > 0 && onAddMistakes) {
           onAddMistakes(errs);
         }
         showNotice(
           errs.length > 0
-            ? `整局扫描完成 · 发现 ${errs.length} 处关键失误（已同步至实战错题本）`
+            ? `整局两段深算完成 · 发现 ${errs.length} 处关键失误（已同步至错题本）`
             : '整局扫描完成 · 双方着法稳健，未见明显大漏'
         );
       } catch {
@@ -248,7 +268,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         setReviewProgress(null);
       }
     },
-    [studyTitle, onAddMistakes, showNotice]
+    [activeBranchId, studyTitle, onAddMistakes, showNotice]
   );
 
   // 接收来自「实战对弈 / 专项特训 / 局面编辑 / #share= 直链」转入的棋局载荷
@@ -264,7 +284,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         : reconstructed.length;
 
     setBaseFen(cleanFen);
-    setMoves(reconstructed);
+    setBranches([{ id: 'main', label: '主变原谱', forkPly: 0, moves: reconstructed }]);
+    setActiveBranchId('main');
     setActivePly(targetPly);
     setFlipped(Boolean(studyLoad.flipped));
     setStudyTitle(studyLoad.title || (reconstructed.length > 0 ? '实战复盘与深度拆解' : '自摆局面拆解'));
@@ -276,7 +297,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     onConsumeStudyLoad?.();
 
     if (studyLoad.autoRunReview !== false && reconstructed.length >= 2) {
-      void runFullReview(cleanFen, reconstructed);
+      void runFullReview(cleanFen, reconstructed, 'main');
     }
   }, [studyLoad, onConsumeStudyLoad, runFullReview]);
 
@@ -460,7 +481,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         return;
       }
 
-      // 否则从当前手数截断并推演新着法
+      // 如果处于当前路线末尾，直接续写当前路线；若在半途走出异着，自动无损派生/切换分支变着树，绝不覆盖主线复盘！
       const notation = formatChineseMove(currentPosition.board, c.fromRow, c.fromCol, c.toRow, c.toCol);
       const { nextBoard, captured } = applyMoveOnBoard(
         currentPosition.board,
@@ -489,7 +510,41 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         fenAfter,
       };
 
-      setMoves((prev) => [...prev.slice(0, activePly), newRecord]);
+      if (activePly === moves.length) {
+        setBranches((prev) =>
+          prev.map((b) => (b.id === activeBranchId ? { ...b, moves: [...b.moves, newRecord] } : b))
+        );
+      } else {
+        const prefixIccs = moves
+          .slice(0, activePly)
+          .map((m) => m.iccs)
+          .join(',');
+        const existingMatch = branches.find((b) => {
+          if (b.moves.length <= activePly) return false;
+          const bPrefix = b.moves
+            .slice(0, activePly)
+            .map((m) => m.iccs)
+            .join(',');
+          return bPrefix === prefixIccs && b.moves[activePly]?.iccs === iccs;
+        });
+
+        if (existingMatch) {
+          setActiveBranchId(existingMatch.id);
+        } else {
+          const newBranchId = `var-${Date.now()}`;
+          const varIndex = branches.filter((b) => b.id !== 'main').length + 1;
+          const newBranch: StudyBranch = {
+            id: newBranchId,
+            label: `变${varIndex} · 第${nextPly}手${notation}`,
+            forkPly: activePly,
+            moves: [...moves.slice(0, activePly), newRecord],
+          };
+          setBranches((prev) => [...prev, newBranch].slice(0, 9));
+          setActiveBranchId(newBranchId);
+          showNotice(`已从第 ${nextPly} 手新建「${newBranch.label}」，主变原谱完整保留`);
+        }
+      }
+
       setActivePly(nextPly);
       setSelectedSquare(null);
       playWoodClackSound(c.toRow, c.toCol, {
@@ -504,10 +559,30 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       currentPosition.turn,
       activePly,
       moves,
+      branches,
+      activeBranchId,
       retryMistake,
       prefs.soundEnabled,
       prefs.hapticsEnabled,
+      showNotice,
     ]
+  );
+
+  const canDragStudyPiece = useCallback(
+    (piece: Piece) => piece.camp === currentPosition.turn && currentPosition.endState === null,
+    [currentPosition.turn, currentPosition.endState]
+  );
+
+  const getLegalTargetsForStudyDrag = useCallback(
+    (row: number, col: number) => getLegalMovesForSquare(currentPosition.board, row, col),
+    [currentPosition.board]
+  );
+
+  const handleStudyDropMove = useCallback(
+    (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
+      executeMoveIccs(coordsToIccs(fromRow, fromCol, toRow, toCol));
+    },
+    [executeMoveIccs]
   );
 
   const handleBoardSquareClick = useCallback(
@@ -532,17 +607,55 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     [currentPosition.board, currentPosition.turn, selectedSquare, legalTargets, executeMoveIccs]
   );
 
-  // 左右镜像整谱（对标桌面版快捷键 X：将起始局面与全部着法左右对称翻转）
+  const handlePromoteCurrentBranch = useCallback(() => {
+    if (activeBranchId === 'main') return;
+    setBranches((prev) => {
+      const current = prev.find((b) => b.id === activeBranchId);
+      const oldMain = prev.find((b) => b.id === 'main');
+      if (!current || !oldMain) return prev;
+      const others = prev.filter((b) => b.id !== activeBranchId && b.id !== 'main');
+      const archivedOldMain: StudyBranch = {
+        id: `var-prev-${Date.now()}`,
+        label: `原谱备份 (${oldMain.moves.length}手)`,
+        forkPly: current.forkPly,
+        moves: oldMain.moves,
+      };
+      return [{ id: 'main', label: '主变原谱', forkPly: 0, moves: current.moves }, archivedOldMain, ...others].slice(
+        0,
+        9
+      );
+    });
+    setActiveBranchId('main');
+    showNotice('已将当前推演分支升为主变');
+  }, [activeBranchId, showNotice]);
+
+  const handleDeleteCurrentBranch = useCallback(() => {
+    if (activeBranchId === 'main') return;
+    const fork = activeBranch.forkPly;
+    setBranches((prev) => prev.filter((b) => b.id !== activeBranchId));
+    setActiveBranchId('main');
+    setActivePly((cur) => Math.min(cur, fork));
+    setSelectedSquare(null);
+    showNotice('已移除该分支并回到分叉点');
+  }, [activeBranchId, activeBranch.forkPly, showNotice]);
+
+  // 左右镜像整谱（对标桌面版快捷键 X：将起始局面与全部分支着法左右对称翻转）
   const handleMirrorStudy = useCallback(() => {
     const mirroredBase = mirrorFenHorizontally(baseFen);
-    const mirroredIccs = moves.map((m) => mirrorIccsHorizontally(m.iccs));
-    const rebuilt = reconstructMovesFromIccs(mirroredBase, mirroredIccs);
     setBaseFen(mirroredBase);
-    setMoves(rebuilt);
+    setBranches((prev) =>
+      prev.map((b) => ({
+        ...b,
+        moves: reconstructMovesFromIccs(
+          mirroredBase,
+          b.moves.map((m) => mirrorIccsHorizontally(m.iccs))
+        ),
+      }))
+    );
     setSelectedSquare(null);
     setRetryMistake(null);
     showNotice('已执行「左右镜像整谱」对称转换');
-  }, [baseFen, moves, showNotice]);
+  }, [baseFen, showNotice]);
 
   // 开启败着「在此手重练」
   const handleStartRetryMistake = useCallback((m: MoveRecord) => {
@@ -737,7 +850,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   type="button"
                   onClick={() => {
                     setBaseFen(STANDARD_FEN);
-                    setMoves([]);
+                    setBranches([{ id: 'main', label: '主变原谱', forkPly: 0, moves: [] }]);
+                    setActiveBranchId('main');
                     setActivePly(0);
                     setStudyTitle('自由拆棋与定式推演');
                     setSelectedSquare(null);
@@ -751,6 +865,58 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* 多分支变着树切换栏（仅当存在分支推演时显现，支持无损对比、升为主变与清理） */}
+            {branches.length > 1 && (
+              <div
+                className="xq-board-stage px-2.5 py-1.5 rounded-xl border xq-elevated flex items-center justify-between gap-1.5"
+                style={{ borderColor: 'var(--xq-accent-gold)' }}
+              >
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
+                  <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  {branches.map((b) => {
+                    const isActive = b.id === activeBranchId;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveBranchId(b.id);
+                          setActivePly((cur) => Math.min(cur, b.moves.length));
+                          setSelectedSquare(null);
+                        }}
+                        className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-serif-sc whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                          isActive ? 'xq-btn-primary font-semibold' : 'xq-surface xq-text-secondary hover:bg-[var(--xq-bg-hover)]'
+                        }`}
+                      >
+                        {b.label} ({b.moves.length})
+                      </button>
+                    );
+                  })}
+                </div>
+                {activeBranchId !== 'main' && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handlePromoteCurrentBranch}
+                      className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                      title="将当前分支设为主变"
+                    >
+                      升为主变
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteCurrentBranch}
+                      aria-label="删除当前分支"
+                      title="删除当前分支并返回主变"
+                      className="min-w-[32px] min-h-[32px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 败着「在此手重练」交互提示条 */}
             {retryMistake && (
@@ -811,7 +977,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               />
             )}
 
-            {/* 棋盘主体 */}
+            {/* 棋盘主体（支持拖拽放大镜与横向滑动步进） */}
             <XiangqiBoard
               board={currentPosition.board}
               flipped={flipped}
@@ -825,7 +991,18 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 isCampInCheck(currentPosition.board, currentPosition.turn) ? currentPosition.turn : null
               }
               arrows={boardArrows}
+              canDragPiece={canDragStudyPiece}
+              getLegalTargetsForDrag={getLegalTargetsForStudyDrag}
+              onDropMove={handleStudyDropMove}
               onSquareClick={handleBoardSquareClick}
+              onSwipeStep={(dir) => {
+                setSelectedSquare(null);
+                if (dir === 'prev') {
+                  setActivePly((p) => Math.max(0, p - 1));
+                } else {
+                  setActivePly((p) => Math.min(moves.length, p + 1));
+                }
+              }}
             />
 
             {/* 子力净胜与开局识别条 */}

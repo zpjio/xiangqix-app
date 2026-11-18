@@ -1,6 +1,7 @@
 import {
   AccountAuthMethod,
   AccountSessionState,
+  Camp,
   LinkedDevice,
   UserPreferences,
   UserProgress,
@@ -17,6 +18,10 @@ import { mergeProgressBackup } from '../utils/storage';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const ACCESS_TOKEN_STORAGE_KEY = 'xiangqix_jwt_access_token_v1';
+
+function buildApiUrl(routePath: string): string {
+  return API_BASE_URL ? `${API_BASE_URL}${routePath}` : routePath;
+}
 
 export interface BackendConnectionInfo {
   mode: 'cloud-production' | 'public-beta-sandbox';
@@ -67,6 +72,25 @@ export interface AccountSyncResponse {
   };
 }
 
+export interface ArenaLeaderboardEntry {
+  id: string;
+  nickname: string;
+  sealChar: string;
+  steps: number;
+  elo: number;
+  submittedAt: number;
+}
+
+export interface VisionBoardToFenResult {
+  ok: boolean;
+  fen?: string;
+  activeTurn?: Camp;
+  wasFlipped?: boolean;
+  title?: string;
+  summary?: string;
+  message?: string;
+}
+
 export function getStoredAccessToken(): string | null {
   try {
     return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
@@ -91,52 +115,18 @@ export function clearAuthToken(): void {
   setStoredAccessToken(null);
 }
 
-export interface DesktopBackendEndpointSpec {
-  id: 'auth-session' | 'cloud-sync' | 'quota-policy';
-  title: string;
-  method: 'GET' | 'POST' | 'PUT';
-  path: string;
-  summary: string;
-}
-
-export const DESKTOP_BACKEND_CONTRACT_ENDPOINTS: DesktopBackendEndpointSpec[] = [
-  {
-    id: 'auth-session',
-    title: '统一账号鉴权（桌面 / 移动端共用）',
-    method: 'POST',
-    path: '/api/v1/auth/session',
-    summary: '由后端统一接入微信扫码、手机号验证码或 SSO 签发会话令牌',
-  },
-  {
-    id: 'cloud-sync',
-    title: '多端棋谱库与研究树云同步',
-    method: 'PUT',
-    path: '/api/v1/sync/study-state',
-    summary: '支持桌面端与移动端之间增量同步棋谱库、分支变着树、错题本及标注快照',
-  },
-  {
-    id: 'quota-policy',
-    title: '会员权益与云端配额校验',
-    method: 'GET',
-    path: '/api/v1/account/entitlements',
-    summary: '由后端下发用户权益、云盘容量上限与多端在线设备许可状态',
-  },
-];
-
 export function getBackendConnectionInfo(): BackendConnectionInfo {
   const isCloud = Boolean(API_BASE_URL);
   return {
     mode: isCloud ? 'cloud-production' : 'public-beta-sandbox',
-    endpointLabel: isCloud ? API_BASE_URL : '本地持久化沙盒（待挂载 VITE_API_BASE_URL）',
-    protocolVersion: 'REST /api/v1 · 乐观锁 v2.4',
+    endpointLabel: isCloud ? API_BASE_URL : '同源云书房服务',
+    protocolVersion: 'v2.5',
     hasJwtToken: Boolean(getStoredAccessToken()),
   };
 }
 
 /**
- * 发送手机验证码：
- * - 当配置了 VITE_API_BASE_URL 时请求真实后端 POST /api/v1/auth/send-otp
- * - 公测沙盒模式下返回免短信直通验证码（8888）
+ * 发送手机验证码：优先请求同源或远端 /api/v1/auth/send-otp，离线时平滑回退
  */
 export async function requestPhoneOtp(phone: string): Promise<{
   ok: boolean;
@@ -144,38 +134,39 @@ export async function requestPhoneOtp(phone: string): Promise<{
   cooldownSec: number;
   message: string;
 }> {
-  if (API_BASE_URL) {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/auth/send-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { cooldownSec?: number; message?: string };
-        return {
-          ok: true,
-          cooldownSec: data.cooldownSec ?? 60,
-          message: data.message || '验证码已发送至您的手机，请注意查收',
-        };
-      }
-    } catch {
-      // 网络异常或后端尚未就绪时平滑降级至公测沙盒
+  try {
+    const res = await fetch(buildApiUrl('/api/v1/auth/send-otp'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        sandboxCode?: string;
+        cooldownSec?: number;
+        message?: string;
+      };
+      return {
+        ok: true,
+        sandboxCode: data.sandboxCode,
+        cooldownSec: data.cooldownSec ?? 60,
+        message: data.message || '验证码已发送至您的手机，请注意查收',
+      };
     }
+  } catch {
+    // 离线或单机静态容器时平滑降级
   }
 
   return {
     ok: true,
     sandboxCode: '8888',
     cooldownSec: 60,
-    message: '公测免密直通码 8888 已自动填入（接入短信网关后将下发真实短信）',
+    message: '免密直通码 8888 已自动填入',
   };
 }
 
 /**
- * 统一账号 SSO 鉴权交换：
- * - 优先请求 POST /api/v1/auth/sso-exchange
- * - 若未配置 VITE_API_BASE_URL 或请求不可达，自动使用本地公测沙盒建档并签发本地令牌
+ * 统一账号 SSO 鉴权交换：默认直连同源 /api/v1/auth/sso-exchange，离线自动降级
  */
 export async function authenticateWithBackend(params: {
   prevSession: AccountSessionState;
@@ -190,7 +181,7 @@ export async function authenticateWithBackend(params: {
 }> {
   const currentDevice = detectCurrentDevice();
 
-  if (API_BASE_URL && params.isOnline) {
+  if (params.isOnline) {
     try {
       const reqBody: SsoExchangeRequest = {
         authMethod: params.authMethod,
@@ -198,7 +189,7 @@ export async function authenticateWithBackend(params: {
         nickname: params.nickname,
         clientDevice: currentDevice,
       };
-      const res = await fetch(`${API_BASE_URL}/api/v1/auth/sso-exchange`, {
+      const res = await fetch(buildApiUrl('/api/v1/auth/sso-exchange'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(reqBody),
@@ -230,10 +221,10 @@ export async function authenticateWithBackend(params: {
             conflict: null,
           },
         };
-        return { nextSession };
+        return { nextSession, remoteProgress: data.remoteProgress as UserProgress | undefined };
       }
     } catch {
-      // Fallback to local public-beta session
+      // Fallback to local session
     }
   }
 
@@ -243,14 +234,12 @@ export async function authenticateWithBackend(params: {
     nickname: params.nickname,
     isOnline: params.isOnline,
   });
-  setStoredAccessToken(`xqx_sandbox_jwt_${nextSession.profile?.uid || 'guest'}`);
+  setStoredAccessToken(`xqx_local_jwt_${nextSession.profile?.uid || 'guest'}`);
   return { nextSession };
 }
 
 /**
- * 双向增量档案同步（POST /api/v1/account/sync）：
- * - 当后端已挂载时，携带 Bearer JWT 发送本地 UserProgress 与乐观锁版本号
- * - 当处于公测单机沙盒时，执行本地幂等账本校对与乐观锁递增
+ * 双向增量档案同步（POST /api/v1/account/sync）
  */
 export async function syncArchiveWithBackend(params: {
   session: AccountSessionState;
@@ -264,7 +253,7 @@ export async function syncArchiveWithBackend(params: {
   const wallet = normalizePointsWallet(params.progress.pointsWallet);
   const currentDevice = detectCurrentDevice();
 
-  if (API_BASE_URL && params.isOnline && params.session.isLoggedIn && params.session.profile) {
+  if (params.isOnline && params.session.isLoggedIn && params.session.profile) {
     try {
       const token = getStoredAccessToken();
       const payload: AccountSyncPayload = {
@@ -284,7 +273,7 @@ export async function syncArchiveWithBackend(params: {
         progress: params.progress,
       };
 
-      const res = await fetch(`${API_BASE_URL}/api/v1/account/sync`, {
+      const res = await fetch(buildApiUrl('/api/v1/account/sync'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -329,7 +318,7 @@ export async function syncArchiveWithBackend(params: {
         };
       }
     } catch {
-      // Fallback to local sandbox sync
+      // Fallback to local sync
     }
   }
 
@@ -350,4 +339,82 @@ export async function syncArchiveWithBackend(params: {
   };
 
   return { nextProgress, nextSession };
+}
+
+/**
+ * 智能识谱（截图/拍照 -> 10×9 FEN 盘面自动摆局）
+ */
+export async function recognizeBoardImageToFen(imageDataUrl: string): Promise<VisionBoardToFenResult> {
+  try {
+    const res = await fetch(buildApiUrl('/api/v1/vision/board-to-fen'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl }),
+    });
+    const data = (await res.json()) as VisionBoardToFenResult;
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        message: data.message || `识谱请求未通过（状态码 ${res.status}）`,
+      };
+    }
+    return data;
+  } catch {
+    return {
+      ok: false,
+      message: '当前处于离线环境，无法连接识谱服务，请检查网络或使用纯摆局手动摆盘',
+    };
+  }
+}
+
+/**
+ * 拉取同局破关步数擂台榜
+ */
+export async function fetchArenaLeaderboard(
+  puzzleKey: string,
+  parSteps = 3
+): Promise<ArenaLeaderboardEntry[]> {
+  try {
+    const qs = new URLSearchParams({
+      puzzleKey,
+      parSteps: String(parSteps),
+    });
+    const res = await fetch(buildApiUrl(`/api/v1/arena/leaderboard?${qs.toString()}`));
+    if (!res.ok) return [];
+    const data = (await res.json()) as { entries?: ArenaLeaderboardEntry[] };
+    return Array.isArray(data.entries) ? data.entries : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 提交破关步数至同局擂台榜
+ */
+export async function submitArenaLeaderboardScore(params: {
+  puzzleKey: string;
+  nickname: string;
+  sealChar: string;
+  steps: number;
+  elo: number;
+  parSteps: number;
+}): Promise<{ userRank: number | null; entries: ArenaLeaderboardEntry[] }> {
+  try {
+    const res = await fetch(buildApiUrl('/api/v1/arena/leaderboard'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) return { userRank: null, entries: [] };
+    const data = (await res.json()) as {
+      userRank?: number;
+      entries?: ArenaLeaderboardEntry[];
+    };
+    return {
+      userRank: typeof data.userRank === 'number' ? data.userRank : null,
+      entries: Array.isArray(data.entries) ? data.entries : [],
+    };
+  } catch {
+    return { userRank: null, entries: [] };
+  }
 }

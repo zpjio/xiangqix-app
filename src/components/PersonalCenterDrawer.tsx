@@ -44,10 +44,6 @@ import {
   normalizePointsWallet,
   POINTS_CONFIG,
 } from '../utils/pointsLedger';
-import {
-  DESKTOP_BACKEND_CONTRACT_ENDPOINTS,
-  getBackendConnectionInfo,
-} from '../services/backendApi';
 import { detectPlatformEnvironment } from '../utils/platformBridge';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
@@ -121,7 +117,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const rankInfo = useMemo(() => getRankForElo(progress.rankProfile.elo), [progress.rankProfile.elo]);
   const archetype = useMemo(() => getChessMbtiArchetype(progress.styleProfile), [progress.styleProfile]);
   const hasStyleData = progress.styleProfile.quizCompleted || progress.styleProfile.gamesSampled > 0;
-  const connInfo = useMemo(() => getBackendConnectionInfo(), []);
   const platformEnv = useMemo(() => detectPlatformEnvironment(), []);
 
   // 今日智能提分处方（基于到期错题、开局背谱、定级实战自动生成下一步最高效训练动作）
@@ -327,7 +322,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
     { label: '专项特训（残局与背谱）', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与多分支开局掌握度' },
     { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '实战自测段位成长与四维棋风画像' },
-    { label: '荣誉积分账本', count: `${wallet.balance} 分`, detail: `乐观锁版本 v${wallet.syncMeta.version} · 收支与连签状态` },
+    { label: '荣誉积分账本', count: `${wallet.balance} 分`, detail: '每日签到、破关奖励与护身符收支明细' },
   ];
 
   return (
@@ -920,7 +915,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
               {/* 永久免费护航说明 */}
               <div className="px-1 text-[11px] xq-text-muted leading-relaxed">
-                棋道破冰 12 关、错题本复习、丢子预警、大子防白送与棋社作业保持永久免费，超额算力才消耗积分。
+                棋道破冰 12 关、整局深度复盘、错题本巩固、丢子预警、大子防白送与棋社作业均面向全体棋友永久免费开放。
               </div>
 
               {/* 积分收支流水 */}
@@ -933,8 +928,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <span className="text-xs font-semibold xq-text-primary">近期收支流水</span>
-                  <span className="text-[10px] font-mono-tabular xq-text-muted">
-                    荣誉账本 v{wallet.syncMeta.version} · {wallet.syncMeta.pendingSync ? '待同步' : '已对齐'}
+                  <span className="text-[11px] xq-text-muted">
+                    {wallet.syncMeta.pendingSync ? '待云端备份' : '本地与云端已对齐'}
                   </span>
                 </div>
                 {wallet.ledger.length === 0 ? (
@@ -1135,8 +1130,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <span className="text-xs font-semibold xq-text-primary">
                     桌面版统一账号桥接 · 已绑定终端 ({session.sync.devices.length})
                   </span>
-                  <span className="text-[11px] font-mono-tabular xq-text-muted">
-                    {platformEnv.label} · {connInfo.protocolVersion}
+                  <span className="text-[11px] xq-text-muted">
+                    {platformEnv.label}
                   </span>
                 </div>
 
@@ -1180,21 +1175,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </div>
                     );
                   })}
-                </div>
-                <div className="divide-y border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  {DESKTOP_BACKEND_CONTRACT_ENDPOINTS.map((ep) => (
-                    <div key={ep.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium xq-text-primary">{ep.title}</div>
-                        <div className="text-[10px] font-mono-tabular xq-text-muted truncate">
-                          {ep.method} {ep.path}
-                        </div>
-                      </div>
-                      <span className="text-[11px] font-mono-tabular xq-text-secondary shrink-0">
-                        双端同契约
-                      </span>
-                    </div>
-                  ))}
                 </div>
               </div>
             </div>

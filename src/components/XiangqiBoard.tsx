@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BoardMaterial, Piece, PieceCraftStyle } from '../types/xiangqi';
 import { unlockAudioContext } from '../utils/soundEffects';
-import { BoardMatrix, FoulWarningInfo, iccsToCoords } from '../utils/xiangqiRules';
-import { XiangqiPiece } from './XiangqiPiece';
+import { BoardMatrix, FoulWarningInfo, iccsToCoords, PIECE_LABELS } from '../utils/xiangqiRules';
+import { XiangqiPiece, XiangqiPieceSharedDefs } from './XiangqiPiece';
 
 export interface BoardArrow {
   iccs: string;
@@ -69,6 +69,7 @@ interface XiangqiBoardProps {
   radarCaptureTargets?: Map<string, 'free' | 'good' | 'trade' | 'risky'>;
   blockedHintSquare?: { row: number; col: number; blockerPos?: { row: number; col: number }; label: string } | null;
   blindfoldMode?: 'none' | 'hide-pieces';
+  onSwipeStep?: (dir: 'prev' | 'next') => void;
 }
 
 // 900x1000 SVG 坐标体系：左右留白 50，每格 100x100，共 8 列宽(800)、9 行高(900)
@@ -96,24 +97,39 @@ const BoardStaticGrid: React.FC<{
   return (
     <>
       <defs>
-        <pattern id="xuanFiber" width="120" height="120" patternUnits="userSpaceOnUse">
+        <pattern id="xuanFiber" width="140" height="140" patternUnits="userSpaceOnUse">
           <path
-            d="M8 22 Q 36 18, 64 24 M52 68 Q 84 63, 112 70 M16 98 Q 48 103, 78 96"
+            d="M6 20 Q 38 15, 70 23 M50 66 Q 88 60, 124 69 M14 102 Q 52 108, 86 98 M92 18 Q 116 24, 134 16 M24 128 Q 62 122, 108 131"
             stroke="#5C4428"
-            strokeWidth="0.7"
-            strokeOpacity="0.06"
+            strokeWidth="0.65"
+            strokeOpacity="0.068"
             fill="none"
           />
-          <circle cx="28" cy="44" r="0.8" fill="#5C4428" fillOpacity="0.05" />
-          <circle cx="88" cy="30" r="0.7" fill="#5C4428" fillOpacity="0.045" />
-          <circle cx="64" cy="92" r="0.9" fill="#5C4428" fillOpacity="0.05" />
-        </pattern>
-        <pattern id="nanmuGrain" width="900" height="44" patternUnits="userSpaceOnUse">
           <path
-            d="M0 10 Q 225 4, 450 11 T 900 9 M0 28 Q 300 34, 600 26 T 900 30"
+            d="M18 42 Q 44 46, 62 39 M82 86 Q 106 82, 128 89"
+            stroke="#8B6B43"
+            strokeWidth="0.5"
+            strokeOpacity="0.048"
+            fill="none"
+          />
+          <circle cx="28" cy="44" r="0.85" fill="#5C4428" fillOpacity="0.055" />
+          <circle cx="94" cy="30" r="0.7" fill="#5C4428" fillOpacity="0.048" />
+          <circle cx="64" cy="94" r="0.95" fill="#5C4428" fillOpacity="0.052" />
+          <circle cx="118" cy="116" r="0.75" fill="#5C4428" fillOpacity="0.045" />
+        </pattern>
+        <pattern id="nanmuGrain" width="900" height="52" patternUnits="userSpaceOnUse">
+          <path
+            d="M0 11 Q 225 4, 450 12 T 900 10 M0 27 Q 300 35, 600 25 T 900 29 M0 43 Q 240 48, 520 40 T 900 44"
             stroke="#6D4316"
-            strokeWidth="1.2"
+            strokeWidth="1.15"
             strokeOpacity="0.11"
+            fill="none"
+          />
+          <path
+            d="M0 19 Q 360 14, 720 21 T 900 18"
+            stroke="#DFB878"
+            strokeWidth="0.8"
+            strokeOpacity="0.08"
             fill="none"
           />
         </pattern>
@@ -288,11 +304,13 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
   radarCaptureTargets,
   blockedHintSquare,
   blindfoldMode = 'none',
+  onSwipeStep,
 }) => {
   const boardInnerRef = useRef<HTMLDivElement | null>(null);
   const dragGhostRef = useRef<HTMLDivElement | null>(null);
   const dragPosRef = useRef<{ xPct: number; yPct: number }>({ xPct: 50, yPct: 50 });
   const suppressNextClickRef = useRef(false);
+  const swipeTrackRef = useRef<{ startX: number; startY: number; startTime: number } | null>(null);
   const [checkShakeActive, setCheckShakeActive] = useState(false);
   const [mateShakeActive, setMateShakeActive] = useState(false);
 
@@ -319,6 +337,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
     fromCol: number;
     xPct: number;
     yPct: number;
+    pointerType: string;
     hoverTarget: { row: number; col: number } | null;
     dragLegalTargets: { toRow: number; toCol: number }[];
   } | null>(null);
@@ -388,6 +407,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
           fromCol: cand.fromCol,
           xPct: pos.xPct,
           yPct: visualYPct,
+          pointerType: ev.pointerType || 'mouse',
           hoverTarget: pos.hoverTarget,
           dragLegalTargets: cand.dragLegalTargets,
         });
@@ -509,9 +529,31 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
         </g>
       </svg>
 
+      {/* 共享棋子弦纹 Symbol 池（零尺寸挂载一次） */}
+      <XiangqiPieceSharedDefs />
+
       {/* 外框内嵌鎏金细边 / 将军红框震颤 */}
       <div
         ref={boardInnerRef}
+        onPointerDown={(e) => {
+          if (!onSwipeStep || dragCandidateRef.current) return;
+          swipeTrackRef.current = { startX: e.clientX, startY: e.clientY, startTime: performance.now() };
+        }}
+        onPointerUp={(e) => {
+          const sw = swipeTrackRef.current;
+          swipeTrackRef.current = null;
+          if (!sw || !onSwipeStep || dragState) return;
+          const dx = e.clientX - sw.startX;
+          const dy = e.clientY - sw.startY;
+          const dt = performance.now() - sw.startTime;
+          if (dt < 550 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.85) {
+            suppressNextClickRef.current = true;
+            window.setTimeout(() => {
+              suppressNextClickRef.current = false;
+            }, 90);
+            onSwipeStep(dx < 0 ? 'next' : 'prev');
+          }
+        }}
         className={`relative w-full aspect-[9/10] rounded-xl overflow-hidden ${canDragPiece ? 'touch-none' : ''} ${
           mateShakeActive ? 'animate-mate-board-impact' : checkShakeActive ? 'animate-board-check-shake' : ''
         }`}
@@ -879,6 +921,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
                   isSelected={isSelected}
                   isLastMove={isLast}
                   isHinted={isHinted}
+                  useSharedSymbol
                 />
               </div>
             );
@@ -902,9 +945,81 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
                 isSelected
                 isLastMove={false}
                 isHinted={false}
+                useSharedSymbol
               />
             </div>
           )}
+
+          {/* 触控拖拽放大准星镜（Touch Loupe）：手指靠近底线或边线时清晰呈现落点坐标与吃子/违例状态 */}
+          {blindfoldMode !== 'hide-pieces' &&
+            dragState &&
+            dragState.pointerType === 'touch' &&
+            dragState.hoverTarget && (() => {
+              const ht = dragState.hoverTarget;
+              const isLegalDrop = legalSet.has(`${ht.row},${ht.col}`);
+              const targetPiece = board[ht.row]?.[ht.col];
+              const foulWarn = foulWarningTargets?.get(`${ht.row},${ht.col}`);
+              const radarWarn = radarUnsafeTargets?.get(`${ht.row},${ht.col}`);
+              const fileLabel =
+                dragState.piece.camp === 'red'
+                  ? `${RED_FILES_LABEL[ht.col]}路`
+                  : `${BLACK_FILES_LABEL[ht.col]}路`;
+              const statusLabel = foulWarn
+                ? foulWarn.label
+                : radarWarn && isLegalDrop
+                ? '小心受攻'
+                : isLegalDrop && targetPiece
+                ? `可吃「${PIECE_LABELS[targetPiece.camp][targetPiece.type]}」`
+                : isLegalDrop
+                ? '合法落点'
+                : ht.row === dragState.fromRow && ht.col === dragState.fromCol
+                ? '原位放下'
+                : '不可落子';
+              const placeRight = dragState.xPct < 45 && dragState.yPct < 42;
+
+              return (
+                <div
+                  className={`pointer-events-none absolute top-2 ${
+                    placeRight ? 'right-2' : 'left-2'
+                  } z-45 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shadow-lg xq-elevated`}
+                  style={{
+                    borderColor: foulWarn
+                      ? 'var(--xq-eval-red)'
+                      : isLegalDrop
+                      ? 'var(--xq-accent-jade)'
+                      : 'var(--xq-border-strong)',
+                  }}
+                >
+                  <div className="w-8 h-8 shrink-0">
+                    <XiangqiPiece
+                      piece={dragState.piece}
+                      craftStyle={craftStyle}
+                      isSelected={false}
+                      useSharedSymbol
+                    />
+                  </div>
+                  <div className="min-w-0 leading-tight">
+                    <div className="text-xs font-serif-sc font-bold xq-text-primary whitespace-nowrap">
+                      {fileLabel} · 第{flipped ? ht.row + 1 : 10 - ht.row}横线
+                    </div>
+                    <div
+                      className="text-[10px] font-semibold mt-0.5 whitespace-nowrap"
+                      style={{
+                        color: foulWarn
+                          ? 'var(--xq-eval-red)'
+                          : radarWarn && isLegalDrop
+                          ? 'var(--xq-radar-warn)'
+                          : isLegalDrop
+                          ? 'var(--xq-accent-jade)'
+                          : 'var(--xq-text-muted)',
+                      }}
+                    >
+                      {statusLabel}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* 新中式水墨飞白 + 吃子残影 + 书法呼号特效层 */}
           {moveEffect && inkEffectsEnabled && (
@@ -925,6 +1040,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
                     isSelected={false}
                     isLastMove={false}
                     isHinted={false}
+                    useSharedSymbol
                   />
                 </div>
               )}

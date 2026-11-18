@@ -156,7 +156,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                       {analysisEnabled && (
                         <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
                           {pair.red.quality && QUALITY_TEXT[pair.red.quality].label && (
-                            <span style={{ color: QUALITY_TEXT[pair.red.quality].color }} className="font-semibold">
+                            <span
+                              style={{
+                                color: QUALITY_TEXT[pair.red.quality].color,
+                                borderColor: QUALITY_TEXT[pair.red.quality].color,
+                              }}
+                              className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                            >
                               {QUALITY_TEXT[pair.red.quality].label}
                             </span>
                           )}
@@ -187,7 +193,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                       {analysisEnabled && (
                         <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
                           {pair.black.quality && QUALITY_TEXT[pair.black.quality].label && (
-                            <span style={{ color: QUALITY_TEXT[pair.black.quality].color }} className="font-semibold">
+                            <span
+                              style={{
+                                color: QUALITY_TEXT[pair.black.quality].color,
+                                borderColor: QUALITY_TEXT[pair.black.quality].color,
+                              }}
+                              className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                            >
                               {QUALITY_TEXT[pair.black.quality].label}
                             </span>
                           )}
@@ -452,7 +464,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                         <div className="text-xs flex items-center flex-wrap gap-1.5">
                           <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
                           <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
-                          <span className="font-semibold" style={{ color: QUALITY_TEXT[m.quality!].color }}>
+                          <span
+                            className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                            style={{
+                              color: QUALITY_TEXT[m.quality!].color,
+                              borderColor: QUALITY_TEXT[m.quality!].color,
+                            }}
+                          >
                             {QUALITY_TEXT[m.quality!].label}
                           </span>
                           {m.bestMoveNotation && (

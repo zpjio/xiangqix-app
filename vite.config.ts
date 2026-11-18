@@ -17,8 +17,8 @@ export default defineConfig(() => {
           name: '象棋X · 中国象棋与引擎分析',
           short_name: '象棋X',
           description: '现代新中式中国象棋移动端应用，内置本地引擎胜率分析、古谱残局闯关、开局定式与摆盘导入。',
-          theme_color: '#E5DEC9',
-          background_color: '#E5DEC9',
+          theme_color: '#E7E0CD',
+          background_color: '#E7E0CD',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -96,6 +96,19 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/lucide-react') || id.includes('node_modules/qrcode')) {
               return 'ui-icons-qr';
+            }
+            if (id.includes('/src/data/proRepertoires')) {
+              return 'data-repertoires';
+            }
+            if (
+              id.includes('/src/data/tacticEncyclopedia') ||
+              id.includes('/src/data/endgameTheory') ||
+              id.includes('/src/data/blindfoldDrills')
+            ) {
+              return 'data-curriculum';
+            }
+            if (id.includes('/src/data/skillPath') || id.includes('/src/data/puzzles')) {
+              return 'data-skillpath-puzzles';
             }
             return undefined;
           },

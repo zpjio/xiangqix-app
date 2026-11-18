@@ -2507,6 +2507,30 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 onDropMove={handleDropMove}
                 onIllegalDrop={handleIllegalDrop}
                 onSquareClick={handleSquareClick}
+                onSwipeStep={
+                  (endState !== null || sandboxBranch !== null || opponentMode === 'local-pvp') && !guidedActive
+                    ? (dir) => {
+                        setSelectedSquare(null);
+                        if (sandboxBranch) {
+                          if (dir === 'prev' && sandboxBranch.moves.length > 0) {
+                            setSandboxBranch((prev) =>
+                              prev
+                                ? prev.moves.length <= 1
+                                  ? null
+                                  : { ...prev, moves: prev.moves.slice(0, -1) }
+                                : null
+                            );
+                          }
+                          return;
+                        }
+                        if (dir === 'prev') {
+                          setActivePly((p) => Math.max(0, p - 1));
+                        } else {
+                          setActivePly((p) => Math.min(moves.length, p + 1));
+                        }
+                      }
+                    : undefined
+                }
               />
             );
           })()}
@@ -2635,7 +2659,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </div>
         ) : null}
 
-        {!isZenMode && aiBanterText && opponentMode === 'ai' && (
+        {!isZenMode && aiBanterText && opponentMode === 'ai' && !selectedSquare && (
           <div
             className="xq-board-stage px-2.5 py-1 rounded-xl border xq-elevated text-[11px] xq-text-primary flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
