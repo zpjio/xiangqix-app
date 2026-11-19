@@ -279,12 +279,431 @@ export function playCheckmateFanfareSound(enabled = true) {
   }
 }
 
+// --- 中文象棋着法语音播报引擎（抗截断、防吞音、防 GC 回收与队列自愈） ---
+interface QueuedSpeechItem {
+  text: string;
+  rate: number;
+  pitch: number;
+  volume: number;
+  allowVoiceFallback: boolean;
+}
+
+const MAX_SPEECH_QUEUE_LENGTH = 2;
+const CANCEL_SPEAK_DELAY_MS = 60;
+const INTER_MOVE_GAP_MS = 45;
+
+let cachedSpeechVoices: SpeechSynthesisVoice[] = [];
+let voicesListenerBound = false;
+let speechQueue: QueuedSpeechItem[] = [];
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+const retainedUtterances = new Set<SpeechSynthesisUtterance>();
+let speechWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+let speechDispatchTimer: ReturnType<typeof setTimeout> | null = null;
+let iosSpeechPrimed = false;
+
+function getSpeechSynthesisSafe(): SpeechSynthesis | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    return null;
+  }
+  try {
+    return window.speechSynthesis || null;
+  } catch {
+    return null;
+  }
+}
+
+function refreshSpeechVoices(): SpeechSynthesisVoice[] {
+  const synth = getSpeechSynthesisSafe();
+  if (!synth) return [];
+  try {
+    const list = synth.getVoices();
+    if (list && list.length > 0) {
+      cachedSpeechVoices = list;
+    }
+  } catch {
+    // ignore
+  }
+  return cachedSpeechVoices;
+}
+
+function ensureVoicesListenerBound() {
+  const synth = getSpeechSynthesisSafe();
+  if (!synth || voicesListenerBound) return;
+  voicesListenerBound = true;
+  refreshSpeechVoices();
+  try {
+    if (typeof synth.addEventListener === 'function') {
+      synth.addEventListener('voiceschanged', () => {
+        refreshSpeechVoices();
+      });
+    } else if ('onvoiceschanged' in synth) {
+      const prev = synth.onvoiceschanged;
+      synth.onvoiceschanged = (ev) => {
+        refreshSpeechVoices();
+        if (typeof prev === 'function') prev.call(synth, ev);
+      };
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function isZhCnLang(lang: string): boolean {
+  const norm = lang.toLowerCase().replace(/_/g, '-');
+  return norm === 'zh-cn' || norm === 'zh-hans' || norm === 'zh-hans-cn' || norm === 'cmn-hans-cn';
+}
+
+function isAnyChineseVoice(v: SpeechSynthesisVoice): boolean {
+  const norm = (v.lang || '').toLowerCase().replace(/_/g, '-');
+  if (norm.startsWith('zh') || norm.startsWith('cmn')) return true;
+  return /chinese|mandarin|中文|普通话|國語|国语/i.test(v.name || '');
+}
+
+function scoreMandarinVoice(v: SpeechSynthesisVoice): number {
+  const norm = (v.lang || '').toLowerCase().replace(/_/g, '-');
+  const name = (v.name || '').toLowerCase();
+  let score = 0;
+
+  if (isZhCnLang(norm)) {
+    score += 100;
+  } else if (norm === 'zh' || norm.startsWith('zh-sg') || norm.startsWith('cmn')) {
+    score += 75;
+  } else if (norm.startsWith('zh-tw')) {
+    score += 60;
+  } else if (norm.startsWith('zh-hk') || norm.startsWith('zh-yue')) {
+    score += 35;
+  } else if (isAnyChineseVoice(v)) {
+    score += 30;
+  } else {
+    return -1;
+  }
+
+  // 优先本地离线语音，避免云端语音在弱网/iframe 下静默卡死
+  if (v.localService) {
+    score += 40;
+  }
+  if (v.default) {
+    score += 8;
+  }
+  if (/tingting|ting-ting|xiaoxiao|yunxi|yunyang|huihui|yaoyao|kangkang|yunjian|sinji|meijia|普通话|mandarin/i.test(name)) {
+    score += 15;
+  }
+  // 排除明显偏趣味/非标准人声
+  if (/whisper|novelty|bells|zarvox|trinoids/i.test(name)) {
+    score -= 50;
+  }
+  return score;
+}
+
+function selectPreferredMandarinVoice(): SpeechSynthesisVoice | null {
+  ensureVoicesListenerBound();
+  const voices = refreshSpeechVoices();
+  if (!voices.length) return null;
+
+  let bestVoice: SpeechSynthesisVoice | null = null;
+  let bestScore = -1;
+  for (const v of voices) {
+    const sc = scoreMandarinVoice(v);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestVoice = v;
+    }
+  }
+  return bestScore >= 0 ? bestVoice : null;
+}
+
+function clearSpeechTimers() {
+  if (speechWatchdogTimer !== null) {
+    clearTimeout(speechWatchdogTimer);
+    speechWatchdogTimer = null;
+  }
+  if (speechDispatchTimer !== null) {
+    clearTimeout(speechDispatchTimer);
+    speechDispatchTimer = null;
+  }
+}
+
+function finishActiveUtterance(utter: SpeechSynthesisUtterance, shouldContinueQueue: boolean) {
+  if (activeUtterance !== utter) {
+    retainedUtterances.delete(utter);
+    return;
+  }
+  if (speechWatchdogTimer !== null) {
+    clearTimeout(speechWatchdogTimer);
+    speechWatchdogTimer = null;
+  }
+  activeUtterance = null;
+  retainedUtterances.delete(utter);
+  if (shouldContinueQueue && speechQueue.length > 0) {
+    speechDispatchTimer = setTimeout(() => {
+      speechDispatchTimer = null;
+      dispatchNextSpeech();
+    }, INTER_MOVE_GAP_MS);
+  }
+}
+
+function dispatchNextSpeech() {
+  const synth = getSpeechSynthesisSafe();
+  if (!synth) {
+    speechQueue = [];
+    return;
+  }
+  if (activeUtterance || speechQueue.length === 0) return;
+
+  // 若浏览器残留挂起的 speaking 状态但内部并无活跃任务，先复位并延迟 60ms 防止 Chromium 吞音
+  if (synth.speaking || synth.pending) {
+    try {
+      synth.cancel();
+    } catch {
+      // ignore
+    }
+    if (speechDispatchTimer !== null) clearTimeout(speechDispatchTimer);
+    speechDispatchTimer = setTimeout(() => {
+      speechDispatchTimer = null;
+      dispatchNextSpeech();
+    }, CANCEL_SPEAK_DELAY_MS);
+    return;
+  }
+
+  const nextItem = speechQueue.shift();
+  if (!nextItem) return;
+
+  try {
+    if (synth.paused) {
+      synth.resume();
+    }
+
+    const utter = new SpeechSynthesisUtterance(nextItem.text);
+    utter.lang = 'zh-CN';
+    utter.rate = nextItem.rate;
+    utter.pitch = nextItem.pitch;
+    utter.volume = nextItem.volume;
+
+    const chosenVoice = nextItem.allowVoiceFallback ? selectPreferredMandarinVoice() : null;
+    if (chosenVoice) {
+      utter.voice = chosenVoice;
+      utter.lang = chosenVoice.lang || 'zh-CN';
+    }
+
+    activeUtterance = utter;
+    retainedUtterances.add(utter);
+
+    let hasStarted = false;
+    let startProbeTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearStartProbe = () => {
+      if (startProbeTimer !== null) {
+        clearTimeout(startProbeTimer);
+        startProbeTimer = null;
+      }
+    };
+
+    utter.onstart = () => {
+      hasStarted = true;
+      clearStartProbe();
+    };
+
+    // 若选中的是非本地云端语音（如受限网络下的云端 TTS），2 秒内仍未触发 onstart 则自动降级为系统默认本地语音重播
+    if (nextItem.allowVoiceFallback && chosenVoice && !chosenVoice.localService) {
+      startProbeTimer = setTimeout(() => {
+        startProbeTimer = null;
+        if (activeUtterance !== utter || hasStarted) return;
+        utter.onstart = null;
+        utter.onend = null;
+        utter.onerror = null;
+        speechQueue.unshift({ ...nextItem, allowVoiceFallback: false });
+        try {
+          synth.cancel();
+        } catch {
+          // ignore
+        }
+        finishActiveUtterance(utter, true);
+      }, 2000);
+    }
+
+    const watchdogMs = Math.max(4500, Math.min(9000, nextItem.text.length * 420 + 2600));
+    speechWatchdogTimer = setTimeout(() => {
+      clearStartProbe();
+      if (activeUtterance !== utter) return;
+      utter.onstart = null;
+      utter.onend = null;
+      utter.onerror = null;
+      try {
+        synth.cancel();
+      } catch {
+        // ignore
+      }
+      finishActiveUtterance(utter, true);
+    }, watchdogMs);
+
+    utter.onend = () => {
+      clearStartProbe();
+      finishActiveUtterance(utter, true);
+    };
+
+    utter.onerror = (ev) => {
+      clearStartProbe();
+      const errCode = (ev as SpeechSynthesisErrorEvent | undefined)?.error;
+      // 云端语音偶发网络/合成失败时，自动降级为系统默认中文语音重播一次
+      if (
+        nextItem.allowVoiceFallback &&
+        chosenVoice &&
+        !chosenVoice.localService &&
+        errCode !== 'interrupted' &&
+        errCode !== 'canceled'
+      ) {
+        speechQueue.unshift({ ...nextItem, allowVoiceFallback: false });
+      }
+      finishActiveUtterance(utter, errCode !== 'interrupted' && errCode !== 'canceled');
+    };
+
+    synth.speak(utter);
+    if (synth.paused) {
+      synth.resume();
+    }
+  } catch {
+    activeUtterance = null;
+    if (speechQueue.length > 0) {
+      speechDispatchTimer = setTimeout(() => {
+        speechDispatchTimer = null;
+        dispatchNextSpeech();
+      }, CANCEL_SPEAK_DELAY_MS);
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  ensureVoicesListenerBound();
+}
+
+function enqueueSpeech(
+  text: string,
+  options: { rate?: number; pitch?: number; volume?: number; interrupt?: boolean } = {}
+): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return false;
+  const synth = getSpeechSynthesisSafe();
+  if (!synth) return false;
+
+  ensureVoicesListenerBound();
+
+  const item: QueuedSpeechItem = {
+    text: cleaned,
+    rate: options.rate ?? 1.08,
+    pitch: options.pitch ?? 1.02,
+    volume: options.volume ?? 0.95,
+    allowVoiceFallback: true,
+  };
+
+  if (options.interrupt) {
+    clearSpeechTimers();
+    speechQueue = [item];
+    if (activeUtterance) {
+      activeUtterance.onend = null;
+      activeUtterance.onerror = null;
+      retainedUtterances.delete(activeUtterance);
+      activeUtterance = null;
+    }
+    const needsCancel = synth.speaking || synth.pending || synth.paused;
+    if (needsCancel) {
+      try {
+        synth.cancel();
+      } catch {
+        // ignore
+      }
+      speechDispatchTimer = setTimeout(() => {
+        speechDispatchTimer = null;
+        dispatchNextSpeech();
+      }, CANCEL_SPEAK_DELAY_MS);
+    } else {
+      dispatchNextSpeech();
+    }
+    return true;
+  }
+
+  speechQueue.push(item);
+  // 限制积压队列长度：保留最近 2 手（刚好容纳“玩家落子 + AI 应手”顺畅连播，快速拉动进度条时自动跳过陈旧播报）
+  if (speechQueue.length > MAX_SPEECH_QUEUE_LENGTH) {
+    speechQueue = speechQueue.slice(-MAX_SPEECH_QUEUE_LENGTH);
+  }
+
+  if (!activeUtterance && speechDispatchTimer === null) {
+    dispatchNextSpeech();
+  }
+  return true;
+}
+
+export function stopSpeech() {
+  clearSpeechTimers();
+  speechQueue = [];
+  if (activeUtterance) {
+    activeUtterance.onend = null;
+    activeUtterance.onerror = null;
+    retainedUtterances.delete(activeUtterance);
+    activeUtterance = null;
+  }
+  const synth = getSpeechSynthesisSafe();
+  if (synth && (synth.speaking || synth.pending || synth.paused)) {
+    try {
+      synth.cancel();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function getSpeechSupportStatus(): {
+  supported: boolean;
+  hasChineseVoice: boolean;
+  voiceCount: number;
+  voiceName?: string;
+} {
+  const synth = getSpeechSynthesisSafe();
+  if (!synth) {
+    return { supported: false, hasChineseVoice: false, voiceCount: 0 };
+  }
+  ensureVoicesListenerBound();
+  const voices = refreshSpeechVoices();
+  const preferred = selectPreferredMandarinVoice();
+  return {
+    supported: true,
+    hasChineseVoice: Boolean(preferred),
+    voiceCount: voices.length,
+    voiceName: preferred?.name,
+  };
+}
+
 export function unlockAudioContext() {
   if (typeof window === 'undefined') return;
   const ctx = getAudioContext();
   if (ctx && ctx.state === 'suspended') {
     ctx.resume().catch(() => {});
   }
+
+  // 同步预热语音合成列表，并在 iOS Safari 首次手势时静默解锁 SpeechSynthesis
+  const synth = getSpeechSynthesisSafe();
+  if (synth) {
+    ensureVoicesListenerBound();
+    try {
+      if (synth.paused) {
+        synth.resume();
+      }
+      const isIosLike =
+        typeof navigator !== 'undefined' &&
+        (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+      if (isIosLike && !iosSpeechPrimed && !synth.speaking && !synth.pending && !activeUtterance) {
+        iosSpeechPrimed = true;
+        const primer = new SpeechSynthesisUtterance(' ');
+        primer.lang = 'zh-CN';
+        primer.volume = 0;
+        primer.rate = 2;
+        synth.speak(primer);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   if (!wechatAudioUnlockBound && typeof document !== 'undefined') {
     wechatAudioUnlockBound = true;
     document.addEventListener(
@@ -294,6 +713,7 @@ export function unlockAudioContext() {
         if (c && c.state === 'suspended') {
           c.resume().catch(() => {});
         }
+        ensureVoicesListenerBound();
       },
       { once: true }
     );
@@ -308,67 +728,101 @@ export function triggerHapticFeedback(
   triggerCrossPlatformHaptic(kind);
 }
 
-function normalizeSpokenNotation(notation: string): string {
-  // 让中文语音合成把“将/帥/車/馬/炮”念得地道自然
+const DIGIT_TO_ZH: Record<string, string> = {
+  '1': '一',
+  '2': '二',
+  '3': '三',
+  '4': '四',
+  '5': '五',
+  '6': '六',
+  '7': '七',
+  '8': '八',
+  '9': '九',
+  '１': '一',
+  '２': '二',
+  '３': '三',
+  '４': '四',
+  '５': '五',
+  '６': '六',
+  '７': '七',
+  '８': '八',
+  '９': '九',
+};
+
+export function normalizeSpokenNotation(notation: string): string {
+  // 让中文语音合成把黑方阿拉伯数字、繁简棋子与象棋“车(jū)”读音念得地道清晰
   return notation
-    .replace(/馬/g, '马')
-    .replace(/傌/g, '马')
-    .replace(/車/g, '车')
-    .replace(/俥/g, '车')
-    .replace(/砲/g, '炮')
+    .trim()
+    .replace(/[1-9１-９]/g, (d) => DIGIT_TO_ZH[d] || d)
+    .replace(/[馬傌]/g, '马')
+    .replace(/[車俥车]/g, '居')
+    .replace(/[砲]/g, '炮')
     .replace(/帥/g, '帅')
-    .replace(/將/g, '将');
+    .replace(/將/g, '将')
+    .replace(/仕/g, '士')
+    .replace(/進/g, '进')
+    .replace(/後/g, '后')
+    .replace(/\s+/g, '');
 }
 
 export function speakXiangqiMove(
   notation: string,
-  options: { isCapture?: boolean; isCheck?: boolean; isMate?: boolean; enabled?: boolean } = {}
+  options: {
+    isCapture?: boolean;
+    isCheck?: boolean;
+    isMate?: boolean;
+    enabled?: boolean;
+    interrupt?: boolean;
+  } = {}
 ) {
   if (options.enabled === false) return;
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    const synth = window.speechSynthesis;
-    synth.cancel();
+  const normalized = normalizeSpokenNotation(notation);
+  if (!normalized) return;
 
-    let spoken = normalizeSpokenNotation(notation);
-    if (options.isMate) {
-      spoken = `${spoken}，绝杀！`;
-    } else if (options.isCheck) {
-      spoken = `${spoken}，将军！`;
-    } else if (options.isCapture) {
-      spoken = `${spoken}，吃`;
-    }
-
-    const utter = new SpeechSynthesisUtterance(spoken);
-    utter.lang = 'zh-CN';
-    utter.rate = 1.15;
-    utter.pitch = 1.02;
-    utter.volume = 0.85;
-    const voices = synth.getVoices();
-    const zhVoice = voices.find((v) => v.lang.startsWith('zh')) || null;
-    if (zhVoice) utter.voice = zhVoice;
-    synth.speak(utter);
-  } catch {
-    // ignore unsupported speech environments
+  let spoken = normalized;
+  if (options.isMate) {
+    spoken = `${spoken}，绝杀！`;
+  } else if (options.isCheck) {
+    spoken = `${spoken}，将军！`;
+  } else if (options.isCapture) {
+    spoken = `${spoken}，吃`;
   }
+
+  enqueueSpeech(spoken, {
+    rate: 1.08,
+    pitch: 1.02,
+    volume: 0.95,
+    interrupt: Boolean(options.interrupt),
+  });
 }
 
-export function speakCustomPhrase(phrase: string, enabled = true) {
+export function speakCustomPhrase(
+  phrase: string,
+  enabled = true,
+  options: { interrupt?: boolean } = {}
+) {
   if (!enabled) return;
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const utter = new SpeechSynthesisUtterance(phrase);
-    utter.lang = 'zh-CN';
-    utter.rate = 1.08;
-    utter.volume = 0.85;
-    const voices = synth.getVoices();
-    const zhVoice = voices.find((v) => v.lang.startsWith('zh')) || null;
-    if (zhVoice) utter.voice = zhVoice;
-    synth.speak(utter);
-  } catch {
-    // ignore
-  }
+  enqueueSpeech(phrase, {
+    rate: 1.05,
+    pitch: 1.0,
+    volume: 0.95,
+    interrupt: Boolean(options.interrupt),
+  });
 }
+
+export function testVoiceAnnouncement(): { ok: boolean; status: ReturnType<typeof getSpeechSupportStatus> } {
+  unlockAudioContext();
+  const status = getSpeechSupportStatus();
+  if (!status.supported) {
+    return { ok: false, status };
+  }
+  const ok = enqueueSpeech('炮二平五，将军！', {
+    rate: 1.06,
+    pitch: 1.02,
+    volume: 1.0,
+    interrupt: true,
+  });
+  return { ok, status };
+}
+
 

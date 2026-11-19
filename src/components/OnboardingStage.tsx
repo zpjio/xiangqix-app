@@ -6,6 +6,7 @@ import {
   playCheckmateFanfareSound,
   playInvalidTapSound,
   playWoodClackSound,
+  speakXiangqiMove,
   triggerHapticFeedback,
 } from '../utils/soundEffects';
 import { analyzeBoardTactics, BlockedSquareFeedback, diagnoseBlockedMove } from '../utils/tacticalRadar';
@@ -14,6 +15,7 @@ import {
   BoardMatrix,
   coordsToIccs,
   evaluateBoardEndState,
+  formatChineseMove,
   getLegalMovesForSquare,
   isCampInCheck,
   parseFen,
@@ -171,6 +173,8 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
       }
 
       if (isGoalAchieved) {
+        const notation = formatChineseMove(board, fromRow, fromCol, toRow, toCol);
+        const isMate = end?.reason === 'checkmate' || end?.reason === 'stalemate';
         setBoard(nextBoard);
         setLastMove({ fromRow, fromCol, toRow, toCol });
         setSelectedSq(null);
@@ -197,6 +201,12 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           enabled: prefs.soundEnabled,
         });
         playCheckmateFanfareSound(prefs.soundEnabled);
+        speakXiangqiMove(notation, {
+          isCapture: !!captured,
+          isCheck: chk,
+          isMate,
+          enabled: prefs.voiceEnabled,
+        });
         triggerHapticFeedback('mate', prefs.hapticsEnabled);
         setCoachMessage({ type: 'success', text: lesson.successNote });
         onCompleteLesson(lesson.id, nextAttempts);
@@ -213,7 +223,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
         });
       }
     },
-    [board, completedNow, attempts, lesson, prefs.soundEnabled, prefs.hapticsEnabled, onCompleteLesson]
+    [board, completedNow, attempts, lesson, prefs.soundEnabled, prefs.voiceEnabled, prefs.hapticsEnabled, onCompleteLesson]
   );
 
   const handleSquareClick = useCallback(

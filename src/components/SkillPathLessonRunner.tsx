@@ -514,14 +514,21 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
               setIsAiReplying(false);
               return;
             }
+            const aiNotation = formatChineseMove(nextBoard, c.fromRow, c.fromCol, c.toRow, c.toCol);
             const aiRes = applyMoveOnBoard(nextBoard, c.fromRow, c.fromCol, c.toRow, c.toCol);
+            const aiInChk = isCampInCheck(aiRes.nextBoard, playerCamp);
             setBoard(aiRes.nextBoard);
             setTurn(playerCamp);
             setLastMove(c);
             playWoodClackSound(c.toRow, c.toCol, {
               isCapture: Boolean(aiRes.captured),
-              isCheck: isCampInCheck(aiRes.nextBoard, playerCamp),
+              isCheck: aiInChk,
               enabled: prefs.soundEnabled,
+            });
+            speakXiangqiMove(aiNotation, {
+              isCapture: Boolean(aiRes.captured),
+              isCheck: aiInChk,
+              enabled: prefs.voiceEnabled,
             });
           } finally {
             setIsAiReplying(false);
@@ -587,6 +594,12 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
             capturedPiece: captured,
             calloutText: isImmediateWin ? '绝杀' : captured ? '吃' : inChk ? '將軍' : undefined,
           });
+          speakXiangqiMove(notation, {
+            isCapture: Boolean(captured),
+            isCheck: inChk,
+            isMate: isImmediateWin,
+            enabled: prefs.voiceEnabled,
+          });
           markCurrentQuestionSolved(activeQuestion, 1, nextAttempts);
         } else {
           registerWrongAttempt(activeQuestion, failReason);
@@ -612,6 +625,12 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
             isCheck: inChk,
             capturedPiece: captured,
             calloutText: isImmediateWin ? '绝杀' : '纠偏',
+          });
+          speakXiangqiMove(notation, {
+            isCapture: Boolean(captured),
+            isCheck: inChk,
+            isMate: isImmediateWin,
+            enabled: prefs.voiceEnabled,
           });
           markCurrentQuestionSolved(activeQuestion, 1, nextAttempts);
         } else if (iccs === item.badMoveIccs.toLowerCase()) {
@@ -758,16 +777,25 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
               markCurrentQuestionSolved(activeQuestion, nextSteps, nextAttempts);
               return;
             }
+            const aiNotation = formatChineseMove(nextBoard, bc.fromRow, bc.fromCol, bc.toRow, bc.toCol);
             const aiRes = applyMoveOnBoard(nextBoard, bc.fromRow, bc.fromCol, bc.toRow, bc.toCol);
             const endAfterBlack = evaluateBoardEndState(aiRes.nextBoard, 'red', 0);
+            const aiInChk = isCampInCheck(aiRes.nextBoard, 'red');
+            const aiIsMate = endAfterBlack?.reason === 'checkmate' || endAfterBlack?.reason === 'stalemate';
             setBoard(aiRes.nextBoard);
             setTurn('red');
             setLastMove(bc);
             setPlyCursor((p) => p + 2);
             playWoodClackSound(bc.toRow, bc.toCol, {
               isCapture: Boolean(aiRes.captured),
-              isCheck: isCampInCheck(aiRes.nextBoard, 'red'),
+              isCheck: aiInChk,
               enabled: prefs.soundEnabled,
+            });
+            speakXiangqiMove(aiNotation, {
+              isCapture: Boolean(aiRes.captured),
+              isCheck: aiInChk,
+              isMate: aiIsMate,
+              enabled: prefs.voiceEnabled,
             });
 
             if (endAfterBlack?.winner === 'black') {

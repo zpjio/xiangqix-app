@@ -39,29 +39,6 @@ export const POINTS_CONFIG = {
   MAX_LEDGER_ITEMS: 80,
 } as const;
 
-export const FEATURE_DISPLAY_META: Record<
-  QuotaFeatureId,
-  { name: string; unitLabel: string; cost: number; dailyFree: number }
-> = {
-  ai_hint: {
-    name: '对弈 AI 支招',
-    unitLabel: '次',
-    cost: POINTS_CONFIG.FEATURE_COSTS.ai_hint,
-    dailyFree: POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint,
-  },
-  game_review: {
-    name: '全盘深度复盘 / 带教',
-    unitLabel: '局',
-    cost: POINTS_CONFIG.FEATURE_COSTS.game_review,
-    dailyFree: POINTS_CONFIG.DAILY_FREE_QUOTAS.game_review,
-  },
-  puzzle_hint: {
-    name: '残局查看正着',
-    unitLabel: '次',
-    cost: POINTS_CONFIG.FEATURE_COSTS.puzzle_hint,
-    dailyFree: POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint,
-  },
-};
 
 function getYesterdayKey(dateKey: string): string {
   const [y, m, d] = dateKey.split('-').map(Number);
@@ -259,16 +236,6 @@ export function normalizePointsWallet(
   return wallet;
 }
 
-export function getRemainingFreeQuota(wallet: PointsWalletState, feature: QuotaFeatureId, dateKey = getLocalDateKey()): number {
-  const normalized = wallet.dailyQuota.dateKey === dateKey ? wallet.dailyQuota : { dateKey, hintUsed: 0, reviewUsed: 0, puzzleHintUsed: 0 };
-  if (feature === 'ai_hint') {
-    return Math.max(0, POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint - normalized.hintUsed);
-  }
-  if (feature === 'game_review') {
-    return Math.max(0, POINTS_CONFIG.DAILY_FREE_QUOTAS.game_review - normalized.reviewUsed);
-  }
-  return Math.max(0, POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint - normalized.puzzleHintUsed);
-}
 
 export function isCheckedInToday(wallet: PointsWalletState, dateKey = getLocalDateKey()): boolean {
   return wallet.checkIn.lastCheckInDate === dateKey;
@@ -443,160 +410,6 @@ export function grantIdempotentReward(
     granted: true,
     amount,
     transaction: tx,
-  };
-}
-
-export interface FeatureConsumeOutcome {
-  allowed: boolean;
-  source: 'exempt' | 'quota' | 'points' | 'insufficient';
-  spent: number;
-  remainingQuota: number;
-  costIfPaid: number;
-  nextWallet: PointsWalletState;
-  transaction?: PointsTransaction;
-  message: string;
-}
-
-export function consumeFeatureQuotaOrPoints(
-  rawWallet: PointsWalletState,
-  params: {
-    feature: QuotaFeatureId;
-    gameFingerprint?: string;
-    isExemptFree?: boolean;
-    exemptReason?: string;
-    customTitle?: string;
-  }
-): FeatureConsumeOutcome {
-  const wallet = normalizePointsWallet(rawWallet);
-  const meta = FEATURE_DISPLAY_META[params.feature];
-  const remainingBefore = getRemainingFreeQuota(wallet, params.feature);
-
-  // 1. 免费豁免（例如护航首战期间、或同一局棋已复盘过不重复扣费）
-  if (params.isExemptFree) {
-    return {
-      allowed: true,
-      source: 'exempt',
-      spent: 0,
-      remainingQuota: remainingBefore,
-      costIfPaid: meta.cost,
-      nextWallet: wallet,
-      message: params.exemptReason || `${meta.name}（护航/同局免扣）`,
-    };
-  }
-
-  if (
-    params.feature === 'game_review' &&
-    params.gameFingerprint &&
-    wallet.reviewedGameKeys.includes(params.gameFingerprint)
-  ) {
-    return {
-      allowed: true,
-      source: 'exempt',
-      spent: 0,
-      remainingQuota: remainingBefore,
-      costIfPaid: meta.cost,
-      nextWallet: wallet,
-      message: '同局已复盘，直接调阅分析（免重复扣费）',
-    };
-  }
-
-  const now = Date.now();
-  const nextReviewedKeys =
-    params.feature === 'game_review' && params.gameFingerprint
-      ? Array.from(new Set([...wallet.reviewedGameKeys, params.gameFingerprint])).slice(-60)
-      : wallet.reviewedGameKeys;
-
-  // 2. 优先消耗当日免费额度
-  if (remainingBefore > 0) {
-    const nextQuota = { ...wallet.dailyQuota };
-    if (params.feature === 'ai_hint') nextQuota.hintUsed += 1;
-    else if (params.feature === 'game_review') nextQuota.reviewUsed += 1;
-    else nextQuota.puzzleHintUsed += 1;
-
-    const remainingAfter = remainingBefore - 1;
-    const tx: PointsTransaction = {
-      id: makeTxId(params.feature),
-      type: 'quota',
-      action: params.feature,
-      title: `${params.customTitle || meta.name}（每日免费额度）`,
-      amount: 0,
-      balanceAfter: wallet.balance,
-      createdAt: now,
-      idempotencyKey: `quota:${params.feature}:${now}`,
-    };
-
-    const nextWallet: PointsWalletState = {
-      ...wallet,
-      dailyQuota: nextQuota,
-      reviewedGameKeys: nextReviewedKeys,
-      ledger: [tx, ...wallet.ledger].slice(0, POINTS_CONFIG.MAX_LEDGER_ITEMS),
-      syncMeta: {
-        ...wallet.syncMeta,
-        version: wallet.syncMeta.version + 1,
-        pendingSync: true,
-      },
-    };
-
-    return {
-      allowed: true,
-      source: 'quota',
-      spent: 0,
-      remainingQuota: remainingAfter,
-      costIfPaid: meta.cost,
-      nextWallet,
-      transaction: tx,
-      message: `已使用今日免费${meta.name}（今日余 ${remainingAfter} ${meta.unitLabel}）`,
-    };
-  }
-
-  // 3. 免费额度耗尽 -> 检验余额是否充足
-  if (wallet.balance < meta.cost) {
-    return {
-      allowed: false,
-      source: 'insufficient',
-      spent: 0,
-      remainingQuota: 0,
-      costIfPaid: meta.cost,
-      nextWallet: wallet,
-      message: `今日免费额度已用尽，使用${meta.name}需 ${meta.cost} 积分（当前余额 ${wallet.balance}）`,
-    };
-  }
-
-  // 4. 扣减积分
-  const nextBalance = wallet.balance - meta.cost;
-  const tx: PointsTransaction = {
-    id: makeTxId(params.feature),
-    type: 'spend',
-    action: params.feature,
-    title: params.customTitle || meta.name,
-    amount: -meta.cost,
-    balanceAfter: nextBalance,
-    createdAt: now,
-    idempotencyKey: `spend:${params.feature}:${now}:${Math.random().toString(36).slice(2, 5)}`,
-  };
-
-  const nextWallet: PointsWalletState = {
-    ...wallet,
-    balance: nextBalance,
-    totalSpent: wallet.totalSpent + meta.cost,
-    reviewedGameKeys: nextReviewedKeys,
-    ledger: [tx, ...wallet.ledger].slice(0, POINTS_CONFIG.MAX_LEDGER_ITEMS),
-    syncMeta: {
-      ...wallet.syncMeta,
-      version: wallet.syncMeta.version + 1,
-      pendingSync: true,
-    },
-  };
-
-  return {
-    allowed: true,
-    source: 'points',
-    spent: meta.cost,
-    remainingQuota: 0,
-    costIfPaid: meta.cost,
-    nextWallet,
-    transaction: tx,
-    message: `${meta.name} -${meta.cost} 积分（余 ${nextBalance}）`,
   };
 }
 

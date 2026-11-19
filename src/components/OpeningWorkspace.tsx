@@ -3,6 +3,7 @@ import {
   ArrowUpDown,
   Award,
   BookmarkPlus,
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -13,6 +14,7 @@ import {
   GitBranch,
   GraduationCap,
   ListOrdered,
+  MessageSquarePlus,
   MoreHorizontal,
   Play,
   QrCode,
@@ -33,7 +35,11 @@ import {
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
-import { detectOpeningDeviation } from '../utils/branchPgn';
+import {
+  detectOpeningDeviation,
+  restoreStudyBranchesFromPgn,
+  serializeStudyBranchesToPgn,
+} from '../utils/branchPgn';
 import { engineClient, extractMistakeCandidates } from '../utils/engineClient';
 import { detectGameHighlights } from '../utils/highlights';
 import { shareOrDownloadThreeStepKillPoster, ThreeStepKillFrame } from '../utils/shareCardCanvas';
@@ -42,6 +48,7 @@ import {
   playGuidedSuccessSound,
   playInvalidTapSound,
   playWoodClackSound,
+  speakXiangqiMove,
   triggerHapticFeedback,
 } from '../utils/soundEffects';
 import {
@@ -73,6 +80,7 @@ export interface StudyLoadPayload {
   id: number;
   baseFen: string;
   movesIccs: string[];
+  pgnText?: string;
   currentPly?: number;
   flipped?: boolean;
   title?: string;
@@ -100,6 +108,7 @@ interface OpeningWorkspaceProps {
     movesIccs: string[];
     redName: string;
     blackName: string;
+    pgnText?: string;
   }) => void;
   onSendToPlay: (payload: {
     baseFen: string;
@@ -111,7 +120,11 @@ interface OpeningWorkspaceProps {
   }) => void;
 }
 
-function reconstructMovesFromIccs(baseFen: string, movesIccs: string[]): MoveRecord[] {
+function reconstructMovesFromIccs(
+  baseFen: string,
+  movesIccs: string[],
+  commentsByPly?: (string | undefined)[]
+): MoveRecord[] {
   const initial = parseFen(baseFen);
   let curBoard = initial.board;
   let curTurn = initial.turn;
@@ -143,6 +156,7 @@ function reconstructMovesFromIccs(baseFen: string, movesIccs: string[]): MoveRec
       captured,
       isCheck,
       fenAfter,
+      comment: commentsByPly?.[i],
     });
 
     curBoard = nextBoard;
@@ -212,6 +226,34 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const [exportingKillPoster, setExportingKillPoster] = useState<boolean>(false);
   const [mobileSheetMode, setMobileSheetMode] = useState<'none' | 'analysis' | 'more'>('none');
   const [mobileSheetTab, setMobileSheetTab] = useState<'analysis' | 'book'>('analysis');
+  const [commentEditorOpen, setCommentEditorOpen] = useState<boolean>(false);
+  const [commentDraft, setCommentDraft] = useState<string>('');
+
+  const activeMove = activePly > 0 && activePly <= moves.length ? moves[activePly - 1] : null;
+
+  useEffect(() => {
+    setCommentDraft(activeMove?.comment || '');
+  }, [activeBranchId, activePly, activeMove?.comment]);
+
+  const handleSaveMoveComment = useCallback(
+    (nextText: string) => {
+      if (activePly <= 0) return;
+      const trimmed = nextText.replace(/[{}]/g, ' ').trim();
+      setBranches((prev) =>
+        prev.map((b) => {
+          if (b.id !== activeBranchId) return b;
+          return {
+            ...b,
+            moves: b.moves.map((m, idx) =>
+              idx === activePly - 1 ? { ...m, comment: trimmed || undefined } : m
+            ),
+          };
+        })
+      );
+      setCommentEditorOpen(false);
+    },
+    [activeBranchId, activePly]
+  );
 
   // 「在此手重练」交互状态（对标桌面版 GameReviewPanel 败着当场重练）
   const [retryMistake, setRetryMistake] = useState<{
@@ -250,7 +292,16 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           setReviewProgress({ completed, total });
         });
         setBranches((prev) =>
-          prev.map((b) => (b.id === targetBranchId ? { ...b, moves: reviewed } : b))
+          prev.map((b) => {
+            if (b.id !== targetBranchId) return b;
+            return {
+              ...b,
+              moves: reviewed.map((rev, idx) => ({
+                ...rev,
+                comment: b.moves[idx]?.comment ?? rev.comment,
+              })),
+            };
+          })
         );
         const errs = extractMistakeCandidates(targetBaseFen, reviewed, studyTitle);
         if (errs.length > 0 && onAddMistakes) {
@@ -271,33 +322,58 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     [activeBranchId, studyTitle, onAddMistakes, showNotice]
   );
 
-  // 接收来自「实战对弈 / 专项特训 / 局面编辑 / #share= 直链」转入的棋局载荷
+  // 接收来自「实战对弈 / 专项特训 / 局面编辑 / #share= 直链」转入的棋局载荷（支持多分支与批注无损还原）
   const lastStudyLoadIdRef = useRef<number | null>(null);
   useEffect(() => {
     if (!studyLoad || studyLoad.id === lastStudyLoadIdRef.current) return;
     lastStudyLoadIdRef.current = studyLoad.id;
-    const cleanFen = studyLoad.baseFen || STANDARD_FEN;
-    const reconstructed = reconstructMovesFromIccs(cleanFen, studyLoad.movesIccs || []);
+
+    const restoredTree = studyLoad.pgnText ? restoreStudyBranchesFromPgn(studyLoad.pgnText) : null;
+    const cleanFen = restoredTree?.baseFen || studyLoad.baseFen || STANDARD_FEN;
+
+    let nextBranches: StudyBranch[];
+    if (restoredTree && restoredTree.branches.length > 0) {
+      nextBranches = restoredTree.branches.map((br) => ({
+        id: br.id,
+        label: br.label,
+        forkPly: br.forkPly,
+        moves: reconstructMovesFromIccs(
+          cleanFen,
+          br.moves.map((m) => m.iccs),
+          br.moves.map((m) => m.comment)
+        ),
+      }));
+    } else {
+      const reconstructed = reconstructMovesFromIccs(cleanFen, studyLoad.movesIccs || []);
+      nextBranches = [{ id: 'main', label: '主变原谱', forkPly: 0, moves: reconstructed }];
+    }
+
+    const mainMoves = nextBranches[0]?.moves || [];
     const targetPly =
       typeof studyLoad.currentPly === 'number'
-        ? Math.max(0, Math.min(reconstructed.length, studyLoad.currentPly))
-        : reconstructed.length;
+        ? Math.max(0, Math.min(mainMoves.length, studyLoad.currentPly))
+        : mainMoves.length;
 
     setBaseFen(cleanFen);
-    setBranches([{ id: 'main', label: '主变原谱', forkPly: 0, moves: reconstructed }]);
-    setActiveBranchId('main');
+    setBranches(nextBranches);
+    setActiveBranchId(nextBranches[0]?.id || 'main');
     setActivePly(targetPly);
     setFlipped(Boolean(studyLoad.flipped));
-    setStudyTitle(studyLoad.title || (reconstructed.length > 0 ? '实战复盘与深度拆解' : '自摆局面拆解'));
-    setRedName(studyLoad.redName || '红方');
-    setBlackName(studyLoad.blackName || '黑方');
+    setStudyTitle(
+      studyLoad.title ||
+        restoredTree?.title ||
+        (mainMoves.length > 0 ? '实战复盘与深度拆解' : '自摆局面拆解')
+    );
+    setRedName(studyLoad.redName || restoredTree?.redName || '红方');
+    setBlackName(studyLoad.blackName || restoredTree?.blackName || '黑方');
     setSelectedSquare(null);
     setRetryMistake(null);
+    setCommentEditorOpen(false);
     setAnalysisEnabled(true);
     onConsumeStudyLoad?.();
 
-    if (studyLoad.autoRunReview !== false && reconstructed.length >= 2) {
-      void runFullReview(cleanFen, reconstructed, 'main');
+    if (studyLoad.autoRunReview !== false && mainMoves.length >= 2) {
+      void runFullReview(cleanFen, mainMoves, nextBranches[0]?.id || 'main');
     }
   }, [studyLoad, onConsumeStudyLoad, runFullReview]);
 
@@ -474,6 +550,11 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           isCheck: nextMove.isCheck,
           enabled: prefs.soundEnabled,
         });
+        speakXiangqiMove(nextMove.notation, {
+          isCapture: !!nextMove.captured,
+          isCheck: nextMove.isCheck,
+          enabled: prefs.voiceEnabled,
+        });
         triggerHapticFeedback(
           nextMove.isCheck ? 'check' : nextMove.captured ? 'capture' : 'move',
           prefs.hapticsEnabled
@@ -552,6 +633,11 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         isCheck,
         enabled: prefs.soundEnabled,
       });
+      speakXiangqiMove(notation, {
+        isCapture: !!captured,
+        isCheck,
+        enabled: prefs.voiceEnabled,
+      });
       triggerHapticFeedback(isCheck ? 'check' : captured ? 'capture' : 'move', prefs.hapticsEnabled);
     },
     [
@@ -563,6 +649,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       activeBranchId,
       retryMistake,
       prefs.soundEnabled,
+      prefs.voiceEnabled,
       prefs.hapticsEnabled,
       showNotice,
     ]
@@ -648,7 +735,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         ...b,
         moves: reconstructMovesFromIccs(
           mirroredBase,
-          b.moves.map((m) => mirrorIccsHorizontally(m.iccs))
+          b.moves.map((m) => mirrorIccsHorizontally(m.iccs)),
+          b.moves.map((m) => m.comment)
         ),
       }))
     );
@@ -1023,6 +1111,71 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               analysisEnabled={analysisEnabled}
             />
 
+            {/* 当手手写批注条（有批注或展开编辑时呈现，无损随变着树序列化保存） */}
+            {activeMove && (commentEditorOpen || activeMove.comment) && (
+              <div
+                className="xq-board-stage px-2.5 py-1.5 rounded-xl border xq-surface flex items-center justify-between gap-2 text-xs"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                {commentEditorOpen ? (
+                  <>
+                    <span className="font-mono-tabular xq-text-muted shrink-0">
+                      #{activeMove.ply} {activeMove.notation}
+                    </span>
+                    <input
+                      type="text"
+                      value={commentDraft}
+                      onChange={(e) => setCommentDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveMoveComment(commentDraft);
+                        else if (e.key === 'Escape') setCommentEditorOpen(false);
+                      }}
+                      placeholder="输入此手心得、飞刀要点或复盘手记…"
+                      maxLength={120}
+                      autoFocus
+                      className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border xq-elevated xq-text-primary text-xs focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                      style={{ borderColor: 'var(--xq-border-strong)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSaveMoveComment(commentDraft)}
+                      className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>保存</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCommentDraft(activeMove.comment || '');
+                        setCommentEditorOpen(false);
+                      }}
+                      className="min-h-[38px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      取消
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="min-w-0 flex-1 truncate xq-text-primary">
+                      <span className="xq-text-muted font-mono-tabular">#{activeMove.ply} 批注 · </span>
+                      <span>{activeMove.comment}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCommentDraft(activeMove.comment || '');
+                        setCommentEditorOpen(true);
+                      }}
+                      className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      编辑
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* 单行智能伴读槽：优先显示开局脱谱 / 败着重练快捷入口 / 下一手定式热词，零跳动 */}
             <div
               className="xq-board-stage min-h-[40px] px-2.5 py-1 rounded-xl border xq-elevated flex items-center justify-between gap-2 text-xs"
@@ -1245,23 +1398,48 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      const resolvedTitle =
+                        studyTitle === '自由拆棋与定式推演' && bookLookup.currentOpening
+                          ? `拆棋 · ${bookLookup.currentOpening.name}`
+                          : studyTitle;
                       onSaveGame({
-                        title:
-                          studyTitle === '自由拆棋与定式推演' && bookLookup.currentOpening
-                            ? `拆棋 · ${bookLookup.currentOpening.name}`
-                            : studyTitle,
+                        title: resolvedTitle,
                         source: 'study',
                         baseFen,
                         movesIccs: moves.map((m) => m.iccs),
                         redName,
                         blackName,
+                        pgnText: serializeStudyBranchesToPgn({
+                          title: resolvedTitle,
+                          redName,
+                          blackName,
+                          baseFen,
+                          branches,
+                        }),
                       });
-                      showNotice('已保存至「局面编辑 · 我的珍藏」');
+                      showNotice(
+                        branches.length > 1
+                          ? `已连同 ${branches.length} 条分支与批注存入「我的珍藏」`
+                          : '已连同拆棋批注保存至「局面编辑 · 我的珍藏」'
+                      );
                     }}
                     className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <BookmarkPlus className="w-3.5 h-3.5" />
                     <span>保存至珍藏</span>
+                  </button>
+                )}
+                {activeMove && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommentDraft(activeMove.comment || '');
+                      setCommentEditorOpen((v) => !v);
+                    }}
+                    className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    <MessageSquarePlus className="w-3.5 h-3.5" />
+                    <span>{activeMove.comment ? '修改批注' : '本手批注'}</span>
                   </button>
                 )}
                 {moves.length >= 3 && (
@@ -1632,23 +1810,50 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             <span>跨端 #share= 分享</span>
           </button>
 
+          {activeMove && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheetMode('none');
+                setCommentDraft(activeMove.comment || '');
+                setCommentEditorOpen(true);
+              }}
+              className="min-h-[48px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <MessageSquarePlus className="w-4 h-4 shrink-0" />
+              <span>{activeMove.comment ? '编辑本手批注' : '添加本手批注'}</span>
+            </button>
+          )}
+
           {onSaveGame && (
             <button
               type="button"
               onClick={() => {
+                const resolvedTitle =
+                  studyTitle === '自由拆棋与定式推演' && bookLookup.currentOpening
+                    ? `拆棋 · ${bookLookup.currentOpening.name}`
+                    : studyTitle;
                 onSaveGame({
-                  title:
-                    studyTitle === '自由拆棋与定式推演' && bookLookup.currentOpening
-                      ? `拆棋 · ${bookLookup.currentOpening.name}`
-                      : studyTitle,
+                  title: resolvedTitle,
                   source: 'study',
                   baseFen,
                   movesIccs: moves.map((m) => m.iccs),
                   redName,
                   blackName,
+                  pgnText: serializeStudyBranchesToPgn({
+                    title: resolvedTitle,
+                    redName,
+                    blackName,
+                    baseFen,
+                    branches,
+                  }),
                 });
                 setMobileSheetMode('none');
-                showNotice('已保存至「局面编辑 · 我的珍藏」');
+                showNotice(
+                  branches.length > 1
+                    ? `已连同 ${branches.length} 条分支与批注存入「我的珍藏」`
+                    : '已连同拆棋批注保存至「局面编辑 · 我的珍藏」'
+                );
               }}
               className="min-h-[48px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >

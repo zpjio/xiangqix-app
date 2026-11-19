@@ -273,14 +273,35 @@ export async function syncArchiveWithBackend(params: {
         progress: params.progress,
       };
 
-      const res = await fetch(buildApiUrl('/api/v1/account/sync'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(payload),
-      });
+      const sendSync = (bearerToken: string | null) =>
+        fetch(buildApiUrl('/api/v1/account/sync'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+          },
+          body: JSON.stringify(payload),
+        });
+
+      let res = await sendSync(token);
+      if (res.status === 401 && params.session.profile) {
+        const refreshRes = await fetch(buildApiUrl('/api/v1/auth/sso-exchange'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            authMethod: params.session.profile.authMethod,
+            credential: params.session.profile.identifierMask,
+            uidHint: params.session.profile.uid,
+            nickname: params.session.profile.nickname,
+            clientDevice: currentDevice,
+          }),
+        });
+        if (refreshRes.ok) {
+          const refreshed = (await refreshRes.json()) as SsoExchangeResponse;
+          setStoredAccessToken(refreshed.accessToken);
+          res = await sendSync(refreshed.accessToken);
+        }
+      }
 
       if (res.ok) {
         const data = (await res.json()) as AccountSyncResponse;

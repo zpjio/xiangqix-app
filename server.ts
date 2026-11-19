@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
+import { mergeProgressBackup, normalizeProgressObject } from './src/utils/storage';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,13 +74,23 @@ function loadStore(): PersistentStore {
 function saveStore(store: PersistentStore): void {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(DB_FILE, JSON.stringify(store, null, 2), 'utf-8');
+    const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), 'utf-8');
+    fs.renameSync(tmpFile, DB_FILE);
   } catch {
     // ignore fs write errors in read-only sandboxes
   }
 }
 
 const dbStore: PersistentStore = loadStore();
+
+function verifyBearerUid(req: Request): string | null {
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (!authHeader.toLowerCase().startsWith('bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+  return dbStore.tokens[token] || null;
+}
 
 function maskIdentifier(method: string, raw: string): string {
   const clean = raw.trim();
@@ -133,7 +144,6 @@ function normalizeAndValidateXiangqiFen(
         if (ch === 'K') redKings += 1;
         if (ch === 'k') blackKings += 1;
       } else if (ch === 'h' || ch === 'H') {
-        // Common alias: H/h for Horse -> N/n
         const mapped = ch === 'H' ? 'N' : 'n';
         if (emptyRun > 0) {
           rebuilt += String(emptyRun);
@@ -142,7 +152,6 @@ function normalizeAndValidateXiangqiFen(
         rebuilt += mapped;
         colCount += 1;
       } else if (ch === 'e' || ch === 'E') {
-        // Common alias: E/e for Elephant -> B/b
         const mapped = ch === 'E' ? 'B' : 'b';
         if (emptyRun > 0) {
           rebuilt += String(emptyRun);
@@ -248,11 +257,27 @@ async function startServer() {
   const handleAuthSession = (req: Request, res: Response) => {
     const authMethod = String(req.body?.authMethod || 'phone');
     const credential = String(req.body?.credential || '').trim() || 'guest';
+    const requestedUid = String(req.body?.uidHint || '').trim();
     const requestedNickname = String(req.body?.nickname || '').trim();
     const clientDevice = req.body?.clientDevice as StoredDevice | undefined;
 
     const credHash = crypto.createHash('sha256').update(`${authMethod}:${credential}`).digest('hex').slice(0, 16);
-    const uid = `u_${credHash.slice(0, 10)}`;
+    const derivedUid = `u_${credHash.slice(0, 10)}`;
+    let uid = derivedUid;
+    if (/^u_[a-zA-Z0-9_-]{6,24}$/.test(requestedUid)) {
+      const candidate = dbStore.accounts[requestedUid];
+      const deviceMatched = Boolean(
+        clientDevice?.id && candidate?.linkedDevices?.some((d) => d.id === clientDevice.id)
+      );
+      const credMatched = Boolean(
+        candidate &&
+          (candidate.credentialHash === credHash ||
+            (candidate.identifierMask === credential && deviceMatched))
+      );
+      if (!candidate || credMatched) {
+        uid = requestedUid;
+      }
+    }
     const now = Date.now();
     const existing = dbStore.accounts[uid];
 
@@ -276,7 +301,7 @@ async function startServer() {
     const record: StoredAccountRecord = {
       uid,
       authMethod,
-      credentialHash: credHash,
+      credentialHash: existing?.credentialHash || credHash,
       identifierMask,
       nickname,
       sealChar,
@@ -289,6 +314,16 @@ async function startServer() {
 
     const accessToken = `xqx_jwt_${uid}_${crypto.randomBytes(12).toString('hex')}`;
     dbStore.accounts[uid] = record;
+
+    // Keep at most 5 active tokens per uid to prevent unbounded store growth
+    const existingTokensForUid = Object.entries(dbStore.tokens)
+      .filter(([, ownerUid]) => ownerUid === uid)
+      .map(([tok]) => tok);
+    if (existingTokensForUid.length >= 5) {
+      for (const staleTok of existingTokensForUid.slice(0, existingTokensForUid.length - 4)) {
+        delete dbStore.tokens[staleTok];
+      }
+    }
     dbStore.tokens[accessToken] = uid;
     saveStore(dbStore);
 
@@ -312,9 +347,19 @@ async function startServer() {
       res.status(400).json({ message: '缺少账号标识 uid' });
       return;
     }
+
+    const tokenUid = verifyBearerUid(req);
+    if (!tokenUid || tokenUid !== uid) {
+      res.status(401).json({
+        status: 'unauthorized',
+        message: '鉴权令牌缺失或已失效，请重新验证会话',
+      });
+      return;
+    }
+
     const now = Date.now();
     const existing = dbStore.accounts[uid];
-    const incomingProgress = (req.body?.progress || {}) as Record<string, unknown>;
+    const incomingRaw = (req.body?.progress || {}) as Record<string, unknown>;
     const incomingPrefs = req.body?.prefs as Record<string, unknown> | undefined;
     const device = req.body?.device as StoredDevice | undefined;
 
@@ -329,10 +374,10 @@ async function startServer() {
     }
 
     const nextRevision = (existing?.revision || 0) + 1;
-    const mergedProgress = {
-      ...(existing?.progress || {}),
-      ...incomingProgress,
-    };
+    const incomingNormalized = normalizeProgressObject(incomingRaw);
+    const mergedProgress = existing?.progress
+      ? mergeProgressBackup(normalizeProgressObject(existing.progress), incomingNormalized)
+      : incomingNormalized;
 
     dbStore.accounts[uid] = {
       uid,
@@ -344,8 +389,8 @@ async function startServer() {
       revision: nextRevision,
       updatedAt: now,
       linkedDevices: mergedDevices.slice(0, 6),
-      progress: mergedProgress,
-      prefs: incomingPrefs || existing?.prefs,
+      progress: mergedProgress as unknown as Record<string, unknown>,
+      prefs: incomingPrefs ? { ...(existing?.prefs || {}), ...incomingPrefs } : existing?.prefs,
     };
     saveStore(dbStore);
 

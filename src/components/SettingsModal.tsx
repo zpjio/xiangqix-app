@@ -1,14 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileUp, HardDriveDownload, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Download, FileUp, HardDriveDownload, CheckCircle2, AlertTriangle, Lock, Volume2 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   AppTheme,
-  BoardMaterial,
   CoachPersona,
-  PieceCraftStyle,
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
+import {
+  CRAFT_BOARD_OPTIONS,
+  CRAFT_PIECE_OPTIONS,
+  isBoardMaterialUnlocked,
+  isPieceCraftUnlocked,
+} from '../utils/craftWorkshop';
+import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '../utils/soundEffects';
 import { exportBackupPayload, parseBackupPayload, ParsedBackupPackage } from '../utils/storage';
 import { BottomSheetModal } from './ui/BottomSheetModal';
 
@@ -18,6 +23,7 @@ interface SettingsModalProps {
   progress: UserProgress;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onImportBackup: (mode: 'merge' | 'overwrite', pkg: ParsedBackupPackage) => void;
+  onOpenWorkshop?: () => void;
   onClose: () => void;
 }
 
@@ -27,6 +33,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   progress,
   onUpdatePrefs,
   onImportBackup,
+  onOpenWorkshop,
   onClose,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -34,14 +41,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingBackup, setPendingBackup] = useState<ParsedBackupPackage | null>(null);
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [voiceFeedback, setVoiceFeedback] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null);
 
   useEffect(() => {
     if (!open) {
       setPendingBackup(null);
       setBackupFeedback(null);
+      setVoiceFeedback(null);
       setShowIOSGuide(false);
     }
   }, [open]);
+
+  const handleTestVoice = () => {
+    const res = testVoiceAnnouncement();
+    if (!res.status.supported) {
+      setVoiceFeedback({
+        type: 'warn',
+        text: '当前浏览器不支持系统语音合成，建议使用 Chrome / Edge / Safari 体验唱谱',
+      });
+      return;
+    }
+    if (!res.status.hasChineseVoice && res.status.voiceCount > 0) {
+      setVoiceFeedback({
+        type: 'warn',
+        text: '已尝试播报，但未检测到中文语音包，如无声请在系统设置安装中文朗读语音',
+      });
+      return;
+    }
+    setVoiceFeedback({
+      type: 'ok',
+      text: res.status.voiceName
+        ? `已试听「炮二平五，将军！」（${res.status.voiceName}）`
+        : '已试听「炮二平五，将军！」',
+    });
+  };
 
   const themes: { id: AppTheme; label: string; desc: string }[] = [
     { id: 'eyecare', label: '温润护眼', desc: '熟宣低蓝光' },
@@ -49,17 +82,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { id: 'dark', label: '深色夜案', desc: '紫檀暗夜' },
   ];
 
-  const materials: { id: BoardMaterial; label: string; swatch: string }[] = [
-    { id: 'xuanpaper', label: '温润宣纸', swatch: '#DEC79E' },
-    { id: 'nanmu', label: '金丝楠木', swatch: '#D09B59' },
-    { id: 'qinghua', label: '青花素笺', swatch: '#D2DFDC' },
-  ];
-
-  const crafts: { id: PieceCraftStyle; label: string }[] = [
-    { id: 'boxwood-ebony', label: '黄杨 · 乌木' },
-    { id: 'ebony-gilt', label: '乌木 · 泥金' },
-    { id: 'jade-white', label: '羊脂白玉' },
-  ];
+  const hasAnyLockedCraft =
+    CRAFT_BOARD_OPTIONS.some((m) => !isBoardMaterialUnlocked(m.id, progress.pointsWallet)) ||
+    CRAFT_PIECE_OPTIONS.some((c) => !isPieceCraftUnlocked(c.id, progress.pointsWallet));
 
   const handleExportBackup = () => {
     try {
@@ -149,25 +174,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div>
-          <div className="text-xs font-semibold xq-text-secondary mb-2">棋盘盘面材质</div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-xs font-semibold xq-text-secondary">棋盘盘面材质</span>
+            {hasAnyLockedCraft && onOpenWorkshop && (
+              <button
+                type="button"
+                onClick={onOpenWorkshop}
+                className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
+                style={{ color: 'var(--xq-accent-gold)' }}
+              >
+                前往名木工坊赚取积分 →
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-3 gap-2">
-            {materials.map((m) => {
-              const active = (prefs.boardMaterial || 'xuanpaper') === m.id;
+            {CRAFT_BOARD_OPTIONS.map((m) => {
+              const unlocked = isBoardMaterialUnlocked(m.id, progress.pointsWallet);
+              const active = unlocked && (prefs.boardMaterial || 'xuanpaper') === m.id;
               return (
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => onUpdatePrefs({ boardMaterial: m.id })}
-                  className={`min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                    active ? 'xq-btn-primary' : 'xq-btn-secondary'
+                  onClick={() => {
+                    if (unlocked) {
+                      onUpdatePrefs({ boardMaterial: m.id });
+                    } else if (onOpenWorkshop) {
+                      onOpenWorkshop();
+                    }
+                  }}
+                  className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
+                    active ? 'xq-btn-primary' : unlocked ? 'xq-btn-secondary' : 'xq-btn-secondary opacity-70'
                   }`}
                 >
-                  <span
-                    className="w-3 h-3 rounded-full border shrink-0"
-                    style={{ backgroundColor: m.swatch, borderColor: 'rgba(45,40,33,0.3)' }}
-                    aria-hidden="true"
-                  />
-                  <span>{m.label}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border shrink-0"
+                      style={{ backgroundColor: m.swatch, borderColor: 'rgba(45,40,33,0.3)' }}
+                      aria-hidden="true"
+                    />
+                    <span>{m.label}</span>
+                    {!unlocked && <Lock className="w-3 h-3 opacity-75 shrink-0" />}
+                  </span>
+                  <span className="text-[10px] font-mono-tabular opacity-80">
+                    {active ? '已装备' : unlocked ? '已解锁' : `需 ${m.requiredPoints} 分`}
+                  </span>
                 </button>
               );
             })}
@@ -177,18 +227,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div>
           <div className="text-xs font-semibold xq-text-secondary mb-2">棋子胎骨工艺</div>
           <div className="grid grid-cols-3 gap-2">
-            {crafts.map((c) => {
-              const active = prefs.pieceCraft === c.id;
+            {CRAFT_PIECE_OPTIONS.map((c) => {
+              const unlocked = isPieceCraftUnlocked(c.id, progress.pointsWallet);
+              const active = unlocked && prefs.pieceCraft === c.id;
               return (
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => onUpdatePrefs({ pieceCraft: c.id })}
-                  className={`min-h-[44px] px-2 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
-                    active ? 'xq-btn-primary' : 'xq-btn-secondary'
+                  onClick={() => {
+                    if (unlocked) {
+                      onUpdatePrefs({ pieceCraft: c.id });
+                    } else if (onOpenWorkshop) {
+                      onOpenWorkshop();
+                    }
+                  }}
+                  className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
+                    active ? 'xq-btn-primary' : unlocked ? 'xq-btn-secondary' : 'xq-btn-secondary opacity-70'
                   }`}
                 >
-                  {c.label}
+                  <span className="flex items-center gap-1">
+                    <span>{c.label}</span>
+                    {!unlocked && <Lock className="w-3 h-3 opacity-75 shrink-0" />}
+                  </span>
+                  <span className="text-[10px] font-mono-tabular opacity-80">
+                    {active ? '已装备' : unlocked ? '已解锁' : `需 ${c.requiredPoints} 分`}
+                  </span>
                 </button>
               );
             })}
@@ -209,18 +272,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
             />
           </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm xq-text-primary">中文着法语音播报</div>
-              <div className="text-[11px] xq-text-muted">每步落子自动语音唱谱（如“炮二平五，将军”）</div>
+          <div className="px-3.5 py-3 min-h-[48px]">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="xq-voice-toggle" className="min-w-0 flex-1 cursor-pointer">
+                <div className="text-sm xq-text-primary">中文着法语音播报</div>
+                <div className="text-[11px] xq-text-muted">每步落子自动语音唱谱（如“炮二平五，将军”）</div>
+              </label>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleTestVoice}
+                  className="inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg text-xs font-medium whitespace-nowrap xq-btn-ghost border cursor-pointer"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  title="试听中文着法语音"
+                >
+                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>试听</span>
+                </button>
+                <input
+                  id="xq-voice-toggle"
+                  type="checkbox"
+                  checked={prefs.voiceEnabled !== false}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    onUpdatePrefs({ voiceEnabled: next });
+                    if (next) {
+                      unlockAudioContext();
+                    } else {
+                      stopSpeech();
+                      setVoiceFeedback(null);
+                    }
+                  }}
+                  className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
+                />
+              </div>
             </div>
-            <input
-              type="checkbox"
-              checked={prefs.voiceEnabled !== false}
-              onChange={(e) => onUpdatePrefs({ voiceEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
+            {voiceFeedback && (
+              <div
+                className={`mt-2 text-[11px] leading-snug ${
+                  voiceFeedback.type === 'warn' ? 'text-amber-500' : 'text-emerald-500'
+                }`}
+              >
+                {voiceFeedback.text}
+              </div>
+            )}
+          </div>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-sm xq-text-primary">水墨飞白与将军震颤特效</div>

@@ -503,4 +503,186 @@ export function detectOpeningDeviation(params: {
   return report;
 }
 
+export interface SerializableStudyMove {
+  ply: number;
+  camp: Camp;
+  iccs: string;
+  notation: string;
+  comment?: string;
+}
+
+export interface SerializableStudyBranch {
+  id: string;
+  label: string;
+  forkPly: number;
+  moves: SerializableStudyMove[];
+}
+
+interface InternalOutNode {
+  ply: number;
+  camp: Camp;
+  iccs: string;
+  notation: string;
+  comment?: string;
+  children: InternalOutNode[];
+}
+
+function sanitizePgnComment(text?: string): string {
+  if (!text) return '';
+  return text.replace(/[{}]/g, ' ').trim();
+}
+
+export function serializeStudyBranchesToPgn(params: {
+  title: string;
+  redName: string;
+  blackName: string;
+  baseFen: string;
+  branches: SerializableStudyBranch[];
+}): string {
+  const { title, redName, blackName, baseFen, branches } = params;
+  const rootChildren: InternalOutNode[] = [];
+
+  const sortedBranches = [
+    ...branches.filter((b) => b.id === 'main'),
+    ...branches.filter((b) => b.id !== 'main'),
+  ];
+
+  for (const br of sortedBranches) {
+    let curChildren = rootChildren;
+    for (const mv of br.moves) {
+      let existing = curChildren.find((n) => n.iccs === mv.iccs);
+      if (!existing) {
+        existing = {
+          ply: mv.ply,
+          camp: mv.camp,
+          iccs: mv.iccs,
+          notation: mv.notation,
+          comment: sanitizePgnComment(mv.comment) || undefined,
+          children: [],
+        };
+        curChildren.push(existing);
+      } else if (!existing.comment && mv.comment) {
+        existing.comment = sanitizePgnComment(mv.comment) || undefined;
+      }
+      curChildren = existing.children;
+    }
+  }
+
+  const outTokens: string[] = [];
+
+  const emitLine = (children: InternalOutNode[], forceNumberPrefix: boolean) => {
+    if (children.length === 0) return;
+    const primary = children[0];
+    const alternatives = children.slice(1);
+    const moveNum = Math.floor((primary.ply - 1) / 2) + 1;
+
+    if (primary.camp === 'red') {
+      outTokens.push(`${moveNum}. ${primary.notation}`);
+    } else if (forceNumberPrefix) {
+      outTokens.push(`${moveNum}... ${primary.notation}`);
+    } else {
+      outTokens.push(primary.notation);
+    }
+
+    if (primary.comment) {
+      outTokens.push(`{${primary.comment}}`);
+    }
+
+    for (const alt of alternatives) {
+      const altMoveNum = Math.floor((alt.ply - 1) / 2) + 1;
+      const altPrefix = alt.camp === 'red' ? `${altMoveNum}.` : `${altMoveNum}...`;
+      outTokens.push(`(${altPrefix} ${alt.notation}`);
+      if (alt.comment) {
+        outTokens.push(`{${alt.comment}}`);
+      }
+      emitLine(alt.children, false);
+      outTokens.push(')');
+    }
+
+    emitLine(primary.children, alternatives.length > 0 && primary.children[0]?.camp === 'black');
+  };
+
+  emitLine(rootChildren, rootChildren[0]?.camp === 'black');
+
+  const safeTitle = (title || '拆棋研究谱').replace(/"/g, "'");
+  const safeRed = (redName || '红方').replace(/"/g, "'");
+  const safeBlack = (blackName || '黑方').replace(/"/g, "'");
+
+  const headerLines = [
+    `[Event "${safeTitle}"]`,
+    `[Red "${safeRed}"]`,
+    `[Black "${safeBlack}"]`,
+  ];
+  if (baseFen.trim() !== STANDARD_FEN.trim()) {
+    headerLines.push(`[FEN "${baseFen.trim()}"]`);
+  }
+  headerLines.push('[Result "*"]');
+
+  const bodyStr = outTokens.join(' ').replace(/\s+\)/g, ')');
+  return `${headerLines.join('\n')}\n\n${bodyStr ? `${bodyStr} *` : '*'}`;
+}
+
+export function restoreStudyBranchesFromPgn(pgnText: string): {
+  baseFen: string;
+  title?: string;
+  redName?: string;
+  blackName?: string;
+  branches: {
+    id: string;
+    label: string;
+    forkPly: number;
+    moves: {
+      iccs: string;
+      comment?: string;
+    }[];
+  }[];
+} | null {
+  const parsed = parseBranchedPgn(pgnText);
+  if (parsed.error || !parsed.nodes[parsed.rootId]) return null;
+  const lines = extractRepertoireBranches(parsed);
+  if (lines.length === 0) {
+    return {
+      baseFen: parsed.baseFen,
+      title: parsed.title,
+      redName: parsed.redName,
+      blackName: parsed.blackName,
+      branches: [{ id: 'main', label: '主变原谱', forkPly: 0, moves: [] }],
+    };
+  }
+
+  const branches = lines.slice(0, 9).map((line, idx) => {
+    const moves = line.nodeIds.map((nid) => {
+      const node = parsed.nodes[nid];
+      return {
+        iccs: node.iccs,
+        comment: node.comment,
+      };
+    });
+    if (idx === 0) {
+      return {
+        id: 'main',
+        label: '主变原谱',
+        forkPly: 0,
+        moves,
+      };
+    }
+    const forkNode = parsed.nodes[line.nodeIds[line.forkPly]];
+    return {
+      id: `var-saved-${idx}-${line.branchKey}`,
+      label: `变${idx} · 第${forkNode?.ply || line.forkPly + 1}手${forkNode?.notation || ''}`,
+      forkPly: line.forkPly,
+      moves,
+    };
+  });
+
+  return {
+    baseFen: parsed.baseFen,
+    title: parsed.title,
+    redName: parsed.redName,
+    blackName: parsed.blackName,
+    branches,
+  };
+}
+
+
 

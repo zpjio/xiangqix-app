@@ -1,0 +1,216 @@
+import React from 'react';
+import { Award, Trophy } from 'lucide-react';
+import { AI_DIFFICULTY_PROFILES } from '../../data/rankSystem';
+import {
+  Camp,
+  ClockPresetId,
+  DifficultyLevel,
+  HandicapMode,
+  PlayOpponentMode,
+  RankProfile,
+  RankTier,
+} from '../../types/xiangqi';
+import { BottomSheetModal } from '../ui/BottomSheetModal';
+
+export interface PlayRankInfo {
+  current: RankTier;
+  next: RankTier | null;
+  progressPct: number;
+  pointsToNext: number;
+}
+
+interface PlaySetupSheetModalProps {
+  open: boolean;
+  onClose: () => void;
+  opponentMode: PlayOpponentMode;
+  humanCamp: Camp;
+  handicap: HandicapMode;
+  difficulty: DifficultyLevel;
+  clockPreset: ClockPresetId;
+  clockPresetLabels: Record<ClockPresetId, { label: string }>;
+  rankProfile: RankProfile;
+  currentRankInfo: PlayRankInfo;
+  onSelectHumanCamp: (camp: Camp) => void;
+  onSelectDifficulty: (diff: DifficultyLevel) => void;
+  onSelectHandicap: (handicap: HandicapMode) => void;
+  onSelectClockPreset: (preset: ClockPresetId) => void;
+  onStartPromotionTrial: (nextTier: RankTier) => void;
+  onApplyAndStart: () => void;
+}
+
+export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
+  open,
+  onClose,
+  opponentMode,
+  humanCamp,
+  handicap,
+  difficulty,
+  clockPreset,
+  clockPresetLabels,
+  rankProfile,
+  currentRankInfo,
+  onSelectHumanCamp,
+  onSelectDifficulty,
+  onSelectHandicap,
+  onSelectClockPreset,
+  onStartPromotionTrial,
+  onApplyAndStart,
+}) => {
+  return (
+    <BottomSheetModal
+      open={open}
+      onClose={onClose}
+      title="棋手段位与对局设定"
+      closeLabel="关闭对局设定"
+    >
+      <div className="flex flex-col gap-4">
+        {/* 棋手段位战绩卡 */}
+        <div className="p-3.5 rounded-2xl xq-surface flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span className="font-serif-sc font-bold text-sm xq-text-primary">
+                {currentRankInfo.current.name}
+              </span>
+              <span className="font-mono-tabular text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                {rankProfile.elo} ELO
+              </span>
+            </div>
+            <span className="text-[11px] font-mono-tabular xq-text-muted">
+              {rankProfile.wins}胜 {rankProfile.losses}负 {rankProfile.draws}和
+            </span>
+          </div>
+
+          {currentRankInfo.next && (
+            <div>
+              <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{ width: `${currentRankInfo.progressPct}%`, backgroundColor: 'var(--xq-accent-gold)' }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] xq-text-muted mt-1">
+                <span>下一段位：{currentRankInfo.next.name}</span>
+                <span className="font-mono-tabular">
+                  {rankProfile.promotionReadyTierId ? '晋级赛资格已解锁' : `差 ${currentRankInfo.pointsToNext} 分`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {rankProfile.promotionReadyTierId && currentRankInfo.next && (
+            <button
+              type="button"
+              onClick={() => onStartPromotionTrial(currentRankInfo.next!)}
+              className="w-full min-h-[44px] rounded-xl xq-btn-accent text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer mt-1 whitespace-nowrap"
+            >
+              <Award className="w-4 h-4 shrink-0" />
+              <span>开启「{currentRankInfo.next.name}」晋级挑战赛</span>
+            </button>
+          )}
+        </div>
+
+        {opponentMode === 'ai' && (
+          <>
+            <div>
+              <div className="text-xs font-semibold xq-text-secondary mb-2">我方执子</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(['red', 'black'] as Camp[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => onSelectHumanCamp(c)}
+                    className={`min-h-[44px] rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                      humanCamp === c ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    {c === 'red' ? '执红（先手）' : '执黑（后手）'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-semibold xq-text-secondary mb-2">电脑棋力档位（6 阶匹配）</div>
+              <div className="grid grid-cols-3 gap-2">
+                {AI_DIFFICULTY_PROFILES.map((profile) => {
+                  const active = difficulty === profile.id;
+                  return (
+                    <button
+                      key={profile.id}
+                      type="button"
+                      onClick={() => onSelectDifficulty(profile.id)}
+                      className={`min-h-[48px] py-2 px-1.5 rounded-xl text-center cursor-pointer ${
+                        active ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                      }`}
+                    >
+                      <div className="text-xs leading-tight whitespace-nowrap">{profile.name}</div>
+                      <div
+                        className={`text-[10px] mt-0.5 tabular-nums whitespace-nowrap ${
+                          active ? 'opacity-90' : 'xq-text-muted'
+                        }`}
+                      >
+                        {profile.rankHint}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div>
+          <div className="text-xs font-semibold xq-text-secondary mb-2">让子与先手规制</div>
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            {(
+              [
+                ['none', '分先'],
+                ['yield-first', '让先'],
+                ['left-horse', '让左马'],
+                ['double-horse', '让双马'],
+              ] as [HandicapMode, string][]
+            ).map(([id, lbl]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectHandicap(id)}
+                className={`min-h-[44px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  handicap === id ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div className="text-xs font-semibold xq-text-secondary mb-2">包干加秒棋钟</div>
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(clockPresetLabels) as ClockPresetId[]).map((cid) => (
+              <button
+                key={cid}
+                type="button"
+                onClick={() => onSelectClockPreset(cid)}
+                className={`min-h-[44px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  clockPreset === cid ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                }`}
+              >
+                {clockPresetLabels[cid].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onApplyAndStart}
+          className="w-full min-h-[46px] rounded-xl xq-btn-primary text-sm font-semibold cursor-pointer mt-1 whitespace-nowrap"
+        >
+          应用配置并开始新局
+        </button>
+      </div>
+    </BottomSheetModal>
+  );
+};

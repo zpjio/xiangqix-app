@@ -94,6 +94,8 @@ import {
   STANDARD_FEN,
 } from '../utils/xiangqiRules';
 import { LessonSessionSummaryPayload, SkillPathLessonRunner } from './SkillPathLessonRunner';
+import { ArenaLeaderboardCard } from './challenge/ArenaLeaderboardCard';
+import { WeaknessPrescriptionCard } from './challenge/WeaknessPrescriptionCard';
 import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { BottomSheetModal } from './ui/BottomSheetModal';
 import { SegmentedTabs } from './ui/SegmentedTabs';
@@ -2195,44 +2197,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
               {/* 棋力病历卡 · 今日靶向处方（有实战错题沉淀时自动生成个性化弱项诊断） */}
               {weaknessProfile && (
-                <div
-                  className="rounded-2xl border p-4 xq-surface flex flex-col gap-2.5"
-                  style={{ borderColor: 'var(--xq-accent-jade)' }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="text-sm font-serif-sc font-bold flex items-center gap-1.5"
-                      style={{ color: 'var(--xq-accent-jade)' }}
-                    >
-                      <Zap className="w-4 h-4 shrink-0" />
-                      <span>棋力病历卡 · 靶向处方</span>
-                    </span>
-                    <span className="text-xs font-mono-tabular xq-text-muted">
-                      均损 {weaknessProfile.avgLossPawns} 兵
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold xq-text-primary">{weaknessProfile.primarySymptom}</div>
-                  <div className="text-[11px] xq-text-muted font-mono-tabular flex items-center flex-wrap gap-1.5">
-                    <span>开局失着 {weaknessProfile.phaseCounts.opening}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>中局漏算 {weaknessProfile.phaseCounts.middlegame}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>残局失精 {weaknessProfile.phaseCounts.endgame}</span>
-                  </div>
-                  <p className="text-xs xq-text-secondary leading-relaxed">
-                    {weaknessProfile.prescriptionSummary}
-                  </p>
-                  {weaknessProfile.rxItems[0] && (
-                    <button
-                      type="button"
-                      onClick={() => loadMistake(weaknessProfile.rxItems[0])}
-                      className="w-full min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <span>一键靶向攻坚 · {weaknessProfile.rxItems[0].title}</span>
-                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                    </button>
-                  )}
-                </div>
+                <WeaknessPrescriptionCard
+                  profile={weaknessProfile}
+                  onStartMistake={(item) => loadMistake(item)}
+                />
               )}
 
               {/* 错题复练回血闭环卡 */}
@@ -3497,59 +3465,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
         )}
 
-        {arenaEntries.length > 0 && !streakState?.active && (
-          <div
-            className="pt-3 border-t flex flex-col gap-2"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-serif-sc font-bold xq-text-primary flex items-center gap-1.5">
-                <Trophy className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>同局破关步数擂台</span>
-              </span>
-              <span className="text-[11px] font-mono-tabular xq-text-muted">
-                {arenaUserRank ? `我的排名 #${arenaUserRank}` : `标准 ${activePuzzle.expectedSteps} 步杀`}
-              </span>
-            </div>
-            <div className="rounded-xl overflow-hidden divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              {arenaEntries.slice(0, 5).map((item, idx) => {
-                const isMe = item.nickname === (userNickname || '本机棋友');
-                return (
-                  <div
-                    key={item.id}
-                    className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-4 font-mono-tabular font-bold shrink-0"
-                        style={{ color: idx === 0 ? 'var(--xq-accent-gold)' : 'var(--xq-text-muted)' }}
-                      >
-                        {idx + 1}
-                      </span>
-                      <span className="font-serif-sc font-semibold truncate xq-text-primary">
-                        {item.nickname}
-                        {isMe ? '（我）' : ''}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 font-mono-tabular shrink-0">
-                      <span className="xq-text-muted text-[11px]">{item.elo}</span>
-                      <span
-                        className="font-bold"
-                        style={{
-                          color:
-                            item.steps <= activePuzzle.expectedSteps
-                              ? 'var(--xq-accent-jade)'
-                              : 'var(--xq-text-primary)',
-                        }}
-                      >
-                        {item.steps} 步
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {!streakState?.active && (
+          <ArenaLeaderboardCard
+            entries={arenaEntries}
+            userRank={arenaUserRank}
+            expectedSteps={activePuzzle.expectedSteps}
+            userNickname={userNickname}
+          />
         )}
       </aside>
 

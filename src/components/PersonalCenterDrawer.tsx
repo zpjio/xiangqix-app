@@ -26,10 +26,8 @@ import { getRankForElo } from '../data/rankSystem';
 import { normalizeHabitState, SKILL_PATH_CHAPTERS } from '../data/skillPath';
 import {
   AccountSessionState,
-  BoardMaterial,
   LinkedDevice,
   MobileTab,
-  PieceCraftStyle,
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
@@ -37,6 +35,12 @@ import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
 } from '../utils/accountSession';
+import {
+  CRAFT_BOARD_OPTIONS,
+  CRAFT_PIECE_OPTIONS,
+  isBoardMaterialUnlocked,
+  isPieceCraftUnlocked,
+} from '../utils/craftWorkshop';
 import {
   getEffectiveConsecutiveDays,
   getNextCheckInReward,
@@ -732,15 +736,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <div>
                     <div className="text-[11px] xq-text-muted mb-1.5">棋盘案头材质</div>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'xuanpaper' as BoardMaterial, label: '温润宣纸', req: 0 },
-                          { id: 'nanmu' as BoardMaterial, label: '金丝楠木', req: 100 },
-                          { id: 'qinghua' as BoardMaterial, label: '青花素笺', req: 150 },
-                        ] as const
-                      ).map((item) => {
-                        const unlocked = wallet.totalEarned >= item.req || wallet.balance >= item.req;
-                        const active = prefs.boardMaterial === item.id;
+                      {CRAFT_BOARD_OPTIONS.map((item) => {
+                        const unlocked = isBoardMaterialUnlocked(item.id, wallet);
+                        const active = unlocked && prefs.boardMaterial === item.id;
                         return (
                           <button
                             key={item.id}
@@ -752,9 +750,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             }`}
                             style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
                           >
-                            <span className="text-xs font-serif-sc font-bold">{item.label}</span>
-                            <span className="text-[10px] font-mono-tabular opacity-85">
-                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.req} 分`}
+                            <span className="text-xs font-serif-sc font-bold whitespace-nowrap">{item.label}</span>
+                            <span className="text-[10px] font-mono-tabular opacity-85 whitespace-nowrap">
+                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.requiredPoints} 分`}
                             </span>
                           </button>
                         );
@@ -765,15 +763,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <div>
                     <div className="text-[11px] xq-text-muted mb-1.5">棋子篆刻工艺</div>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'boxwood-ebony' as PieceCraftStyle, label: '黄杨木雕', req: 0 },
-                          { id: 'ebony-gilt' as PieceCraftStyle, label: '紫檀阴刻', req: 120 },
-                          { id: 'jade-white' as PieceCraftStyle, label: '羊脂白玉', req: 180 },
-                        ] as const
-                      ).map((item) => {
-                        const unlocked = wallet.totalEarned >= item.req || wallet.balance >= item.req;
-                        const active = prefs.pieceCraft === item.id;
+                      {CRAFT_PIECE_OPTIONS.map((item) => {
+                        const unlocked = isPieceCraftUnlocked(item.id, wallet);
+                        const active = unlocked && prefs.pieceCraft === item.id;
                         return (
                           <button
                             key={item.id}
@@ -785,9 +777,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             }`}
                             style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
                           >
-                            <span className="text-xs font-serif-sc font-bold">{item.label}</span>
-                            <span className="text-[10px] font-mono-tabular opacity-85">
-                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.req} 分`}
+                            <span className="text-xs font-serif-sc font-bold whitespace-nowrap">{item.label}</span>
+                            <span className="text-[10px] font-mono-tabular opacity-85 whitespace-nowrap">
+                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.requiredPoints} 分`}
                             </span>
                           </button>
                         );

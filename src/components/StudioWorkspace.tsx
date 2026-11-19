@@ -38,7 +38,7 @@ import {
 } from '../types/xiangqi';
 import { parseBranchedPgn, SAMPLE_BRANCH_PGN } from '../utils/branchPgn';
 import { extractDuelFromTextOrUrl } from '../utils/shareProtocol';
-import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '../utils/soundEffects';
+import { playInvalidTapSound, playWoodClackSound, speakXiangqiMove, triggerHapticFeedback } from '../utils/soundEffects';
 import {
   applyMoveOnBoard,
   BoardMatrix,
@@ -90,6 +90,7 @@ interface StudioWorkspaceProps {
     redName?: string;
     blackName?: string;
     autoRunReview?: boolean;
+    pgnText?: string;
   }) => void;
   onSaveToArchive: (item: {
     title: string;
@@ -541,6 +542,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           }));
           setTrialSelected(null);
           playWoodClackSound(row, col, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });
+          speakXiangqiMove(notation, {
+            isCapture: !!captured,
+            isCheck: inChk,
+            enabled: prefs.voiceEnabled,
+          });
           triggerHapticFeedback(inChk ? 'check' : captured ? 'capture' : 'move', prefs.hapticsEnabled);
           return;
         }
@@ -559,6 +565,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       trialSelected,
       studyTrialLegalTargets,
       prefs.soundEnabled,
+      prefs.voiceEnabled,
       prefs.hapticsEnabled,
     ]
   );
@@ -1368,6 +1375,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       onTransferToStudy({
                         baseFen: importPreview.parsed.baseFen,
                         movesIccs: importPreview.parsed.movesIccs,
+                        pgnText: importInput.includes('[') || importInput.includes('(') || importInput.includes('{') ? importInput.trim() : undefined,
                         title: importTitle.trim() || importPreview.parsed.title || '导入棋谱拆解',
                         redName: importPreview.parsed.redName || '红方',
                         blackName: importPreview.parsed.blackName || '黑方',
@@ -1394,6 +1402,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   disabled={!importPreview?.ok}
                   onClick={() => {
                     if (!importPreview?.ok) return;
+                    const hasRichPgn =
+                      (importPreview.branchStudy?.totalBranches || 0) > 0 || importInput.includes('{');
                     onSaveToArchive({
                       title: importTitle.trim() || importPreview.parsed.title || '导入棋谱',
                       source: 'import',
@@ -1401,7 +1411,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       movesIccs: importPreview.parsed.movesIccs,
                       redName: importPreview.parsed.redName || '红方',
                       blackName: importPreview.parsed.blackName || '黑方',
-                      pgnText: importPreview.pgnOut,
+                      pgnText: hasRichPgn ? importInput.trim() : importPreview.pgnOut,
                     });
                     setSavedNotice('已保存至「我的珍藏」');
                     window.setTimeout(() => setSavedNotice(null), 2200);
@@ -1490,6 +1500,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               {progress.savedGames.slice(0, visibleArchiveCount).map((item: SavedGameItem) => {
                 const isEditing = editingId === item.id;
                 const handleCopyItemPgn = () => {
+                  if (item.pgnText && item.pgnText.trim().length > 0) {
+                    copyText(`pgn-${item.id}`, item.pgnText.trim());
+                    return;
+                  }
                   let curBoard = parseFen(item.baseFen).board;
                   const moveList: { notation: string; iccs: string }[] = [];
                   for (const iccs of item.movesIccs) {
@@ -1510,6 +1524,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   });
                   copyText(`pgn-${item.id}`, pgn);
                 };
+
+                const hasSubBranches = Boolean(item.pgnText?.includes('('));
+                const hasMoveComments = Boolean(item.pgnText?.includes('{'));
 
                 return (
                   <div
@@ -1567,6 +1584,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       )}
                       <div className="text-[11px] xq-text-muted mt-1">
                         {item.redName} vs {item.blackName} · {item.movesIccs.length} 步
+                        {hasSubBranches ? ' · 含变招分支' : ''}
+                        {hasMoveComments ? ' · 含手记批注' : ''}
                       </div>
                       <div className="text-[11px] xq-text-muted mt-0.5 tabular-nums">
                         {new Date(item.createdAt).toLocaleString('zh-CN', {
@@ -1586,6 +1605,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                             onTransferToStudy({
                               baseFen: item.baseFen,
                               movesIccs: item.movesIccs,
+                              pgnText: item.pgnText,
                               title: item.title,
                               redName: item.redName,
                               blackName: item.blackName,

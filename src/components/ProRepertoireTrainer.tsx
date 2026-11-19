@@ -26,7 +26,7 @@ import {
   UserProgress,
 } from '../types/xiangqi';
 import { extractRepertoireBranches, parseBranchedPgn, RepertoireBranchLine, SAMPLE_BRANCH_PGN } from '../utils/branchPgn';
-import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '../utils/soundEffects';
+import { playInvalidTapSound, playWoodClackSound, speakXiangqiMove, triggerHapticFeedback } from '../utils/soundEffects';
 import {
   applyMoveOnBoard,
   BoardMatrix,
@@ -450,14 +450,20 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
       const nextNodeId = targetBranch.nodeIds[cursorPly];
       const nextNode = nextNodeId ? parsedStudy.nodes[nextNodeId] : null;
       const coords = nextNode ? iccsToCoords(nextNode.iccs) : null;
-      if (coords) {
+      if (coords && nextNode) {
         const targetOccupied = !!board[coords.toRow][coords.toCol];
         const { nextBoard } = applyMoveOnBoard(board, coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
         const nextTurn: Camp = turn === 'red' ? 'black' : 'red';
+        const inChk = isCampInCheck(nextBoard, nextTurn);
         playWoodClackSound(coords.toRow, coords.toCol, {
           isCapture: targetOccupied,
-          isCheck: isCampInCheck(nextBoard, nextTurn),
+          isCheck: inChk,
           enabled: prefs.soundEnabled,
+        });
+        speakXiangqiMove(nextNode.notation, {
+          isCapture: targetOccupied,
+          isCheck: inChk,
+          enabled: prefs.voiceEnabled,
         });
         setDustBurst({ id: Date.now(), row: coords.toRow, col: coords.toCol, isCapture: targetOccupied });
       }
@@ -484,6 +490,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
     branches,
     board,
     prefs.soundEnabled,
+    prefs.voiceEnabled,
     handleBranchCompleted,
     attemptsCount,
     mistakesCount,
@@ -542,6 +549,11 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
           isCapture: targetOccupied,
           isCheck: chk,
           enabled: prefs.soundEnabled,
+        });
+        speakXiangqiMove(matchedNode.notation, {
+          isCapture: targetOccupied,
+          isCheck: chk,
+          enabled: prefs.voiceEnabled,
         });
         triggerHapticFeedback(chk ? 'check' : targetOccupied ? 'capture' : 'move', prefs.hapticsEnabled);
         setDustBurst({ id: Date.now(), row: toRow, col: toCol, isCapture: targetOccupied });
@@ -631,6 +643,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
       cursorPly,
       board,
       prefs.soundEnabled,
+      prefs.voiceEnabled,
       prefs.hapticsEnabled,
       combinedWeakNodeIds,
       selectedTree,

@@ -91,14 +91,94 @@ for (let i = 0; i < ZOBRIST_HI.length; i++) {
 const ZOBRIST_TURN_HI = nextRand32();
 const ZOBRIST_TURN_LO = nextRand32();
 
-const TT_SIZE = 1 << 17; // 131072 entries
-const TT_MASK = TT_SIZE - 1;
-const ttKeyHi = new Uint32Array(TT_SIZE);
-const ttKeyLo = new Uint32Array(TT_SIZE);
-const ttScore = new Int32Array(TT_SIZE);
-const ttDepth = new Int8Array(TT_SIZE);
-const ttFlag = new Uint8Array(TT_SIZE); // 0 empty, 1 exact, 2 lower, 3 upper
-const ttBestMove = new Int32Array(TT_SIZE);
+const TT_BUCKETS = 1 << 16; // 65536 buckets x 2 slots = 131072 entries
+const TT_BUCKET_MASK = TT_BUCKETS - 1;
+const TT_TOTAL_ENTRIES = TT_BUCKETS * 2;
+const ttKeyHi = new Uint32Array(TT_TOTAL_ENTRIES);
+const ttKeyLo = new Uint32Array(TT_TOTAL_ENTRIES);
+const ttScore = new Int32Array(TT_TOTAL_ENTRIES);
+const ttDepth = new Int8Array(TT_TOTAL_ENTRIES);
+const ttFlag = new Uint8Array(TT_TOTAL_ENTRIES); // 0 empty, 1 exact, 2 lower, 3 upper
+const ttAgeArr = new Uint8Array(TT_TOTAL_ENTRIES);
+const ttBestMove = new Int32Array(TT_TOTAL_ENTRIES);
+let currentTtAge = 1;
+
+function toTtScore(score: number, ply: number): number {
+  if (score > 25000) return score + ply;
+  if (score < -25000) return score - ply;
+  return score;
+}
+
+function fromTtScore(score: number, ply: number): number {
+  if (score > 25000) return score - ply;
+  if (score < -25000) return score + ply;
+  return score;
+}
+
+function probeTt(
+  hashHi: number,
+  hashLo: number
+): { hitSlot: number; move: number } {
+  const base = ((hashLo ^ hashHi) & TT_BUCKET_MASK) << 1;
+  for (let s = 0; s < 2; s++) {
+    const idx = base + s;
+    if (ttFlag[idx] !== 0 && ttKeyHi[idx] === hashHi && ttKeyLo[idx] === hashLo) {
+      return { hitSlot: idx, move: ttBestMove[idx] };
+    }
+  }
+  return { hitSlot: -1, move: 0 };
+}
+
+function storeTt(
+  hashHi: number,
+  hashLo: number,
+  depth: number,
+  ply: number,
+  score: number,
+  flag: number,
+  bestMove: number
+): void {
+  const base = ((hashLo ^ hashHi) & TT_BUCKET_MASK) << 1;
+  const slot0 = base;
+  const slot1 = base + 1;
+
+  // Slot 0: Depth + Current-Age Preferred; Slot 1: Always-Replace fallback
+  let target = slot1;
+  if (
+    ttFlag[slot0] === 0 ||
+    (ttKeyHi[slot0] === hashHi && ttKeyLo[slot0] === hashLo) ||
+    ttAgeArr[slot0] !== currentTtAge ||
+    depth >= ttDepth[slot0]
+  ) {
+    // Demote previous slot0 entry into slot1 if it was a different position from current search
+    if (
+      ttFlag[slot0] !== 0 &&
+      (ttKeyHi[slot0] !== hashHi || ttKeyLo[slot0] !== hashLo) &&
+      ttAgeArr[slot0] === currentTtAge
+    ) {
+      ttKeyHi[slot1] = ttKeyHi[slot0];
+      ttKeyLo[slot1] = ttKeyLo[slot0];
+      ttScore[slot1] = ttScore[slot0];
+      ttDepth[slot1] = ttDepth[slot0];
+      ttFlag[slot1] = ttFlag[slot0];
+      ttAgeArr[slot1] = ttAgeArr[slot0];
+      ttBestMove[slot1] = ttBestMove[slot0];
+    }
+    target = slot0;
+  }
+
+  // Preserve previous bestMove if an upper-bound fail-low didn't find a new move
+  const prevMove =
+    ttKeyHi[target] === hashHi && ttKeyLo[target] === hashLo ? ttBestMove[target] : 0;
+
+  ttKeyHi[target] = hashHi;
+  ttKeyLo[target] = hashLo;
+  ttScore[target] = toTtScore(score, ply);
+  ttDepth[target] = depth;
+  ttFlag[target] = flag;
+  ttAgeArr[target] = currentTtAge;
+  ttBestMove[target] = bestMove !== 0 ? bestMove : prevMove;
+}
 
 const KILLER1 = new Int32Array(64);
 const KILLER2 = new Int32Array(64);
@@ -562,29 +642,120 @@ function evaluateBoard(board: Int8Array, side: number): number {
   let blackAdvisors = 0;
   let redElephants = 0;
   let blackElephants = 0;
+  let redRooks = 0;
+  let blackRooks = 0;
+  let redHorses = 0;
+  let blackHorses = 0;
+  let redCannons = 0;
+  let blackCannons = 0;
+  let totalNonKingPieces = 0;
+  let redKingSq = 85;
+  let blackKingSq = 4;
 
   for (let i = 0; i < 90; i++) {
     const p = board[i];
     if (p === 0) continue;
     if (p > 0) {
       redScore += RED_SQUARE_VALUE[p][i];
-      if (p === 2) redAdvisors++;
-      else if (p === 3) redElephants++;
+      if (p === 1) redKingSq = i;
+      else {
+        totalNonKingPieces++;
+        if (p === 2) redAdvisors++;
+        else if (p === 3) redElephants++;
+        else if (p === 4) redHorses++;
+        else if (p === 5) redRooks++;
+        else if (p === 6) redCannons++;
+      }
     } else {
       const absP = -p;
       blackScore += BLACK_SQUARE_VALUE[absP][i];
-      if (absP === 2) blackAdvisors++;
-      else if (absP === 3) blackElephants++;
+      if (absP === 1) blackKingSq = i;
+      else {
+        totalNonKingPieces++;
+        if (absP === 2) blackAdvisors++;
+        else if (absP === 3) blackElephants++;
+        else if (absP === 4) blackHorses++;
+        else if (absP === 5) blackRooks++;
+        else if (absP === 6) blackCannons++;
+      }
     }
   }
 
-  // Linked defense bonus
+  // Phase taper: 24 in full opening, 0 in pure king+pawn endgame
+  const rawPhase =
+    (redRooks + blackRooks) * 4 +
+    (redHorses + blackHorses) * 2 +
+    (redCannons + blackCannons) * 2;
+  const phase = rawPhase > 24 ? 24 : rawPhase;
+  const endgameWeight = 24 - phase; // 0 (opening) .. 24 (deep endgame)
+
+  // 1. 士相全联防加成 & 残缺士相受车炮威慑惩罚（缺士怕双车，缺相畏火炮）
   if (redAdvisors === 2 && redElephants === 2) redScore += 28;
   if (blackAdvisors === 2 && blackElephants === 2) blackScore += 28;
 
-  // Center cannon bonus
-  if (board[7 * 9 + 4] === R_CANNON) redScore += 18;
-  if (board[2 * 9 + 4] === B_CANNON) blackScore += 18;
+  if (redAdvisors < 2 && blackRooks > 0) {
+    blackScore += (2 - redAdvisors) * blackRooks * 22;
+  }
+  if (blackAdvisors < 2 && redRooks > 0) {
+    redScore += (2 - blackAdvisors) * redRooks * 22;
+  }
+  if (redElephants < 2 && blackCannons > 0) {
+    blackScore += (2 - redElephants) * blackCannons * 16;
+  }
+  if (blackElephants < 2 && redCannons > 0) {
+    redScore += (2 - blackElephants) * redCannons * 16;
+  }
+
+  // 2. 马炮中残局消长（马随子减而灵，炮随子少而衰；无架孤炮大幅折减）
+  if (endgameWeight >= 8) {
+    const horseBonus = ((endgameWeight * 32) / 24) | 0;
+    const cannonPenalty = ((endgameWeight * 26) / 24) | 0;
+    redScore += redHorses * horseBonus - redCannons * cannonPenalty;
+    blackScore += blackHorses * horseBonus - blackCannons * cannonPenalty;
+
+    if (totalNonKingPieces <= 3) {
+      redScore -= redCannons * 46;
+      blackScore -= blackCannons * 46;
+    }
+  }
+
+  // 3. 残局过河高兵逼宫与老帅占中助战
+  if (endgameWeight >= 10) {
+    const bkRow = (blackKingSq / 9) | 0;
+    const bkCol = blackKingSq % 9;
+    const rkRow = (redKingSq / 9) | 0;
+    const rkCol = redKingSq % 9;
+
+    // 老帅占中路控制肋道加分
+    if (rkCol === 4) redScore += 10;
+    if (bkCol === 4) blackScore += 10;
+
+    // 扫描过河兵卒与敌将曼哈顿距离（越逼近九宫核心分值越高，但沉底老兵略减）
+    for (let i = 0; i < 90; i++) {
+      const p = board[i];
+      if (p === R_PAWN) {
+        const pr = (i / 9) | 0;
+        if (pr <= 4) {
+          const pc = i % 9;
+          const dist = Math.abs(pr - bkRow) + Math.abs(pc - bkCol);
+          if (pr === 0) redScore -= 14; // 底兵无进退锐气
+          else redScore += Math.max(0, 6 - dist) * 7;
+        }
+      } else if (p === B_PAWN) {
+        const pr = (i / 9) | 0;
+        if (pr >= 5) {
+          const pc = i % 9;
+          const dist = Math.abs(pr - rkRow) + Math.abs(pc - rkCol);
+          if (pr === 9) blackScore -= 14;
+          else blackScore += Math.max(0, 6 - dist) * 7;
+        }
+      }
+    }
+  } else {
+    // 开中局中炮镇中加成
+    if (board[7 * 9 + 4] === R_CANNON) redScore += 18;
+    if (board[2 * 9 + 4] === B_CANNON) blackScore += 18;
+  }
 
   const raw = redScore - blackScore;
   return side === 1 ? raw : -raw;
@@ -701,16 +872,15 @@ function alphaBeta(
   }
 
   const isPvNode = beta - alpha > 1;
-  const ttIdx = (hashLo ^ hashHi) & TT_MASK;
-  let ttMove = 0;
-  if (ttFlag[ttIdx] !== 0 && ttKeyHi[ttIdx] === hashHi && ttKeyLo[ttIdx] === hashLo) {
-    ttMove = ttBestMove[ttIdx];
-    if (!isPvNode && ttDepth[ttIdx] >= depth) {
-      const cached = ttScore[ttIdx];
-      if (ttFlag[ttIdx] === 1) return cached;
-      if (ttFlag[ttIdx] === 2 && cached >= beta) return cached;
-      if (ttFlag[ttIdx] === 3 && cached <= alpha) return cached;
-    }
+  const ttProbe = probeTt(hashHi, hashLo);
+  const ttMove = ttProbe.move;
+  if (ttProbe.hitSlot >= 0 && !isPvNode && ttDepth[ttProbe.hitSlot] >= depth) {
+    const hitIdx = ttProbe.hitSlot;
+    const cached = fromTtScore(ttScore[hitIdx], ply);
+    const flag = ttFlag[hitIdx];
+    if (flag === 1) return cached;
+    if (flag === 2 && cached >= beta) return cached;
+    if (flag === 3 && cached <= alpha) return cached;
   }
 
   if (depth <= 0) {
@@ -824,12 +994,8 @@ function alphaBeta(
     return -29000 + ply;
   }
 
-  ttKeyHi[ttIdx] = hashHi;
-  ttKeyLo[ttIdx] = hashLo;
-  ttScore[ttIdx] = bestScore;
-  ttDepth[ttIdx] = depth;
-  ttBestMove[ttIdx] = bestMove;
-  ttFlag[ttIdx] = bestScore <= origAlpha ? 3 : bestScore >= beta ? 2 : 1;
+  const outFlag = bestScore <= origAlpha ? 3 : bestScore >= beta ? 2 : 1;
+  storeTt(hashHi, hashLo, depth, ply, bestScore, outFlag, bestMove);
 
   return bestScore;
 }
@@ -858,6 +1024,7 @@ function extractPv(board: Int8Array, side: number, firstMove: number, maxLen = 5
   let curSide = side;
   const pv: string[] = [];
   let curMove = firstMove;
+  const seen = new Set<string>();
 
   for (let i = 0; i < maxLen && curMove !== 0; i++) {
     const from = curMove >> 8;
@@ -870,9 +1037,13 @@ function extractPv(board: Int8Array, side: number, firstMove: number, maxLen = 5
     curSide = -curSide;
 
     const [hi, lo] = computeHash(clone, curSide);
-    const idx = (lo ^ hi) & TT_MASK;
-    if (ttFlag[idx] !== 0 && ttKeyHi[idx] === hi && ttKeyLo[idx] === lo) {
-      curMove = ttBestMove[idx];
+    const key = `${hi}:${lo}`;
+    if (seen.has(key)) break;
+    seen.add(key);
+
+    const probe = probeTt(hi, lo);
+    if (probe.hitSlot >= 0 && probe.move !== 0) {
+      curMove = probe.move;
     } else {
       break;
     }
@@ -914,6 +1085,8 @@ function searchPosition(
   HISTORY.fill(0);
   KILLER1.fill(0);
   KILLER2.fill(0);
+  currentTtAge = (currentTtAge + 1) & 0xff;
+  if (currentTtAge === 0) currentTtAge = 1;
 
   nodeCount = 0;
   searchDeadline = t0 + options.timeLimitMs;
@@ -927,16 +1100,20 @@ function searchPosition(
   }));
 
   const [rootHi, rootLo] = computeHash(board, side);
+  const rootProbe = probeTt(rootHi, rootLo);
 
   for (let depth = 1; depth <= options.maxDepth; depth++) {
     const iterResults: { move: number; scoreSide: number }[] = [];
     let abortedThisDepth = false;
 
-    // Order root moves by previous iteration score
     const ordered = rootResults.map((r) => r.move);
     if (depth === 1) {
-      orderMoves(board, ordered, 0, 0);
+      orderMoves(board, ordered, rootProbe.move, 0);
     }
+
+    const prevBestScore = rootResults[0]?.scoreSide ?? 0;
+    const useAspiration = multiPv === 1 && depth >= 3 && Math.abs(prevBestScore) < 20000;
+    let rootCutoffAlpha = -30000;
 
     for (let i = 0; i < ordered.length; i++) {
       const m = ordered[i];
@@ -957,7 +1134,23 @@ function searchPosition(
         nextLo = (nextLo ^ ZOBRIST_LO[capIdx]) >>> 0;
       }
 
-      const score = -alphaBeta(board, -side, depth - 1, -30000, 30000, 1, nextHi, nextLo);
+      let score: number;
+      if (i === 0 && useAspiration) {
+        const aspAlpha = prevBestScore - 48;
+        const aspBeta = prevBestScore + 48;
+        score = -alphaBeta(board, -side, depth - 1, -aspBeta, -aspAlpha, 1, nextHi, nextLo);
+        if (!searchAborted && (score <= aspAlpha || score >= aspBeta)) {
+          score = -alphaBeta(board, -side, depth - 1, -30000, 30000, 1, nextHi, nextLo);
+        }
+      } else if (i < multiPv) {
+        score = -alphaBeta(board, -side, depth - 1, -30000, 30000, 1, nextHi, nextLo);
+      } else {
+        // Principal Variation Search null-window cutoff for moves outside current top-K
+        score = -alphaBeta(board, -side, depth - 1, -rootCutoffAlpha - 1, -rootCutoffAlpha, 1, nextHi, nextLo);
+        if (!searchAborted && score > rootCutoffAlpha) {
+          score = -alphaBeta(board, -side, depth - 1, -30000, -rootCutoffAlpha, 1, nextHi, nextLo);
+        }
+      }
 
       board[from] = moving;
       board[to] = cap;
@@ -967,12 +1160,21 @@ function searchPosition(
         break;
       }
       iterResults.push({ move: m, scoreSide: score });
+
+      if (multiPv === 1) {
+        if (score > rootCutoffAlpha) rootCutoffAlpha = score;
+      } else if (iterResults.length >= multiPv) {
+        // Maintain the K-th highest score as the Multi-PV cutoff bound
+        const topScores = iterResults.map((r) => r.scoreSide).sort((a, b) => b - a);
+        rootCutoffAlpha = topScores[multiPv - 1];
+      }
     }
 
     if (abortedThisDepth) break;
     iterResults.sort((a, b) => b.scoreSide - a.scoreSide);
     rootResults = iterResults;
     completedDepth = depth;
+    storeTt(rootHi, rootLo, depth, 0, rootResults[0].scoreSide, 1, rootResults[0].move);
 
     if (Math.abs(rootResults[0].scoreSide) > 25000) break;
   }

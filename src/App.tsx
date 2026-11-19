@@ -69,6 +69,7 @@ import {
   loadAccountSession,
   saveAccountSession,
 } from './utils/accountSession';
+import { sanitizeUnlockedPreferences } from './utils/craftWorkshop';
 import {
   grantIdempotentReward,
   normalizePointsWallet,
@@ -197,6 +198,10 @@ export default function App() {
   const lastEarnToastRef = useRef<{ at: number; title: string; amount: number } | null>(null);
 
   const activeWallet = normalizePointsWallet(progress.pointsWallet, false, dayKey);
+  const effectivePrefs = useMemo(
+    () => sanitizeUnlockedPreferences(prefs, activeWallet),
+    [prefs, activeWallet]
+  );
 
   // 跨夜切日或后台唤醒时自动刷新当日免费额度与签到状态
   useEffect(() => {
@@ -469,7 +474,10 @@ export default function App() {
   }, []);
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
-    setPrefs((prev) => ({ ...prev, ...patch }));
+    setPrefs((prev) => {
+      const curWallet = normalizePointsWallet(progressRef.current.pointsWallet);
+      return sanitizeUnlockedPreferences({ ...prev, ...patch }, curWallet);
+    });
   }, []);
 
   const handleCycleTheme = useCallback(() => {
@@ -1191,7 +1199,7 @@ export default function App() {
   return (
     <NavigationShell
       activeTab={activeTab}
-      theme={prefs.theme}
+      theme={effectivePrefs.theme}
       isOnline={isOnline}
       isLoggedIn={accountSession.isLoggedIn}
       nickname={accountSession.profile?.nickname}
@@ -1214,7 +1222,7 @@ export default function App() {
         {(visitedTabs.challenge || activeTab === 'challenge') && (
           <TabActivityBoundary isActive={activeTab === 'challenge'}>
             <ChallengeWorkspace
-              prefs={prefs}
+              prefs={effectivePrefs}
               progress={walletProgress}
               userNickname={accountSession.profile?.nickname}
               userSealChar={accountSession.profile?.sealChar}
@@ -1263,7 +1271,7 @@ export default function App() {
           <TabActivityBoundary isActive={activeTab === 'play'}>
             <PlayWorkspace
               isActive={activeTab === 'play'}
-              prefs={prefs}
+              prefs={effectivePrefs}
               rankProfile={progress.rankProfile}
               styleProfile={progress.styleProfile}
               onboardingCompletedCount={Object.keys(progress.onboardingCompleted || {}).length}
@@ -1292,7 +1300,7 @@ export default function App() {
         {(visitedTabs.opening || activeTab === 'opening') && (
           <TabActivityBoundary isActive={activeTab === 'opening'}>
             <OpeningWorkspace
-              prefs={prefs}
+              prefs={effectivePrefs}
               progress={progress}
               studyLoad={studyLoad}
               onConsumeStudyLoad={handleConsumeStudyLoad}
@@ -1313,7 +1321,7 @@ export default function App() {
         {(visitedTabs.studio || activeTab === 'studio') && (
           <TabActivityBoundary isActive={activeTab === 'studio'}>
             <StudioWorkspace
-              prefs={prefs}
+              prefs={effectivePrefs}
               progress={progress}
               quickShortcut={studioShortcut}
               onConsumeQuickShortcut={handleConsumeStudioShortcut}
@@ -1333,10 +1341,14 @@ export default function App() {
         {settingsOpen && (
           <SettingsModal
             open={settingsOpen}
-            prefs={prefs}
-            progress={progress}
+            prefs={effectivePrefs}
+            progress={walletProgress}
             onUpdatePrefs={handleUpdatePrefs}
             onImportBackup={handleImportBackup}
+            onOpenWorkshop={() => {
+              setSettingsOpen(false);
+              handleOpenAccount('wallet');
+            }}
             onClose={() => setSettingsOpen(false)}
           />
         )}
@@ -1347,7 +1359,7 @@ export default function App() {
             isOnline={isOnline}
             session={accountSession}
             progress={walletProgress}
-            prefs={prefs}
+            prefs={effectivePrefs}
             initialSection={accountInitialSection}
             suppressEscape={loginModalOpen}
             onClose={() => setAccountDrawerOpen(false)}

@@ -297,14 +297,16 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     }
   }
 
-  const gameIds = new Set(current.savedGames.map((g) => g.id));
-  const mergedGames = [...current.savedGames];
+  const gameMap = new Map(current.savedGames.map((g) => [g.id, g]));
   for (const g of incoming.savedGames) {
-    if (!gameIds.has(g.id)) {
-      gameIds.add(g.id);
-      mergedGames.push(g);
+    const prev = gameMap.get(g.id);
+    if (!prev) {
+      gameMap.set(g.id, g);
+    } else if ((g.pgnText?.length || 0) > (prev.pgnText?.length || 0)) {
+      gameMap.set(g.id, { ...prev, ...g, pgnText: g.pgnText });
     }
   }
+  const mergedGames = Array.from(gameMap.values());
   mergedGames.sort((a, b) => b.createdAt - a.createdAt);
 
   const mistakeMap = new Map<string, MistakePuzzleItem>();
