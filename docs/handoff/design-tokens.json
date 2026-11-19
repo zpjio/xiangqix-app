@@ -1,0 +1,155 @@
+{
+  "themes": {
+    "eyecare": {
+      "label": "温润护眼",
+      "colorScheme": "light",
+      "bgCanvas": "#E7E0CD",
+      "bgSurface": "#F1EBDC",
+      "bgElevated": "#F8F4EA",
+      "bgGlass": "rgba(241, 235, 220, 0.88)",
+      "bgHover": "#DFD7C1",
+      "bgActive": "#D5CBB0",
+      "bgBackdrop": "rgba(38, 32, 24, 0.45)",
+      "textPrimary": "#2D2821",
+      "textSecondary": "#584F42",
+      "textMuted": "#746959",
+      "textInverse": "#F8F4EA",
+      "textOnAccent": "#FAF6EE",
+      "borderSubtle": "rgba(45, 40, 33, 0.08)",
+      "borderStrong": "rgba(45, 40, 33, 0.17)",
+      "accentPrimary": "#9A6316",
+      "accentPrimaryHover": "#835210",
+      "accentGold": "#9A6316",
+      "accentJade": "#226E50",
+      "accentCrimson": "#A62E28",
+      "accentCrimsonStrong": "#8D231E",
+      "accentAzure": "#34628F",
+      "accentAmber": "#A6651A",
+      "radarWarn": "#B85A24",
+      "blockerGold": "#D9923B",
+      "evalRed": "#A62E28",
+      "evalBlack": "#302B26"
+    },
+    "light": {
+      "label": "清朗浅色",
+      "colorScheme": "light",
+      "bgCanvas": "#EFF1ED",
+      "bgSurface": "#F8F9F6",
+      "bgElevated": "#FFFFFF",
+      "bgGlass": "rgba(248, 249, 246, 0.90)",
+      "bgHover": "#E4E7E1",
+      "bgActive": "#D9DDD5",
+      "bgBackdrop": "rgba(28, 30, 27, 0.42)",
+      "textPrimary": "#222622",
+      "textSecondary": "#50554E",
+      "textMuted": "#6C7269",
+      "textInverse": "#FFFFFF",
+      "textOnAccent": "#FFFFFF",
+      "borderSubtle": "rgba(34, 38, 34, 0.08)",
+      "borderStrong": "rgba(34, 38, 34, 0.16)",
+      "accentPrimary": "#9C6615",
+      "accentPrimaryHover": "#835410",
+      "accentGold": "#9C6615",
+      "accentJade": "#1D7858",
+      "accentCrimson": "#A33029",
+      "accentCrimsonStrong": "#8B251F",
+      "accentAzure": "#3468AE",
+      "accentAmber": "#B26A16",
+      "radarWarn": "#BF5C24",
+      "blockerGold": "#D9923B",
+      "evalRed": "#A33029",
+      "evalBlack": "#302E2B"
+    },
+    "dark": {
+      "label": "暗夜墨玉",
+      "colorScheme": "dark",
+      "bgCanvas": "#141312",
+      "bgSurface": "#1C1A18",
+      "bgElevated": "#252220",
+      "bgGlass": "rgba(28, 26, 24, 0.88)",
+      "bgHover": "#2F2B28",
+      "bgActive": "#393430",
+      "bgBackdrop": "rgba(10, 9, 8, 0.76)",
+      "textPrimary": "#EBE5DA",
+      "textSecondary": "#B4ACA0",
+      "textMuted": "#8E877C",
+      "textInverse": "#141312",
+      "textOnAccent": "#FAF6EE",
+      "borderSubtle": "rgba(235, 229, 218, 0.09)",
+      "borderStrong": "rgba(235, 229, 218, 0.18)",
+      "accentPrimary": "#D4A148",
+      "accentPrimaryHover": "#DFB05C",
+      "accentGold": "#D4A148",
+      "accentJade": "#33A67C",
+      "accentCrimson": "#D65E54",
+      "accentCrimsonStrong": "#BE483F",
+      "accentAzure": "#6194DB",
+      "accentAmber": "#E09840",
+      "radarWarn": "#E08242",
+      "blockerGold": "#E09840",
+      "evalRed": "#D65E54",
+      "evalBlack": "#2A2623"
+    }
+  },
+  "boardMaterials": {
+    "xuanpaper": {
+      "label": "温润熟宣",
+      "light": { "paper1": "#E6D2AB", "paper2": "#D8BE8F", "line": "#3C2D20" },
+      "dark": { "paper1": "#DEC79F", "paper2": "#CCA978", "line": "#2B2017" },
+      "frameStops": ["#4B3224", "#332016", "#24160F"]
+    },
+    "nanmu": {
+      "label": "金丝楠木",
+      "light": { "paper1": "#DFB06E", "paper2": "#C28A48", "line": "#2F1D0E" },
+      "dark": { "paper1": "#C89656", "paper2": "#A67338", "line": "#24160A" },
+      "frameStops": ["#4B3224", "#332016", "#24160F"]
+    },
+    "qinghua": {
+      "label": "青花素笺",
+      "light": { "paper1": "#E3EBE8", "paper2": "#CBD9D6", "line": "#1E3442" },
+      "dark": { "paper1": "#C5D2D0", "paper2": "#A8B8B8", "line": "#182B38" },
+      "frameStops": ["#2C3E4A", "#1D2B34", "#141E24"]
+    }
+  },
+  "pieceCrafts": {
+    "boxwood-ebony": {
+      "label": "黄杨乌木",
+      "red": {
+        "radialStops": ["#F0DEC0", "#DFC397", "#C5A370", "#9E7C4F"],
+        "glyphColor": "#9E2623",
+        "ringColor": "#9E2623"
+      },
+      "black": {
+        "radialStops": ["#413A34", "#2C2622", "#1F1B18", "#151210"],
+        "glyphColor": "#D4AE54",
+        "ringColor": "#CFA952"
+      }
+    },
+    "ebony-gilt": {
+      "label": "乌木描金",
+      "red": {
+        "radialStops": ["#522521", "#3B1815", "#290F0D", "#1A0908"],
+        "glyphColor": "#DF6652",
+        "ringColor": "#D45F4C"
+      },
+      "black": {
+        "radialStops": ["#413A34", "#2C2622", "#1F1B18", "#151210"],
+        "glyphColor": "#D4AE54",
+        "ringColor": "#CFA952"
+      }
+    },
+    "jade-white": {
+      "label": "羊脂白玉",
+      "red": {
+        "radialStops": ["#F5F1E8", "#E8E1D2", "#D4C9B5", "#B8AB94"],
+        "glyphColor": "#9E2623",
+        "ringColor": "#9E2623"
+      },
+      "black": {
+        "radialStops": ["#F5F1E8", "#E8E1D2", "#D4C9B5", "#B8AB94"],
+        "glyphColor": "#24201C",
+        "ringColor": "#2E2924"
+      }
+    }
+  }
+}
