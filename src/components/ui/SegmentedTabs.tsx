@@ -26,7 +26,7 @@ export function SegmentedTabs<T extends string>({
   const btnHeight =
     size === 'sm'
       ? `min-h-[40px] sm:min-h-[34px] ${fullWidth ? 'px-1.5 sm:px-2.5' : 'px-2.5'} text-xs`
-      : `min-h-[44px] sm:min-h-[38px] ${fullWidth ? 'px-2 sm:px-3' : 'px-3'} text-xs`;
+      : `min-h-[44px] sm:min-h-[38px] ${fullWidth ? 'px-2 sm:px-3' : 'px-3'} text-[13px]`;
 
   return (
     <div

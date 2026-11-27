@@ -217,7 +217,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <div className="min-w-0">
             <div className="text-xs font-semibold xq-text-primary">本机学习档案自动合并，与桌面版实时互通</div>
             <div className="text-[11px] xq-text-secondary font-mono-tabular mt-0.5">
-              自测 {digest.rankName} ({digest.elo} 分) · 珍藏 {digest.savedGamesCount} 局 · 破关 {digest.solvedPuzzlesCount} 题
+              自测 {digest.rankName} ({digest.elo} 分) · 收藏 {digest.savedGamesCount} 局 · 破关 {digest.solvedPuzzlesCount} 题
             </div>
           </div>
         </div>

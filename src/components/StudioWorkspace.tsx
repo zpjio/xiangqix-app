@@ -829,7 +829,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             items={[
               { id: 'setup', label: '摆局' },
               { id: 'import', label: '导入' },
-              { id: 'archive', label: `珍藏(${progress.savedGames.length})` },
+              { id: 'archive', label: `收藏(${progress.savedGames.length})` },
             ]}
           />
         </div>
@@ -898,7 +898,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             {/* 移动端下盘托盘（红方 7 子 + 红/黑先走切换） */}
             {renderCompactMobileTray(flipped ? 'black' : 'red', 'turn')}
 
-            {/* 移动端单行合法性状态 + 快捷副操作（续战AI / 珍藏 / FEN） */}
+            {/* 移动端单行合法性状态 + 快捷副操作（续战AI / 收藏 / FEN） */}
             <div className="lg:hidden xq-board-stage flex items-center justify-between gap-2 px-1 text-[11.5px]">
               <span
                 className="truncate font-medium"
@@ -942,11 +942,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       redName: '自摆·红',
                       blackName: '自摆·黑',
                     });
-                    setSetupHint('已存入珍藏谱库');
+                    setSetupHint('已存入收藏谱库');
                   }}
                   className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
-                  珍藏
+                  收藏
                 </button>
                 <button
                   type="button"
@@ -1042,7 +1042,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   type="button"
                   onClick={() => setSelectedTool('eraser')}
                   className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
-                    selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    selectedTool === 'eraser' ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
                   }`}
                 >
                   <Eraser className="w-3.5 h-3.5 shrink-0" />
@@ -1237,12 +1237,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       redName: '自摆·红',
                       blackName: '自摆·黑',
                     });
-                    setSetupHint('已存入「珍藏谱库」');
+                    setSetupHint('已存入「收藏谱库」');
                   }}
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                  <span>存入珍藏</span>
+                  <span>存入收藏</span>
                 </button>
               </div>
             </div>
@@ -1506,7 +1506,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 type="text"
                 value={importTitle}
                 onChange={(e) => setImportTitle(e.target.value)}
-                placeholder="棋谱标题（可选，保存至珍藏时使用）"
+                placeholder="棋谱标题（可选，保存至收藏时使用）"
                 className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               />
@@ -1611,13 +1611,13 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       blackName: importPreview.parsed.blackName || '黑方',
                       pgnText: hasRichPgn ? importInput.trim() : importPreview.pgnOut,
                     });
-                    setSavedNotice('已保存至「我的珍藏」');
+                    setSavedNotice('已保存至「我的收藏」');
                     window.setTimeout(() => setSavedNotice(null), 2200);
                   }}
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" />
-                  <span>保存至珍藏</span>
+                  <span>保存至收藏</span>
                 </button>
                 {onSaveToRepertoire && importPreview?.ok && importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
                   <button
@@ -1679,7 +1679,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         </div>
       )}
 
-      {/* 子标签 3：我的珍藏 */}
+      {/* 子标签 3：我的收藏 */}
       {subTab === 'archive' && (
         <div className="flex flex-col gap-3">
           {progress.savedGames.length === 0 ? (
@@ -1688,7 +1688,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <FolderOpen className="w-8 h-8 xq-text-muted" />
-              <div className="text-sm font-semibold xq-text-primary">暂无珍藏棋谱</div>
+              <div className="text-sm font-semibold xq-text-primary">暂无收藏棋谱</div>
               <p className="text-xs xq-text-secondary max-w-sm">
                 您可以在「对弈」中点击存谱，或在「导入 / 导出」解析棋谱后保存至此，随时离线复盘。
               </p>
@@ -1883,7 +1883,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 onClick={() => setVisibleArchiveCount((prev) => prev + 18)}
                 className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
               >
-                展开更多珍藏棋谱（剩余 {progress.savedGames.length - visibleArchiveCount} 局）
+                展开更多收藏棋谱（剩余 {progress.savedGames.length - visibleArchiveCount} 局）
               </button>
             </div>
           )}

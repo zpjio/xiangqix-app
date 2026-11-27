@@ -776,12 +776,12 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                   创建 / 导入个人多分支背谱树
                 </h3>
                 <p className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
-                  粘贴含 (变着) 与 {'{批注}'} 的中文纵线 PGN，或从「局面编辑 · 我的珍藏」一键转入背谱库
+                  粘贴含 (变着) 与 {'{批注}'} 的中文纵线 PGN，或从「局面编辑 · 我的收藏」一键转入背谱库
                 </p>
               </div>
               {progress.savedGames.length > 0 && (
                 <div className="flex items-center gap-1.5 max-w-full overflow-x-auto no-scrollbar">
-                  <span className="text-[11px] xq-text-muted shrink-0">从珍藏调入：</span>
+                  <span className="text-[11px] xq-text-muted shrink-0">从收藏调入：</span>
                   {progress.savedGames.slice(0, 3).map((g) => (
                     <button
                       key={g.id}
@@ -1141,8 +1141,8 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
         <button
           type="button"
           onClick={() => setSmartForkRewind((v) => !v)}
-          className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
-            smartForkRewind ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+          className={`min-h-[42px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+            smartForkRewind ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
           }`}
         >
           <GitBranch className="w-3.5 h-3.5 shrink-0" />
@@ -1152,8 +1152,8 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
         <button
           type="button"
           onClick={() => setBlindMask((v) => !v)}
-          className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
-            blindMask ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+          className={`min-h-[42px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+            blindMask ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
           }`}
         >
           <EyeOff className="w-3.5 h-3.5 shrink-0" />
@@ -1262,7 +1262,7 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                   if (closeSheetOnSelect) setBranchSheetOpen(false);
                 }}
                 className={`min-h-[38px] px-2.5 rounded-lg text-xs font-serif-sc cursor-pointer whitespace-nowrap ${
-                  isCur ? 'xq-btn-primary font-semibold' : 'xq-elevated xq-text-primary'
+                  isCur ? 'xq-ribbon-active font-semibold' : 'xq-elevated xq-text-primary'
                 }`}
               >
                 {idx + 1}.{nd.notation}

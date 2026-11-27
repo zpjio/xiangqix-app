@@ -81,7 +81,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                 {rankProfile.elo} 分
               </span>
             </div>
-            <span className="text-[11px] font-mono-tabular xq-text-muted">
+            <span className="text-xs font-mono-tabular xq-text-muted">
               {rankProfile.wins}胜 {rankProfile.losses}负 {rankProfile.draws}和
             </span>
           </div>
@@ -94,7 +94,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                   style={{ width: `${currentRankInfo.progressPct}%`, backgroundColor: 'var(--xq-accent-gold)' }}
                 />
               </div>
-              <div className="flex items-center justify-between text-[11px] xq-text-muted mt-1">
+              <div className="flex items-center justify-between text-xs xq-text-muted mt-1.5">
                 <span>下一级：{currentRankInfo.next.name}</span>
                 <span className="font-mono-tabular">
                   {rankProfile.promotionReadyTierId ? '可开启晋级赛' : `差 ${currentRankInfo.pointsToNext} 分`}
@@ -107,7 +107,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
             <button
               type="button"
               onClick={() => onStartPromotionTrial(currentRankInfo.next!)}
-              className="w-full min-h-[44px] rounded-xl xq-btn-accent text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer mt-1 whitespace-nowrap"
+              className="w-full min-h-[44px] rounded-xl xq-btn-accent text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer mt-1 whitespace-nowrap"
             >
               <Award className="w-4 h-4 shrink-0" />
               <span>开启「{currentRankInfo.next.name}」晋级赛</span>
@@ -124,9 +124,10 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                   <button
                     key={c}
                     type="button"
+                    aria-pressed={humanCamp === c}
                     onClick={() => onSelectHumanCamp(c)}
-                    className={`min-h-[44px] rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                      humanCamp === c ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    className={`min-h-[44px] rounded-xl text-[13px] cursor-pointer whitespace-nowrap ${
+                      humanCamp === c ? 'xq-option-selected font-semibold' : 'xq-btn-secondary font-medium'
                     }`}
                   >
                     {c === 'red' ? '执红（先手）' : '执黑（后手）'}
@@ -139,7 +140,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs font-semibold xq-text-secondary">电脑棋力</div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] xq-text-muted whitespace-nowrap">自动匹配同级</span>
+                  <span className="text-xs xq-text-muted whitespace-nowrap">自动匹配同级</span>
                   <ToggleSwitch
                     checked={autoMatchDifficulty}
                     onChange={onToggleAutoMatchDifficulty}
@@ -154,14 +155,15 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                     <button
                       key={profile.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => onSelectDifficulty(profile.id)}
-                      className={`min-h-[48px] py-2 px-1 rounded-xl text-center cursor-pointer transition-colors ${
-                        active ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                      className={`min-h-[50px] py-2 px-1 rounded-xl text-center cursor-pointer transition-colors ${
+                        active ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
                       }`}
                     >
-                      <div className="text-xs leading-tight whitespace-nowrap">{profile.name}</div>
+                      <div className="text-[13px] leading-tight whitespace-nowrap">{profile.name}</div>
                       <div
-                        className={`text-[10px] mt-0.5 tabular-nums whitespace-nowrap ${
+                        className={`text-[11px] mt-0.5 tabular-nums whitespace-nowrap ${
                           active ? 'opacity-90' : 'xq-text-muted'
                         }`}
                       >
@@ -189,9 +191,10 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
               <button
                 key={id}
                 type="button"
+                aria-pressed={handicap === id}
                 onClick={() => onSelectHandicap(id)}
-                className={`min-h-[44px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
-                  handicap === id ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                className={`min-h-[44px] rounded-xl text-[13px] whitespace-nowrap cursor-pointer ${
+                  handicap === id ? 'xq-option-selected font-semibold' : 'xq-btn-secondary font-medium'
                 }`}
               >
                 {lbl}
@@ -207,9 +210,10 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
               <button
                 key={cid}
                 type="button"
+                aria-pressed={clockPreset === cid}
                 onClick={() => onSelectClockPreset(cid)}
-                className={`min-h-[44px] rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
-                  clockPreset === cid ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
+                className={`min-h-[44px] rounded-xl text-[13px] whitespace-nowrap cursor-pointer ${
+                  clockPreset === cid ? 'xq-option-selected font-semibold' : 'xq-btn-secondary font-medium'
                 }`}
               >
                 {clockPresetLabels[cid].label}

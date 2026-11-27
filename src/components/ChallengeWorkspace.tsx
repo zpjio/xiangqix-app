@@ -79,6 +79,7 @@ interface ChallengeWorkspaceProps {
   onDeleteMistake: (id: string) => void;
   onMasterTactic: (tacticId: string, attempts: number) => void;
   onClearEndgame: (endgameId: string, steps: number) => void;
+  onClearAntiTrap?: (scenarioId: string, rounds: number) => void;
   onClearBlindfold: (drillId: string, attempts: number) => void;
   onCompleteOnboarding: (lessonId: string, attempts: number) => void;
   onConsumeFeature: (params: {
@@ -97,6 +98,12 @@ interface ChallengeWorkspaceProps {
 type TopicTab = 'mistakes' | 'antitrap' | 'tactics' | 'endgame';
 type SubView = 'hub' | 'quick-test' | 'micro-practice' | 'blindfold' | 'onboarding';
 
+function getMistakePhase(ply: number): 'opening' | 'middlegame' | 'endgame' {
+  if (ply <= 14) return 'opening';
+  if (ply <= 44) return 'middlegame';
+  return 'endgame';
+}
+
 export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   prefs,
   progress,
@@ -106,6 +113,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onDeleteMistake,
   onMasterTactic,
   onClearEndgame,
+  onClearAntiTrap,
   onClearBlindfold,
   onCompleteOnboarding,
   onSendToAnalysis,
@@ -114,21 +122,29 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onApplyQuickAssessment,
 }) => {
   const [topicTab, setTopicTab] = useState<TopicTab>('mistakes');
+  const [topicFilter, setTopicFilter] = useState<string>('all');
   const [subView, setSubView] = useState<SubView>('hub');
   const [activeQueue, setActiveQueue] = useState<MicroPracticeTask[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
-  const [clearedAntiTrapIds, setClearedAntiTrapIds] = useState<Record<string, boolean>>({});
+  const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
+
+  const handleSelectTopicTab = (nextTab: TopicTab) => {
+    setTopicTab(nextTab);
+    setTopicFilter('all');
+  };
 
   useEffect(() => {
     if (!quickShortcut) return;
     if (quickShortcut.target === 'mistakes') {
       setSubView('hub');
       setTopicTab('mistakes');
+      setTopicFilter('all');
     } else if (quickShortcut.target === 'onboarding') {
       setSubView('onboarding');
     } else if (quickShortcut.target === 'repertoire') {
       setSubView('hub');
       setTopicTab('antitrap');
+      setTopicFilter('all');
     } else {
       setSubView('hub');
     }
@@ -258,7 +274,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     } else if (receipt.sourceKind === 'endgame') {
       onClearEndgame(receipt.taskId, Math.max(1, receipt.sparringCompletedRounds + 1));
     } else if (receipt.sourceKind === 'anti-trap') {
-      setClearedAntiTrapIds((prev) => ({ ...prev, [receipt.taskId]: true }));
+      setLocalClearedAntiTrapIds((prev) => ({ ...prev, [receipt.taskId]: true }));
+      onClearAntiTrap?.(receipt.taskId, Math.max(1, receipt.sparringCompletedRounds));
     }
   };
 
@@ -547,236 +564,459 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         </section>
       </div>
 
-      {/* 3. 实用专题：错题档案 | 防飞刀 | 杀法直觉 | 残局赢棋 */}
-      <section className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <h2 className="text-[15.5px] font-bold xq-text-primary">实用专题</h2>
-          <SegmentedTabs<TopicTab>
-            value={topicTab}
-            onChange={setTopicTab}
-            items={[
-              {
-                id: 'mistakes',
-                label:
-                  progress.mistakeBook.length > 0
-                    ? `错题档案(${progress.mistakeBook.length})`
-                    : '错题档案',
-              },
-              { id: 'antitrap', label: '防飞刀' },
-              { id: 'tactics', label: '杀法直觉' },
-              { id: 'endgame', label: '残局赢棋' },
-            ]}
-          />
-        </div>
+      {/* 3. 实用专题：进度摘要 + 分类筛选 + 响应式双列紧凑卡片 */}
+      {(() => {
+        const isAntiTrapCleared = (id: string) =>
+          Boolean(progress.antiTrapClears?.[id] || localClearedAntiTrapIds[id]);
 
-        {/* 单层列表容器（去边框细线分割） */}
-        <div
-          className="rounded-2xl border xq-elevated divide-y overflow-hidden"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
-          {/* Tab 1: 错题档案 */}
-          {topicTab === 'mistakes' && (
-            <>
-              {sortedMistakes.length === 0 ? (
-                <div className="p-6 text-center space-y-3">
-                  <div className="text-[14px] font-semibold xq-text-primary">暂无错题记录</div>
-                  <p className="text-[12.5px] xq-text-muted max-w-md mx-auto">
-                    快测或复盘中发现的关键失误将自动收入这里。
-                  </p>
-                  <div className="flex items-center justify-center gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setSubView('quick-test')}
-                      className="min-h-[42px] px-4 rounded-xl xq-btn-primary text-xs font-bold cursor-pointer"
-                    >
-                      做 3 分钟快测采集
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTopicTab('antitrap')}
-                      className="min-h-[42px] px-4 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
-                    >
-                      先练防飞刀专题
-                    </button>
-                  </div>
+        const antiTrapClearedCount = ANTI_TRAP_SCENARIOS.filter((item) => isAntiTrapCleared(item.id)).length;
+        const tacticsMasteredCount = TACTIC_ENCYCLOPEDIA.filter((t) => Boolean(progress.masteredTactics?.[t.id])).length;
+        const endgameClearedCount = ENDGAME_THEORY_LIST.filter((e) => Boolean(progress.endgameClears?.[e.id])).length;
+
+        const filteredMistakes = sortedMistakes.filter((m) => {
+          if (topicFilter === 'all') return true;
+          if (topicFilter === 'due') return !m.solved || (m.nextReviewAt ?? 0) <= nowTs;
+          return getMistakePhase(m.ply) === topicFilter;
+        });
+
+        const filteredAntiTraps = ANTI_TRAP_SCENARIOS.filter((item) => {
+          if (topicFilter === 'todo') return !isAntiTrapCleared(item.id);
+          if (topicFilter === 'done') return isAntiTrapCleared(item.id);
+          return true;
+        });
+
+        const filteredTactics = TACTIC_ENCYCLOPEDIA.filter((t) => {
+          if (topicFilter === 'all') return true;
+          if (topicFilter === 'todo') return !progress.masteredTactics?.[t.id];
+          return t.categoryLabel === topicFilter;
+        });
+
+        const filteredEndgames = ENDGAME_THEORY_LIST.filter((e) => {
+          if (topicFilter === 'all') return true;
+          if (topicFilter === 'todo') return !progress.endgameClears?.[e.id];
+          return e.categoryLabel === topicFilter;
+        });
+
+        const filterOptions: { id: string; label: string }[] =
+          topicTab === 'mistakes'
+            ? [
+                { id: 'all', label: '全部' },
+                { id: 'due', label: `待修补(${dueMistakes.length})` },
+                { id: 'opening', label: '开局' },
+                { id: 'middlegame', label: '中局' },
+                { id: 'endgame', label: '残局' },
+              ]
+            : topicTab === 'antitrap'
+            ? [
+                { id: 'all', label: '全部' },
+                { id: 'todo', label: '未通关' },
+                { id: 'done', label: '已通关' },
+              ]
+            : topicTab === 'tactics'
+            ? [
+                { id: 'all', label: '全部' },
+                { id: 'todo', label: '未掌握' },
+                { id: '车杀体系', label: '车杀' },
+                { id: '马杀体系', label: '马杀' },
+                { id: '炮杀体系', label: '炮杀' },
+                { id: '兵将联合', label: '兵将' },
+              ]
+            : [
+                { id: 'all', label: '全部' },
+                { id: 'todo', label: '未通关' },
+                { id: '兵卒残局', label: '兵卒' },
+                { id: '车类残局', label: '车类' },
+                { id: '马类残局', label: '马类' },
+                { id: '炮类残局', label: '炮类' },
+                { id: '守和定式', label: '守和' },
+              ];
+
+        const progressSummary =
+          topicTab === 'mistakes'
+            ? {
+                label:
+                  sortedMistakes.length === 0
+                    ? '暂无错题记录'
+                    : dueMistakes.length > 0
+                    ? `待修补 ${dueMistakes.length} / 共 ${sortedMistakes.length} 道`
+                    : `已全部修补（${sortedMistakes.length} 道）`,
+                pct:
+                  sortedMistakes.length === 0
+                    ? 0
+                    : Math.round(((sortedMistakes.length - dueMistakes.length) / sortedMistakes.length) * 100),
+                accent: dueMistakes.length > 0 ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
+              }
+            : topicTab === 'antitrap'
+            ? {
+                label: `防飞刀通关 ${antiTrapClearedCount} / ${ANTI_TRAP_SCENARIOS.length}`,
+                pct: Math.round((antiTrapClearedCount / Math.max(1, ANTI_TRAP_SCENARIOS.length)) * 100),
+                accent: 'var(--xq-accent-jade)',
+              }
+            : topicTab === 'tactics'
+            ? {
+                label: `杀法掌握 ${tacticsMasteredCount} / ${TACTIC_ENCYCLOPEDIA.length}`,
+                pct: Math.round((tacticsMasteredCount / Math.max(1, TACTIC_ENCYCLOPEDIA.length)) * 100),
+                accent: 'var(--xq-accent-jade)',
+              }
+            : {
+                label: `残局通关 ${endgameClearedCount} / ${ENDGAME_THEORY_LIST.length}`,
+                pct: Math.round((endgameClearedCount / Math.max(1, ENDGAME_THEORY_LIST.length)) * 100),
+                accent: 'var(--xq-accent-jade)',
+              };
+
+        return (
+          <section className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <h2 className="text-[15.5px] font-bold xq-text-primary">实用专题</h2>
+              <SegmentedTabs<TopicTab>
+                value={topicTab}
+                onChange={handleSelectTopicTab}
+                items={[
+                  {
+                    id: 'mistakes',
+                    label:
+                      progress.mistakeBook.length > 0
+                        ? `错题档案(${progress.mistakeBook.length})`
+                        : '错题档案',
+                  },
+                  { id: 'antitrap', label: '防飞刀' },
+                  { id: 'tactics', label: '杀法直觉' },
+                  { id: 'endgame', label: '残局赢棋' },
+                ]}
+              />
+            </div>
+
+            {/* 进度摘要 + 语义分类筛选条 */}
+            <div
+              className="rounded-xl border xq-surface px-3.5 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-xs font-semibold xq-text-primary font-mono-tabular whitespace-nowrap">
+                  {progressSummary.label}
+                </span>
+                <div
+                  className="w-24 sm:w-28 h-1.5 rounded-full overflow-hidden shrink-0"
+                  style={{ backgroundColor: 'var(--xq-bg-hover)' }}
+                >
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${progressSummary.pct}%`,
+                      backgroundColor: progressSummary.accent,
+                    }}
+                  />
                 </div>
-              ) : (
-                sortedMistakes.map((m, idx) => {
-                  const isDue = !m.solved || (m.nextReviewAt ?? 0) <= nowTs;
-                  const box = m.reviewBox ?? (m.solved ? 1 : 0);
+              </div>
+
+              <div
+                className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+                role="group"
+                aria-label="专题分类筛选"
+              >
+                {filterOptions.map((opt) => {
+                  const active = topicFilter === opt.id;
                   return (
-                    <div
-                      key={m.id}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--xq-bg-hover)]/45 transition-colors"
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTopicFilter(opt.id)}
+                      className={`min-h-[34px] px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? 'xq-btn-primary font-semibold'
+                          : 'xq-text-secondary hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)]'
+                      }`}
                     >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Tab 1: 错题档案 */}
+            {topicTab === 'mistakes' && (
+              <>
+                {sortedMistakes.length === 0 ? (
+                  <div
+                    className="rounded-2xl border xq-elevated p-6 text-center space-y-3"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  >
+                    <div className="text-[14px] font-semibold xq-text-primary">暂无错题记录</div>
+                    <p className="text-[12.5px] xq-text-muted max-w-md mx-auto">
+                      快测或复盘中发现的关键失误将自动收入这里。
+                    </p>
+                    <div className="flex items-center justify-center gap-2.5 pt-1">
                       <button
                         type="button"
-                        onClick={() => launchMicroPractice(sortedMistakes.map(mistakeToTask), idx)}
-                        className="flex-1 min-w-0 text-left cursor-pointer"
+                        onClick={() => setSubView('quick-test')}
+                        className="min-h-[42px] px-4 rounded-xl xq-btn-primary text-xs font-bold cursor-pointer"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-[14px] font-semibold xq-text-primary truncate">
-                            {m.title || `第 ${m.ply} 手漏着`}
-                          </span>
-                          {isDue ? (
-                            <span
-                              className="text-[11px] font-semibold shrink-0"
-                              style={{ color: 'var(--xq-accent-crimson)' }}
+                        做 3 分钟快测采集
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTopicTab('antitrap')}
+                        className="min-h-[42px] px-4 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+                      >
+                        先练防飞刀专题
+                      </button>
+                    </div>
+                  </div>
+                ) : filteredMistakes.length === 0 ? (
+                  <div
+                    className="rounded-2xl border xq-elevated p-6 text-center space-y-2.5"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  >
+                    <div className="text-xs xq-text-muted">当前筛选下暂无错题</div>
+                    <button
+                      type="button"
+                      onClick={() => setTopicFilter('all')}
+                      className="min-h-[38px] px-3.5 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+                    >
+                      查看全部错题
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {filteredMistakes.map((m, idx) => {
+                      const isDue = !m.solved || (m.nextReviewAt ?? 0) <= nowTs;
+                      const box = m.reviewBox ?? (m.solved ? 1 : 0);
+                      const phase = phaseLabels[getMistakePhase(m.ply)];
+                      return (
+                        <div
+                          key={m.id}
+                          className="rounded-xl border xq-elevated px-3.5 py-3 flex items-center justify-between gap-2.5 hover:border-[var(--xq-border-strong)] transition-colors"
+                          style={{ borderColor: 'var(--xq-border-subtle)' }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => launchMicroPractice(filteredMistakes.map(mistakeToTask), idx)}
+                            className="flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="text-[14px] font-semibold xq-text-primary truncate">
+                                {m.title || `第 ${m.ply} 手漏着`}
+                              </span>
+                              {isDue ? (
+                                <span
+                                  className="text-[11px] font-semibold shrink-0"
+                                  style={{ color: 'var(--xq-accent-crimson)' }}
+                                >
+                                  待修补
+                                </span>
+                              ) : (
+                                <span
+                                  className="text-[11px] font-semibold shrink-0"
+                                  style={{ color: 'var(--xq-accent-jade)' }}
+                                >
+                                  复习箱 {box}/3
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 text-[12px] xq-text-muted font-mono-tabular truncate">
+                              {phase} · 实着 {m.badMoveNotation} → 正着 {m.bestMoveNotation} · 亏{' '}
+                              {(m.lossCp / 100).toFixed(1)} 兵
+                            </div>
+                          </button>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSendToAnalysis({
+                                  baseFen: m.fen,
+                                  movesIccs: [],
+                                  title: m.title || '错题拆解',
+                                })
+                              }
+                              title="转入拆棋复盘深拆"
+                              aria-label="转入拆棋复盘深拆"
+                              className="w-9 h-9 rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
                             >
-                              待修补
-                            </span>
-                          ) : (
-                            <span
-                              className="text-[11px] font-semibold shrink-0"
-                              style={{ color: 'var(--xq-accent-jade)' }}
+                              <BookOpen className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteMistake(m.id)}
+                              title="移出错题档案"
+                              aria-label="移出错题档案"
+                              className="w-9 h-9 rounded-lg xq-btn-secondary flex items-center justify-center xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer"
                             >
-                              复习箱 {box}/3
-                            </span>
-                          )}
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="mt-1 text-[12px] xq-text-muted font-mono-tabular truncate">
-                          实着 {m.badMoveNotation} → 正着 {m.bestMoveNotation} · 亏{' '}
-                          {(m.lossCp / 100).toFixed(1)} 兵
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Tab 2: 防飞刀（前 8 手避坑） */}
+            {topicTab === 'antitrap' &&
+              (filteredAntiTraps.length === 0 ? (
+                <div
+                  className="rounded-2xl border xq-elevated p-6 text-center space-y-2.5"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="text-xs xq-text-muted">当前筛选下暂无防飞刀关卡</div>
+                  <button
+                    type="button"
+                    onClick={() => setTopicFilter('all')}
+                    className="min-h-[38px] px-3.5 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+                  >
+                    查看全部关卡
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {filteredAntiTraps.map((item, idx) => {
+                    const cleared = isAntiTrapCleared(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => launchMicroPractice(filteredAntiTraps.map(antiTrapToTask), idx)}
+                        className="w-full rounded-xl border xq-elevated px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-[var(--xq-border-strong)] transition-colors cursor-pointer"
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[14px] font-semibold xq-text-primary truncate">
+                              {item.title}
+                            </span>
+                            {cleared && (
+                              <span
+                                className="inline-flex items-center gap-0.5 text-[11px] font-semibold shrink-0"
+                                style={{ color: 'var(--xq-accent-jade)' }}
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                已通关
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 text-[12px] xq-text-muted truncate">
+                            {item.openingFamily} · {item.trapName}
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+
+            {/* Tab 3: 杀法直觉 */}
+            {topicTab === 'tactics' &&
+              (filteredTactics.length === 0 ? (
+                <div
+                  className="rounded-2xl border xq-elevated p-6 text-center space-y-2.5"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="text-xs xq-text-muted">该分类下杀法已全部掌握</div>
+                  <button
+                    type="button"
+                    onClick={() => setTopicFilter('all')}
+                    className="min-h-[38px] px-3.5 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+                  >
+                    查看全部杀法
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {filteredTactics.map((t, idx) => {
+                    const mastered = Boolean(progress.masteredTactics?.[t.id]);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => launchMicroPractice(filteredTactics.map(tacticToTask), idx)}
+                        className="w-full rounded-xl border xq-elevated px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-[var(--xq-border-strong)] transition-colors cursor-pointer"
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[14px] font-semibold xq-text-primary truncate">
+                              {t.name}
+                            </span>
+                            {mastered && (
+                              <CheckCircle2
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: 'var(--xq-accent-jade)' }}
+                              />
+                            )}
+                          </div>
+                          <div className="mt-1 text-[12px] xq-text-muted truncate">
+                            {t.categoryLabel} · {t.expectedSteps} 步杀 · {t.mnemonic}
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+
+            {/* Tab 4: 残局赢棋 */}
+            {topicTab === 'endgame' &&
+              (filteredEndgames.length === 0 ? (
+                <div
+                  className="rounded-2xl border xq-elevated p-6 text-center space-y-2.5"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="text-xs xq-text-muted">该分类下残局已全部通关</div>
+                  <button
+                    type="button"
+                    onClick={() => setTopicFilter('all')}
+                    className="min-h-[38px] px-3.5 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+                  >
+                    查看全部残局
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {filteredEndgames.map((e, idx) => {
+                    const cleared = Boolean(progress.endgameClears?.[e.id]);
+                    return (
+                      <button
+                        key={e.id}
+                        type="button"
+                        onClick={() => launchMicroPractice(filteredEndgames.map(endgameToTask), idx)}
+                        className="w-full rounded-xl border xq-elevated px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-[var(--xq-border-strong)] transition-colors cursor-pointer"
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[14px] font-semibold xq-text-primary truncate">
+                              {e.title}
+                            </span>
+                            {cleared && (
+                              <CheckCircle2
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: 'var(--xq-accent-jade)' }}
+                              />
+                            )}
+                          </div>
+                          <div className="mt-1 text-[12px] xq-text-muted truncate">
+                            {e.categoryLabel} · {e.goalLabel} · {e.keyPrinciple}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!cleared && (
+                            <Flame className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                          )}
+                          <ChevronRight className="w-4 h-4 xq-text-muted" />
                         </div>
                       </button>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onSendToAnalysis({
-                              baseFen: m.fen,
-                              movesIccs: [],
-                              title: m.title || '错题拆解',
-                            })
-                          }
-                          title="转入拆棋复盘深拆"
-                          className="w-9 h-9 rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
-                        >
-                          <BookOpen className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteMistake(m.id)}
-                          title="移出错题档案"
-                          className="w-9 h-9 rounded-lg xq-btn-secondary flex items-center justify-center xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </>
-          )}
-
-          {/* Tab 2: 防飞刀（前 8 手避坑） */}
-          {topicTab === 'antitrap' &&
-            ANTI_TRAP_SCENARIOS.map((item, idx) => {
-              const cleared = !!clearedAntiTrapIds[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => launchMicroPractice(ANTI_TRAP_SCENARIOS.map(antiTrapToTask), idx)}
-                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)]/45 transition-colors cursor-pointer"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-semibold xq-text-primary truncate">
-                        {item.title}
-                      </span>
-                      {cleared && (
-                        <CheckCircle2
-                          className="w-4 h-4 shrink-0"
-                          style={{ color: 'var(--xq-accent-jade)' }}
-                        />
-                      )}
-                    </div>
-                    <div className="mt-1 text-[12px] xq-text-muted truncate">
-                      {item.openingFamily} · {item.trapName}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 text-[12px] font-semibold xq-text-secondary">
-                    <span className="hidden sm:inline">微实战</span>
-                    <ChevronRight className="w-4 h-4 xq-text-muted" />
-                  </div>
-                </button>
-              );
-            })}
-
-          {/* Tab 3: 杀法直觉 */}
-          {topicTab === 'tactics' &&
-            TACTIC_ENCYCLOPEDIA.map((t, idx) => {
-              const mastered = !!progress.masteredTactics?.[t.id];
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => launchMicroPractice(TACTIC_ENCYCLOPEDIA.map(tacticToTask), idx)}
-                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)]/45 transition-colors cursor-pointer"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-semibold xq-text-primary truncate">
-                        {t.name}
-                      </span>
-                      {mastered && (
-                        <CheckCircle2
-                          className="w-4 h-4 shrink-0"
-                          style={{ color: 'var(--xq-accent-jade)' }}
-                        />
-                      )}
-                    </div>
-                    <div className="mt-1 text-[12px] xq-text-muted truncate">
-                      {t.categoryLabel} · {t.mnemonic}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 text-[12px] font-mono-tabular xq-text-secondary">
-                    <span>{t.expectedSteps} 步杀</span>
-                    <ChevronRight className="w-4 h-4 xq-text-muted" />
-                  </div>
-                </button>
-              );
-            })}
-
-          {/* Tab 4: 残局赢棋 */}
-          {topicTab === 'endgame' &&
-            ENDGAME_THEORY_LIST.map((e, idx) => {
-              const cleared = !!progress.endgameClears?.[e.id];
-              return (
-                <button
-                  key={e.id}
-                  type="button"
-                  onClick={() => launchMicroPractice(ENDGAME_THEORY_LIST.map(endgameToTask), idx)}
-                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)]/45 transition-colors cursor-pointer"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-semibold xq-text-primary truncate">
-                        {e.title}
-                      </span>
-                      {cleared && (
-                        <CheckCircle2
-                          className="w-4 h-4 shrink-0"
-                          style={{ color: 'var(--xq-accent-jade)' }}
-                        />
-                      )}
-                    </div>
-                    <div className="mt-1 text-[12px] xq-text-muted truncate">
-                      {e.categoryLabel} · {e.goalLabel} · {e.keyPrinciple}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 text-[12px] font-semibold xq-text-secondary">
-                    <Flame className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <ChevronRight className="w-4 h-4 xq-text-muted" />
-                  </div>
-                </button>
-              );
-            })}
-        </div>
-      </section>
+                    );
+                  })}
+                </div>
+              ))}
+          </section>
+        );
+      })()}
 
       {/* 次级安静入口：盲棋心算 / 入门基础走法（不抢占首屏视觉权重） */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] xq-text-muted">

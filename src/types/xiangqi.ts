@@ -483,6 +483,7 @@ export interface UserProgress {
   onboardingCompleted: Record<string, { attempts: number; completedAt: number }>;
   masteredTactics?: Record<string, { solvedAt: number; attempts: number }>;
   endgameClears?: Record<string, { bestSteps: number; clearedAt: number }>;
+  antiTrapClears?: Record<string, { clearedAt: number; rounds: number }>;
   blindfoldCleared?: Record<string, { clearedAt: number; attempts: number }>;
   repertoireMastery?: Record<string, RepertoireMasteryRecord>;
   customRepertoires?: ProRepertoireTree[];

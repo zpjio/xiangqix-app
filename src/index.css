@@ -18,9 +18,9 @@ html[data-theme="eyecare"] {
   --xq-bg-hover: #DFD7C1;
   --xq-bg-active: #D5CBB0;
   --xq-bg-backdrop: rgba(38, 32, 24, 0.45);
-  --xq-text-primary: #2D2821;
-  --xq-text-secondary: #584F42;
-  --xq-text-muted: #746959;
+  --xq-text-primary: #2B2620;
+  --xq-text-secondary: #544B3F;
+  --xq-text-muted: #695F50;
   --xq-text-inverse: #F8F4EA;
   --xq-text-on-accent: #FAF6EE;
   --xq-border-subtle: rgba(45, 40, 33, 0.08);
@@ -50,6 +50,13 @@ html[data-theme="eyecare"] {
   --xq-btn-engine-bg: #226E50;
   --xq-btn-engine-hover: #1B5A41;
   --xq-btn-engine-text: #FAF6EE;
+
+  --xq-selection-bg: rgba(154, 99, 22, 0.11);
+  --xq-selection-border: rgba(154, 99, 22, 0.48);
+  --xq-selection-text: #7A4B0C;
+  --xq-ribbon-active-bg: #FAF6EC;
+  --xq-ribbon-active-border: rgba(154, 99, 22, 0.42);
+  --xq-ribbon-active-text: #2B2620;
 
   --xq-eval-red: #A62E28;
   --xq-eval-black: #302B26;
@@ -108,9 +115,9 @@ html[data-theme="light"] {
   --xq-bg-hover: #E4E7E1;
   --xq-bg-active: #D9DDD5;
   --xq-bg-backdrop: rgba(28, 30, 27, 0.42);
-  --xq-text-primary: #222622;
-  --xq-text-secondary: #50554E;
-  --xq-text-muted: #6C7269;
+  --xq-text-primary: #202420;
+  --xq-text-secondary: #4D534B;
+  --xq-text-muted: #61675F;
   --xq-text-inverse: #FFFFFF;
   --xq-text-on-accent: #FFFFFF;
   --xq-border-subtle: rgba(34, 38, 34, 0.08);
@@ -141,6 +148,13 @@ html[data-theme="light"] {
   --xq-btn-engine-hover: #166247;
   --xq-btn-engine-text: #FAF8F3;
 
+  --xq-selection-bg: rgba(156, 102, 21, 0.09);
+  --xq-selection-border: rgba(156, 102, 21, 0.46);
+  --xq-selection-text: #7A4D0D;
+  --xq-ribbon-active-bg: #FFFFFF;
+  --xq-ribbon-active-border: rgba(156, 102, 21, 0.40);
+  --xq-ribbon-active-text: #202420;
+
   --xq-eval-red: #A33029;
   --xq-eval-black: #302E2B;
 
@@ -167,9 +181,9 @@ html[data-theme="dark"] {
   --xq-bg-hover: #2F2B28;
   --xq-bg-active: #393430;
   --xq-bg-backdrop: rgba(10, 9, 8, 0.76);
-  --xq-text-primary: #EBE5DA;
-  --xq-text-secondary: #B4ACA0;
-  --xq-text-muted: #8E877C;
+  --xq-text-primary: #EFEAE0;
+  --xq-text-secondary: #BEB6A9;
+  --xq-text-muted: #989084;
   --xq-text-inverse: #141312;
   --xq-text-on-accent: #FAF6EE;
   --xq-border-subtle: rgba(235, 229, 218, 0.09);
@@ -199,6 +213,13 @@ html[data-theme="dark"] {
   --xq-btn-engine-bg: #258764;
   --xq-btn-engine-hover: #1E7254;
   --xq-btn-engine-text: #FAF6EE;
+
+  --xq-selection-bg: rgba(212, 161, 72, 0.16);
+  --xq-selection-border: rgba(212, 161, 72, 0.56);
+  --xq-selection-text: #E5BC72;
+  --xq-ribbon-active-bg: #2B2724;
+  --xq-ribbon-active-border: rgba(212, 161, 72, 0.48);
+  --xq-ribbon-active-text: #EFEAE0;
 
   --xq-eval-red: #D65E54;
   --xq-eval-black: #2A2623;
@@ -417,6 +438,26 @@ html[data-theme="dark"] {
 }
 .xq-btn-accent:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+/* 克制轻选中态：用于选项组/棋具/主题/分支切换，与核心实心主按钮区分主次 */
+.xq-option-selected {
+  background-color: var(--xq-selection-bg);
+  color: var(--xq-selection-text);
+  border: 1px solid var(--xq-selection-border);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.xq-option-selected:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* 棋谱与着法时间轴当前手高亮态：非主按钮外观，避免误导用户点击 */
+.xq-ribbon-active {
+  background-color: var(--xq-ribbon-active-bg);
+  color: var(--xq-ribbon-active-text);
+  border: 1px solid var(--xq-ribbon-active-border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Bottom Sheet 与弹层合成动画 (仅 transform / opacity) */

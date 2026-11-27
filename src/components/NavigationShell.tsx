@@ -105,7 +105,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                 <span
                   className={`font-mono-tabular whitespace-nowrap ${
                     isLoggedIn
-                      ? 'text-[11px] sm:text-[10.5px] sm:mt-0.5 font-semibold'
+                      ? 'text-[11px] sm:mt-0.5 font-semibold'
                       : 'text-xs font-semibold'
                   }`}
                   style={{ color: 'var(--xq-accent-gold)' }}
@@ -122,7 +122,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
           {/* 中：移动端当前页标题 / 桌面端四项单行导航 */}
           <div className="lg:hidden min-w-0 flex-1 text-center px-1">
             {topContextLabel && (
-              <span className="block truncate text-[13px] font-semibold xq-text-primary">
+              <span className="block truncate text-[15px] font-semibold xq-text-primary">
                 {topContextLabel}
               </span>
             )}

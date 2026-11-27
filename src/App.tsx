@@ -657,6 +657,32 @@ export default function App() {
     [awardPoints]
   );
 
+  const handleClearAntiTrap = useCallback(
+    (scenarioId: string, rounds: number) => {
+      const cur = progressRef.current;
+      const map = cur.antiTrapClears || {};
+      const nextProgress: UserProgress = {
+        ...cur,
+        antiTrapClears: {
+          ...map,
+          [scenarioId]: {
+            clearedAt: Date.now(),
+            rounds: Math.max(1, rounds),
+          },
+        },
+      };
+      progressRef.current = nextProgress;
+      setProgress(nextProgress);
+      awardPoints({
+        action: 'opening_first',
+        title: '首破防飞刀陷阱专题',
+        amount: POINTS_CONFIG.MILESTONE_REWARDS.opening_first,
+        idempotencyKey: `anti_trap_first:${scenarioId}`,
+      });
+    },
+    [awardPoints]
+  );
+
   const handleClearBlindfold = useCallback(
     (drillId: string, attempts: number) => {
       const cur = progressRef.current;
@@ -1219,6 +1245,7 @@ export default function App() {
               onDeleteMistake={handleDeleteMistake}
               onMasterTactic={handleMasterTactic}
               onClearEndgame={handleClearEndgame}
+              onClearAntiTrap={handleClearAntiTrap}
               onClearBlindfold={handleClearBlindfold}
               onCompleteOnboarding={handleCompleteOnboarding}
               onConsumeFeature={handleConsumePointsFeature}

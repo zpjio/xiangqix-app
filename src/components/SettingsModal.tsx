@@ -203,7 +203,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* 界面主题 */}
           <div>
-            <div className="text-[11.5px] font-medium xq-text-muted mb-1.5">界面主题</div>
+            <div className="text-xs font-medium xq-text-muted mb-2">界面主题</div>
             <div className="grid grid-cols-3 gap-2">
               {THEMES.map((t) => {
                 const active = prefs.theme === t.id;
@@ -213,17 +213,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onUpdatePrefs({ theme: t.id })}
-                    className={`min-h-[54px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
-                      active ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    className={`min-h-[56px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                      active ? 'xq-option-selected' : 'xq-btn-secondary'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1.5 w-full">
-                      <span className="text-xs font-semibold whitespace-nowrap">{t.label}</span>
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{t.label}</span>
                       <span
                         className="w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center"
                         style={{
                           backgroundColor: t.bgChip,
-                          borderColor: active ? 'rgba(255,255,255,0.45)' : 'var(--xq-border-strong)',
+                          borderColor: active ? 'var(--xq-selection-border)' : 'var(--xq-border-strong)',
                         }}
                         aria-hidden="true"
                       >
@@ -233,7 +233,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         />
                       </span>
                     </div>
-                    <span className={`text-[10.5px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
+                    <span className={`text-[11px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
                       {t.desc}
                     </span>
                   </button>
@@ -244,7 +244,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* 3 套固定精选棋具 */}
           <div>
-            <div className="text-[11.5px] font-medium xq-text-muted mb-1.5">棋具套装</div>
+            <div className="text-xs font-medium xq-text-muted mb-2">棋具套装</div>
             <div className="grid grid-cols-3 gap-2">
               {CRAFT_SET_PRESETS.map((preset) => {
                 const active = activeCraftSet.id === preset.id;
@@ -259,17 +259,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         pieceCraft: preset.pieceCraft,
                       })
                     }
-                    className={`min-h-[54px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
-                      active ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    className={`min-h-[56px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                      active ? 'xq-option-selected' : 'xq-btn-secondary'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 w-full">
-                      <span className="text-xs font-semibold whitespace-nowrap">{preset.label}</span>
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{preset.label}</span>
                       <span
                         className="w-4 h-4 rounded-full border shrink-0 flex items-center justify-center"
                         style={{
                           backgroundColor: preset.swatchBoard,
-                          borderColor: active ? 'rgba(255,255,255,0.45)' : 'rgba(45,40,33,0.28)',
+                          borderColor: active ? 'var(--xq-selection-border)' : 'rgba(45,40,33,0.28)',
                         }}
                         aria-hidden="true"
                       >
@@ -279,7 +279,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         />
                       </span>
                     </div>
-                    <span className={`text-[10.5px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
+                    <span className={`text-[11px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
                       {preset.caption}
                     </span>
                   </button>

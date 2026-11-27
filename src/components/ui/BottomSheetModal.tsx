@@ -83,11 +83,11 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
               {titleIcon}
-              <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">{title}</h2>
+              <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">{title}</h2>
               {headerExtra}
             </div>
             {subtitle && (
-              <p className="text-[11.5px] xq-text-muted mt-0.5 truncate">{subtitle}</p>
+              <p className="text-xs xq-text-muted mt-0.5 truncate">{subtitle}</p>
             )}
           </div>
           <button
