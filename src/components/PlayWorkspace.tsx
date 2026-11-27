@@ -586,6 +586,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     if (nextRatedExam) {
       setAnalysisEnabled(false);
       setRadarEnabled(false);
+      if (!extEnd) {
+        showToast(
+          externalLoad.isPromotionTrial
+            ? '晋级守关赛已开始 · 禁悔棋 / 禁支招'
+            : '正式评测已开始 · 禁悔棋 / 禁支招'
+        );
+      }
     }
     setClockRunning(false);
     setClockPaused(false);
@@ -605,7 +612,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       onUpdatePrefs(prefsPatch);
     }
     setResumeDraft(null);
-  }, [externalLoad, onUpdatePrefs, prefs.coachPersona]);
+  }, [externalLoad, onUpdatePrefs, prefs.coachPersona, showToast]);
 
   // 自动断点续盘：未完结实战按落子与设定变更落盘，计时变化仅在切后台/关闭前刷新，避免每秒写 localStorage
   const draftStateRef = useRef<{
@@ -2684,7 +2691,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {evalScoreText}
               </button>
             )}
-            {isHumanSeat && isPromotionTrial && (
+            {isHumanSeat && isPromotionTrial && !isRatedExam && (
               <span className="text-[11px] font-semibold whitespace-nowrap" style={{ color: 'var(--xq-accent-crimson)' }}>
                 晋级赛
               </span>
@@ -2726,6 +2733,25 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <span>对局设定</span>
               </button>
             )}
+            {isTopSeat && isRatedExam && (
+              endState ? (
+                <button
+                  type="button"
+                  onClick={handleExitRatedExam}
+                  className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  退出评测
+                </button>
+              ) : (
+                <span
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                  style={{ color: 'var(--xq-accent-gold)' }}
+                >
+                  <Award className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isPromotionTrial ? '晋级守关' : '正式评测'}</span>
+                </span>
+              )
+            )}
           </div>
         </div>
 
@@ -2754,29 +2780,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
       {/* 左侧主舞台：棋盘中心主义紧凑一屏 */}
       <div className="min-w-0 flex flex-col gap-1 sm:gap-2">
-        {/* 正式评测局状态横幅（仅评测/晋级赛期间显示） */}
-        {isRatedExam && (
-          <div
-            className="xq-board-stage px-3 py-1.5 rounded-xl border xq-elevated flex items-center justify-between gap-2 text-xs"
-            style={{ borderColor: 'var(--xq-accent-gold)' }}
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Award className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span className="font-bold xq-text-primary truncate">
-                {isPromotionTrial ? '晋级守关赛' : '正式评测局'} · {AI_PROFILE_MAP[prefs.difficulty]?.name ?? '考官'}
-              </span>
-              <span className="hidden sm:inline xq-text-muted shrink-0">· 禁悔棋 / 禁支招</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleExitRatedExam}
-              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
-            >
-              退出评测
-            </button>
-          </div>
-        )}
-
         {/* 自动断点续盘横幅（检测到未完结实战存档时提供一键续弈） */}
         {!isZenMode && resumeDraft && moves.length === 0 && (
           <div
@@ -3633,6 +3636,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             () => {
               setEscortMode(false);
               startNewGame('ai', 'red', 'none', prefs.clockPreset, recDiff, true, false, true);
+              showToast('晋级守关赛已开始 · 禁悔棋 / 禁支招');
             }
           );
         }}
