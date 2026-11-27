@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  ClipboardPaste,
   Copy,
   Eraser,
   FileUp,
@@ -20,6 +21,7 @@ import {
   QrCode,
   RotateCcw,
   Swords,
+  X,
 } from 'lucide-react';
 import { getRankForElo } from '../data/rankSystem';
 import { recognizeBoardImageToFen } from '../services/backendApi';
@@ -35,7 +37,7 @@ import {
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
-import { parseBranchedPgn, SAMPLE_BRANCH_PGN } from '../utils/branchPgn';
+import { parseBranchedPgn } from '../utils/branchPgn';
 import { extractDuelFromTextOrUrl } from '../utils/shareProtocol';
 import { playInvalidTapSound, playWoodClackSound, speakXiangqiMove, triggerHapticFeedback } from '../utils/soundEffects';
 import {
@@ -125,17 +127,6 @@ interface StudioWorkspaceProps {
 type StudioSubTab = 'setup' | 'import' | 'archive';
 
 const PIECE_ORDER: PieceType[] = ['rook', 'horse', 'cannon', 'elephant', 'advisor', 'pawn', 'general'];
-
-const SAMPLE_FEN = '3k5/4a4/4ba3/9/9/9/9/4B4/3R5/4K4 w - - 0 1';
-const SAMPLE_PGN = `[Event "古谱精选 · 顺炮直车对横车"]
-[Red "红方"]
-[Black "黑方"]
-[Result "*"]
-
-1. 炮二平五 炮8平5
-2. 马二进三 马2进3
-3. 车一平二 车1进1
-4. 马八进七 车1平6`;
 
 function createKingsOnlyBoard(): BoardMatrix {
   const b = createEmptyBoard();
@@ -234,7 +225,22 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   // 导入导出、含分支谱阅览与约战弹窗状态
   const [importInput, setImportInput] = useState('');
   const [importTitle, setImportTitle] = useState('');
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const handlePasteFromClipboard = useCallback(async () => {
+    setPasteNotice(null);
+    try {
+      const text = await navigator.clipboard?.readText();
+      if (!text || !text.trim()) {
+        setPasteNotice('剪贴板暂无文本内容');
+        return;
+      }
+      setImportInput(text.trim());
+    } catch {
+      setPasteNotice('未能自动读取剪贴板，请直接长按下方输入框粘贴');
+    }
+  }, []);
   const [branchViewerOpen, setBranchViewerOpen] = useState(false);
   const [activeLineIds, setActiveLineIds] = useState<string[]>([]);
   const [studyCursor, setStudyCursor] = useState(0);
@@ -1451,51 +1457,44 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div className="lg:col-span-7 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs font-semibold xq-text-secondary">粘贴 FEN 局面串或含分支中文 PGN</span>
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <h2 className="text-sm font-bold font-serif-sc xq-text-primary whitespace-nowrap">
+                  导入棋谱或局面
+                </h2>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setImportInput(SAMPLE_FEN)}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                    onClick={() => void handlePasteFromClipboard()}
+                    className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      importInput.trim() ? 'xq-btn-secondary' : 'xq-btn-primary'
+                    }`}
                   >
-                    示例 FEN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setImportInput(SAMPLE_PGN)}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
-                  >
-                    示例 PGN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setImportInput(SAMPLE_BRANCH_PGN)}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                  >
-                    <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>含分支示例</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isRecognizingImage}
-                    onClick={() => visionInputRef.current?.click()}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-55"
-                  >
-                    {isRecognizingImage ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    ) : (
-                      <Camera className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{isRecognizingImage ? '识谱中…' : '截图识谱'}</span>
+                    <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+                    <span>一键粘贴</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <FileUp className="w-3.5 h-3.5 shrink-0" />
                     <span>上传文件</span>
                   </button>
+                  {importInput.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportInput('');
+                        setImportTitle('');
+                        setPasteNotice(null);
+                        setBranchViewerOpen(false);
+                      }}
+                      aria-label="清空输入内容"
+                      className="min-h-[38px] px-2.5 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5 shrink-0" />
+                      <span>清空</span>
+                    </button>
+                  )}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1503,33 +1502,30 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     onChange={handleFileUpload}
                     className="hidden"
                   />
-                  <input
-                    ref={visionInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={handleVisionFileChange}
-                    className="hidden"
-                  />
                 </div>
               </div>
 
-              <input
-                type="text"
-                value={importTitle}
-                onChange={(e) => setImportTitle(e.target.value)}
-                placeholder="棋谱标题（可选，保存至收藏时使用）"
-                className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+              <textarea
+                value={importInput}
+                onChange={(e) => {
+                  setImportInput(e.target.value);
+                  if (pasteNotice) setPasteNotice(null);
+                }}
+                rows={7}
+                placeholder="粘贴 FEN 局面串、中文纵线 PGN（支持变着与讲评）、桌面端 #share= 链接或 XQX1 口令…"
+                className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary placeholder:text-[var(--xq-text-muted)] leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               />
 
-              <textarea
-                value={importInput}
-                onChange={(e) => setImportInput(e.target.value)}
-                rows={8}
-                placeholder="支持桌面端 #share= 直链、含 (变着) 与 {讲评} 的中文纵线 PGN、【象棋X】口令或标准中国象棋 FEN"
-                className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              />
+              {pasteNotice && (
+                <div className="text-[11.5px] xq-text-secondary">{pasteNotice}</div>
+              )}
+
+              {!importInput.trim() && (
+                <div className="text-[11.5px] xq-text-muted leading-relaxed">
+                  支持 .pgn / .fen / .txt 文件、跨端分享链接及含分支讲评棋谱；拍照识别棋盘请点右上角「拍照识谱」。
+                </div>
+              )}
 
               {importPreview && !importPreview.ok && (
                 <div className="p-3 rounded-xl text-xs font-medium" style={{ backgroundColor: 'var(--xq-radar-warn-bg)', color: 'var(--xq-eval-red)' }}>
@@ -1538,34 +1534,45 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               )}
 
               {importPreview?.ok && (
-                <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
-                  <div className="text-xs font-medium flex items-center justify-between gap-2 flex-wrap" style={{ color: 'var(--xq-accent-jade)' }}>
-                    <span>
-                      解析成功 · 主变 {importPreview.parsed.movesIccs.length} 手
-                      {importPreview.branchStudy && importPreview.branchStudy.totalBranches > 0
-                        ? ` · 含 ${importPreview.branchStudy.totalBranches} 条变着`
-                        : ''}
-                      {importPreview.parsed.redName || importPreview.parsed.blackName
-                        ? ` · ${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'}`
-                        : ''}
-                    </span>
-                    {importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setBranchViewerOpen((v) => !v)}
-                        className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                      >
-                        <GitBranch className="w-3.5 h-3.5" />
-                        <span>{branchViewerOpen ? '隐藏阅览棋盘' : '展开分支棋盘'}</span>
-                      </button>
+                <>
+                  <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
+                    <div className="text-xs font-medium flex items-center justify-between gap-2 flex-wrap" style={{ color: 'var(--xq-accent-jade)' }}>
+                      <span>
+                        解析成功 · 主变 {importPreview.parsed.movesIccs.length} 手
+                        {importPreview.branchStudy && importPreview.branchStudy.totalBranches > 0
+                          ? ` · 含 ${importPreview.branchStudy.totalBranches} 条变着`
+                          : ''}
+                        {importPreview.parsed.redName || importPreview.parsed.blackName
+                          ? ` · ${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'}`
+                          : ''}
+                      </span>
+                      {importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setBranchViewerOpen((v) => !v)}
+                          className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <GitBranch className="w-3.5 h-3.5" />
+                          <span>{branchViewerOpen ? '隐藏阅览棋盘' : '展开分支棋盘'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {importPreview.chineseMoves.length > 0 && (
+                      <div className="text-xs xq-text-secondary leading-relaxed max-h-24 overflow-y-auto">
+                        {importPreview.chineseMoves.map((m, i) => `${i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}${m.notation}`).join(' ')}
+                      </div>
                     )}
                   </div>
-                  {importPreview.chineseMoves.length > 0 && (
-                    <div className="text-xs xq-text-secondary leading-relaxed max-h-24 overflow-y-auto">
-                      {importPreview.chineseMoves.map((m, i) => `${i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}${m.notation}`).join(' ')}
-                    </div>
-                  )}
-                </div>
+
+                  <input
+                    type="text"
+                    value={importTitle}
+                    onChange={(e) => setImportTitle(e.target.value)}
+                    placeholder="棋谱标题（可选，默认自动提取对局名）"
+                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary placeholder:text-[var(--xq-text-muted)] focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  />
+                </>
               )}
 
               {savedNotice && (
@@ -1621,14 +1628,15 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       redName: importPreview.parsed.redName || '红方',
                       blackName: importPreview.parsed.blackName || '黑方',
                       pgnText: hasRichPgn ? importInput.trim() : importPreview.pgnOut,
+                      category: 'saved',
                     });
-                    setSavedNotice('已保存至「我的收藏」');
+                    setSavedNotice('已存入「棋谱档案库」');
                     window.setTimeout(() => setSavedNotice(null), 2200);
                   }}
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" />
-                  <span>保存至收藏</span>
+                  <span>存入棋谱档案库</span>
                 </button>
                 {onSaveToRepertoire && importPreview?.ok && importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
                   <button
@@ -1660,31 +1668,30 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </div>
             </div>
 
-            <aside className="lg:col-span-5 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <h2 className="text-sm font-bold font-serif-sc xq-text-primary">标准 PGN / FEN 导出预览</h2>
-              <p className="text-xs xq-text-secondary leading-relaxed">
-                当您在左侧解析棋谱或使用「自由摆盘」生成局面后，可随时一键复制标准 FEN 或中文 PGN 文本。
-              </p>
-              <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold xq-text-secondary">
-                    {importPreview?.ok ? '当前导入棋谱 PGN' : '当前摆盘局面 FEN'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
-                    }
-                    className="min-h-[40px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                  >
-                    {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedKey === 'export-preview' ? '已复制' : '复制文本'}</span>
-                  </button>
-                </div>
-                <pre className="text-[11px] font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-60 overflow-y-auto">
-                  {importPreview?.ok ? importPreview.pgnOut : setupFen}
-                </pre>
+            {/* 导出预览：移动端空白时收拢为紧凑单行复制条，解析成功或桌面端展示完整文本 */}
+            <aside className="lg:col-span-5 rounded-2xl border p-3.5 sm:p-5 xq-surface flex flex-col gap-2.5" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs sm:text-sm font-bold font-serif-sc xq-text-primary">
+                  {importPreview?.ok ? '标准 PGN 导出预览' : '当前摆盘 FEN 导出'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
+                  }
+                  className="min-h-[36px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedKey === 'export-preview' ? '已复制' : '复制'}</span>
+                </button>
               </div>
+              <pre
+                className={`p-3 rounded-xl xq-elevated text-[11px] font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-56 overflow-y-auto ${
+                  importPreview?.ok ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                {importPreview?.ok ? importPreview.pgnOut : setupFen}
+              </pre>
             </aside>
           </div>
         </div>
