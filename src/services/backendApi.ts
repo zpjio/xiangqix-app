@@ -1,8 +1,10 @@
+import { ALL_BUILTIN_REPERTOIRE_TREES } from '../data/proRepertoires';
 import {
   AccountAuthMethod,
   AccountSessionState,
   Camp,
   LinkedDevice,
+  ProRepertoireTree,
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
@@ -438,4 +440,25 @@ export async function submitArenaLeaderboardScore(params: {
   } catch {
     return { userRank: null, entries: [] };
   }
+}
+
+/**
+ * 拉取云端精选棋谱目录（联网请求 /api/v1/library/cloud-catalog，离线自动平滑回退本地预置谱库）
+ */
+export async function fetchCloudLibraryCatalog(): Promise<{
+  items: ProRepertoireTree[];
+  fromCloud: boolean;
+}> {
+  try {
+    const res = await fetch(buildApiUrl('/api/v1/library/cloud-catalog'));
+    if (res.ok) {
+      const data = (await res.json()) as { ok?: boolean; items?: ProRepertoireTree[] };
+      if (data.ok && Array.isArray(data.items) && data.items.length > 0) {
+        return { items: data.items, fromCloud: true };
+      }
+    }
+  } catch {
+    // 离线或静态部署时静默回退至本地内置云谱包
+  }
+  return { items: ALL_BUILTIN_REPERTOIRE_TREES, fromCloud: false };
 }

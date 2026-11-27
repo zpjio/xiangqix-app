@@ -617,6 +617,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           return e.categoryLabel === topicFilter;
         });
 
+        const antiTrapRemainingCount = Math.max(0, ANTI_TRAP_SCENARIOS.length - antiTrapClearedCount);
+        const tacticsRemainingCount = Math.max(0, TACTIC_ENCYCLOPEDIA.length - tacticsMasteredCount);
+        const endgameRemainingCount = Math.max(0, ENDGAME_THEORY_LIST.length - endgameClearedCount);
+
         const filterOptions: { id: string; label: string }[] =
           topicTab === 'mistakes'
             ? [
@@ -629,13 +633,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             : topicTab === 'antitrap'
             ? [
                 { id: 'all', label: '全部' },
-                { id: 'todo', label: '未通关' },
-                { id: 'done', label: '已通关' },
+                { id: 'todo', label: `未通关(${antiTrapRemainingCount})` },
+                { id: 'done', label: `已通关(${antiTrapClearedCount})` },
               ]
             : topicTab === 'tactics'
             ? [
                 { id: 'all', label: '全部' },
-                { id: 'todo', label: '未掌握' },
+                { id: 'todo', label: `未掌握(${tacticsRemainingCount})` },
                 { id: '车杀体系', label: '车杀' },
                 { id: '马杀体系', label: '马杀' },
                 { id: '炮杀体系', label: '炮杀' },
@@ -643,7 +647,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               ]
             : [
                 { id: 'all', label: '全部' },
-                { id: 'todo', label: '未通关' },
+                { id: 'todo', label: `未通关(${endgameRemainingCount})` },
                 { id: '兵卒残局', label: '兵卒' },
                 { id: '车类残局', label: '车类' },
                 { id: '马类残局', label: '马类' },

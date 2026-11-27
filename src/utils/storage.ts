@@ -50,6 +50,7 @@ export const DEFAULT_PROGRESS: UserProgress = {
   blindfoldCleared: {},
   repertoireMastery: {},
   customRepertoires: [],
+  customArchiveFolders: [],
   savedGames: [],
   mistakeBook: [],
   rankProfile: DEFAULT_RANK_PROFILE,
@@ -164,6 +165,13 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
     blindfoldCleared: parsed.blindfoldCleared || {},
     repertoireMastery: parsed.repertoireMastery || {},
     customRepertoires: Array.isArray(parsed.customRepertoires) ? parsed.customRepertoires : [],
+    customArchiveFolders: Array.isArray(parsed.customArchiveFolders)
+      ? parsed.customArchiveFolders
+          .filter((f): f is { id: string; name: string; createdAt: number } =>
+            Boolean(f && typeof f.id === 'string' && typeof f.name === 'string')
+          )
+          .slice(0, 30)
+      : [],
     savedGames,
     mistakeBook,
     rankProfile,
@@ -305,16 +313,44 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
   }
 
   const gameMap = new Map(current.savedGames.map((g) => [g.id, g]));
+  const cloudIdToGameId = new Map<string, string>();
+  for (const g of current.savedGames) {
+    if (g.cloudCatalogId) cloudIdToGameId.set(g.cloudCatalogId, g.id);
+  }
   for (const g of incoming.savedGames) {
-    const prev = gameMap.get(g.id);
+    const matchedId =
+      gameMap.has(g.id) ? g.id : g.cloudCatalogId ? cloudIdToGameId.get(g.cloudCatalogId) : undefined;
+    const prev = matchedId ? gameMap.get(matchedId) : undefined;
     if (!prev) {
       gameMap.set(g.id, g);
-    } else if ((g.pgnText?.length || 0) > (prev.pgnText?.length || 0)) {
-      gameMap.set(g.id, { ...prev, ...g, pgnText: g.pgnText });
+      if (g.cloudCatalogId) cloudIdToGameId.set(g.cloudCatalogId, g.id);
+    } else {
+      const keepIncomingPgn = (g.pgnText?.length || 0) > (prev.pgnText?.length || 0);
+      gameMap.set(prev.id, {
+        ...prev,
+        ...(keepIncomingPgn ? g : {}),
+        id: prev.id,
+        starred: Boolean(prev.starred || g.starred),
+        cloudCatalogId: prev.cloudCatalogId || g.cloudCatalogId,
+        folderId: g.folderId ?? prev.folderId,
+        category: g.category ?? prev.category,
+        event: g.event ?? prev.event,
+        result: g.result ?? prev.result,
+        syncedAt: Math.max(prev.syncedAt || 0, g.syncedAt || 0) || undefined,
+        pgnText: keepIncomingPgn ? g.pgnText : prev.pgnText,
+      });
     }
   }
   const mergedGames = Array.from(gameMap.values());
-  mergedGames.sort((a, b) => b.createdAt - a.createdAt);
+  mergedGames.sort((a, b) => {
+    if (Boolean(a.starred) !== Boolean(b.starred)) return a.starred ? -1 : 1;
+    return b.createdAt - a.createdAt;
+  });
+
+  const folderMap = new Map((current.customArchiveFolders || []).map((f) => [f.id, f]));
+  for (const f of incoming.customArchiveFolders || []) {
+    if (!folderMap.has(f.id)) folderMap.set(f.id, f);
+  }
 
   const mistakeMap = new Map<string, MistakePuzzleItem>();
   for (const m of current.mistakeBook) mistakeMap.set(m.id, m);
@@ -405,6 +441,7 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     blindfoldCleared: { ...(current.blindfoldCleared || {}), ...(incoming.blindfoldCleared || {}) },
     repertoireMastery,
     customRepertoires: Array.from(customRepMap.values()).slice(0, 40),
+    customArchiveFolders: Array.from(folderMap.values()).slice(0, 30),
     savedGames: mergedGames.slice(0, 80),
     mistakeBook: Array.from(mistakeMap.values()).slice(0, 80),
     rankProfile: mergedRankProfile,

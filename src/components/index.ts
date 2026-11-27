@@ -1,6 +1,13 @@
 export * from './ui';
 export { AnalysisPanel } from './AnalysisPanel';
 export { CapturedPiecesBar } from './CapturedPiecesBar';
+export {
+  ChessLibraryPanel,
+  type ArchiveCategoryId,
+  type LibraryLoadToStudyPayload,
+  type LibraryShareTarget,
+  type LibrarySourceTab,
+} from './ChessLibraryPanel';
 export { ChessStyleModal } from './ChessStyleModal';
 export { DesktopHandoffModal, type DesktopHandoffPayload } from './DesktopHandoffModal';
 export { EvalBar } from './EvalBar';

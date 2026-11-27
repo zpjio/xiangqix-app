@@ -180,16 +180,31 @@ export interface OpeningRepertoire {
   moves: OpeningNode[];
 }
 
+export type SavedGameCategory = 'modern' | 'ancient' | 'endgame' | 'opening' | 'saved' | 'cloud';
+
+export interface CustomArchiveFolder {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export interface SavedGameItem {
   id: string;
   title: string;
-  source: 'study' | 'play' | 'studio' | 'import';
+  source: 'study' | 'play' | 'studio' | 'import' | 'desktop' | 'cloud';
   createdAt: number;
   baseFen: string;
   movesIccs: string[];
   redName: string;
   blackName: string;
   pgnText?: string;
+  starred?: boolean;
+  cloudCatalogId?: string;
+  syncedAt?: number;
+  category?: SavedGameCategory;
+  event?: string;
+  result?: 'red' | 'black' | 'draw' | 'ongoing';
+  folderId?: string;
 }
 
 export interface RankTier {
@@ -502,6 +517,7 @@ export interface UserProgress {
   blindfoldCleared?: Record<string, { clearedAt: number; attempts: number }>;
   repertoireMastery?: Record<string, RepertoireMasteryRecord>;
   customRepertoires?: ProRepertoireTree[];
+  customArchiveFolders?: CustomArchiveFolder[];
   savedGames: SavedGameItem[];
   mistakeBook: MistakePuzzleItem[];
   rankProfile: RankProfile;

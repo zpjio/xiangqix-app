@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
+import { ALL_BUILTIN_REPERTOIRE_TREES } from './src/data/proRepertoires';
 import { mergeProgressBackup, normalizeProgressObject } from './src/utils/storage';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -412,6 +413,14 @@ async function startServer() {
       maxSavedGames: 200,
       maxDevices: 6,
       visionEnabled: true,
+    });
+  });
+
+  app.get('/api/v1/library/cloud-catalog', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      updatedAt: Date.now(),
+      items: ALL_BUILTIN_REPERTOIRE_TREES.slice(0, 60),
     });
   });
 

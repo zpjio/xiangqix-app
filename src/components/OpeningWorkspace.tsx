@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import {
   ArrowUpDown,
   Award,
+  BookMarked,
   BookmarkPlus,
   Check,
   ChevronLeft,
@@ -29,11 +30,13 @@ import { queryOpeningBookContinuations } from '../data/openingBook';
 import { ALL_BUILTIN_REPERTOIRE_TREES } from '../data/proRepertoires';
 import { getRankForElo } from '../data/rankSystem';
 import {
+  AccountSessionState,
   Camp,
   EngineEvaluation,
   MistakePuzzleItem,
   MoveRecord,
   Piece,
+  SavedGameItem,
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
@@ -69,6 +72,12 @@ import {
 } from '../utils/xiangqiRules';
 import { AnalysisPanel } from './AnalysisPanel';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
+import {
+  ChessLibraryPanel,
+  LibraryLoadToStudyPayload,
+  LibraryShareTarget,
+  LibrarySourceTab,
+} from './ChessLibraryPanel';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
 import { EvalBar } from './EvalBar';
 import { BottomSheetModal, SegmentedTabs } from './ui';
@@ -94,6 +103,8 @@ export interface StudyLoadPayload {
 interface OpeningWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  accountSession?: AccountSessionState;
+  isOnline?: boolean;
   studyLoad?: StudyLoadPayload | null;
   onConsumeStudyLoad?: () => void;
   onJumpToRepertoire?: (payload: {
@@ -105,13 +116,27 @@ interface OpeningWorkspaceProps {
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
   onSaveGame?: (payload: {
     title: string;
-    source?: 'study' | 'play' | 'studio' | 'import';
+    source?: SavedGameItem['source'];
     baseFen: string;
     movesIccs: string[];
     redName: string;
     blackName: string;
     pgnText?: string;
+    starred?: boolean;
+    cloudCatalogId?: string;
+    category?: SavedGameItem['category'];
+    event?: string;
+    result?: SavedGameItem['result'];
+    folderId?: string;
   }) => void;
+  onToggleStarSavedGame?: (id: string) => void;
+  onRenameSavedGame?: (id: string, title: string) => void;
+  onDeleteSavedGame?: (id: string) => void;
+  onCreateFolder?: (name: string) => void;
+  onDeleteFolder?: (folderId: string) => void;
+  onAssignGameFolder?: (gameId: string, folderId: string | undefined) => void;
+  onTriggerSync?: () => void;
+  onOpenLogin?: () => void;
   onSendToPlay: (payload: {
     baseFen: string;
     movesIccs: string[];
@@ -192,12 +217,22 @@ interface StudyBranch {
 export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   prefs,
   progress,
+  accountSession,
+  isOnline = true,
   studyLoad,
   onConsumeStudyLoad,
   onJumpToRepertoire,
   onOpenRepertoireLibrary,
   onAddMistakes,
   onSaveGame,
+  onToggleStarSavedGame,
+  onRenameSavedGame,
+  onDeleteSavedGame,
+  onCreateFolder,
+  onDeleteFolder,
+  onAssignGameFolder,
+  onTriggerSync,
+  onOpenLogin,
   onSendToPlay,
   onOpenDesktopHandoff,
   onSyncHandoffProvider,
@@ -229,6 +264,11 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const [reviewProgress, setReviewProgress] = useState<{ completed: number; total: number } | null>(null);
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState<boolean>(false);
+  const [libraryModal, setLibraryModal] = useState<{ open: boolean; tab: LibrarySourceTab }>({
+    open: false,
+    tab: 'all',
+  });
+  const [libraryShareTarget, setLibraryShareTarget] = useState<LibraryShareTarget | null>(null);
   const [exportingKillPoster, setExportingKillPoster] = useState<boolean>(false);
   const [mobileSheetMode, setMobileSheetMode] = useState<'none' | 'analysis' | 'more'>('none');
   const [studyDockTab, setStudyDockTab] = useState<'engine' | 'review' | 'book'>('engine');
@@ -332,60 +372,86 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     [activeBranchId, studyTitle, onAddMistakes, showNotice]
   );
 
+  // 统一棋谱载荷还原（用于外部转入、#share= 直链以及顶部棋谱库一键载入）
+  const applyStudyPayload = useCallback(
+    (payload: {
+      baseFen: string;
+      movesIccs: string[];
+      pgnText?: string;
+      currentPly?: number;
+      flipped?: boolean;
+      title?: string;
+      redName?: string;
+      blackName?: string;
+      autoRunReview?: boolean;
+    }) => {
+      const restoredTree = payload.pgnText ? restoreStudyBranchesFromPgn(payload.pgnText) : null;
+      const cleanFen = restoredTree?.baseFen || payload.baseFen || STANDARD_FEN;
+
+      let nextBranches: StudyBranch[];
+      if (restoredTree && restoredTree.branches.length > 0) {
+        nextBranches = restoredTree.branches.map((br) => ({
+          id: br.id,
+          label: br.label,
+          forkPly: br.forkPly,
+          moves: reconstructMovesFromIccs(
+            cleanFen,
+            br.moves.map((m) => m.iccs),
+            br.moves.map((m) => m.comment)
+          ),
+        }));
+      } else {
+        const reconstructed = reconstructMovesFromIccs(cleanFen, payload.movesIccs || []);
+        nextBranches = [{ id: 'main', label: '主变原谱', forkPly: 0, moves: reconstructed }];
+      }
+
+      const mainMoves = nextBranches[0]?.moves || [];
+      const targetPly =
+        typeof payload.currentPly === 'number'
+          ? Math.max(0, Math.min(mainMoves.length, payload.currentPly))
+          : mainMoves.length;
+
+      setBaseFen(cleanFen);
+      setBranches(nextBranches);
+      setActiveBranchId(nextBranches[0]?.id || 'main');
+      setActivePly(targetPly);
+      setFlipped(Boolean(payload.flipped));
+      setStudyTitle(
+        payload.title ||
+          restoredTree?.title ||
+          (mainMoves.length > 0 ? '实战复盘与深度拆解' : '自摆局面拆解')
+      );
+      setRedName(payload.redName || restoredTree?.redName || '红方');
+      setBlackName(payload.blackName || restoredTree?.blackName || '黑方');
+      setSelectedSquare(null);
+      setRetryMistake(null);
+      setCommentEditorOpen(false);
+      setAnalysisEnabled(true);
+
+      if (payload.autoRunReview !== false && mainMoves.length >= 2) {
+        void runFullReview(cleanFen, mainMoves, nextBranches[0]?.id || 'main');
+      }
+    },
+    [runFullReview]
+  );
+
   // 接收来自「实战对弈 / 专项特训 / 局面编辑 / #share= 直链」转入的棋局载荷（支持多分支与批注无损还原）
   const lastStudyLoadIdRef = useRef<number | null>(null);
   useEffect(() => {
     if (!studyLoad || studyLoad.id === lastStudyLoadIdRef.current) return;
     lastStudyLoadIdRef.current = studyLoad.id;
-
-    const restoredTree = studyLoad.pgnText ? restoreStudyBranchesFromPgn(studyLoad.pgnText) : null;
-    const cleanFen = restoredTree?.baseFen || studyLoad.baseFen || STANDARD_FEN;
-
-    let nextBranches: StudyBranch[];
-    if (restoredTree && restoredTree.branches.length > 0) {
-      nextBranches = restoredTree.branches.map((br) => ({
-        id: br.id,
-        label: br.label,
-        forkPly: br.forkPly,
-        moves: reconstructMovesFromIccs(
-          cleanFen,
-          br.moves.map((m) => m.iccs),
-          br.moves.map((m) => m.comment)
-        ),
-      }));
-    } else {
-      const reconstructed = reconstructMovesFromIccs(cleanFen, studyLoad.movesIccs || []);
-      nextBranches = [{ id: 'main', label: '主变原谱', forkPly: 0, moves: reconstructed }];
-    }
-
-    const mainMoves = nextBranches[0]?.moves || [];
-    const targetPly =
-      typeof studyLoad.currentPly === 'number'
-        ? Math.max(0, Math.min(mainMoves.length, studyLoad.currentPly))
-        : mainMoves.length;
-
-    setBaseFen(cleanFen);
-    setBranches(nextBranches);
-    setActiveBranchId(nextBranches[0]?.id || 'main');
-    setActivePly(targetPly);
-    setFlipped(Boolean(studyLoad.flipped));
-    setStudyTitle(
-      studyLoad.title ||
-        restoredTree?.title ||
-        (mainMoves.length > 0 ? '实战复盘与深度拆解' : '自摆局面拆解')
-    );
-    setRedName(studyLoad.redName || restoredTree?.redName || '红方');
-    setBlackName(studyLoad.blackName || restoredTree?.blackName || '黑方');
-    setSelectedSquare(null);
-    setRetryMistake(null);
-    setCommentEditorOpen(false);
-    setAnalysisEnabled(true);
+    applyStudyPayload(studyLoad);
     onConsumeStudyLoad?.();
+  }, [studyLoad, onConsumeStudyLoad, applyStudyPayload]);
 
-    if (studyLoad.autoRunReview !== false && mainMoves.length >= 2) {
-      void runFullReview(cleanFen, mainMoves, nextBranches[0]?.id || 'main');
-    }
-  }, [studyLoad, onConsumeStudyLoad, runFullReview]);
+  const handleLoadFromLibrary = useCallback(
+    (payload: LibraryLoadToStudyPayload) => {
+      applyStudyPayload(payload);
+      setLibraryModal((prev) => ({ ...prev, open: false }));
+      showNotice(`已载入「${payload.title}」`);
+    },
+    [applyStudyPayload, showNotice]
+  );
 
   // 计算当前游标手数对应的盘面、轮走方、子力差与终局状态
   const currentPosition = useMemo(() => {
@@ -977,6 +1043,16 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
+                  onClick={() => setLibraryModal({ open: true, tab: 'all' })}
+                  title="打开棋谱档案库（与桌面端同账号自动同步）"
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <BookMarked className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>棋谱库</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setAnalysisEnabled((v) => !v)}
                   className={`min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                     analysisEnabled ? 'xq-btn-engine-on font-semibold' : 'xq-btn-secondary'
@@ -1008,12 +1084,12 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* 移动端紧凑引擎胜率条（清晰文案「引擎开/引擎关」，点击开关算路） */}
-            <div className="lg:hidden xq-board-stage flex items-center gap-2 min-h-[30px]">
+            {/* 移动端紧凑引擎胜率条 + 顶部一键打开棋谱库 */}
+            <div className="lg:hidden xq-board-stage flex items-center gap-1.5 min-h-[32px]">
               <button
                 type="button"
                 onClick={() => setAnalysisEnabled((v) => !v)}
-                className={`h-[30px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer ${
+                className={`h-[30px] px-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer ${
                   analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
                 }`}
               >
@@ -1021,7 +1097,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 <span>{analysisEnabled ? '引擎开' : '引擎关'}</span>
               </button>
               {analysisEnabled ? (
-                <div className="flex-1 min-w-0 flex items-center gap-2">
+                <div className="flex-1 min-w-0 flex items-center gap-1.5">
                   <span
                     className="text-xs font-bold font-mono-tabular shrink-0"
                     style={{
@@ -1045,15 +1121,23 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       }}
                     />
                   </div>
-                  <span className="text-xs font-mono-tabular xq-text-muted shrink-0">
+                  <span className="text-[11px] font-mono-tabular xq-text-muted shrink-0">
                     红{Math.round(evaluation?.winRateRed ?? 50)}%
                   </span>
                 </div>
               ) : (
-                <span className="text-xs xq-text-muted truncate">
-                  {bookLookup.currentOpening?.name || studyTitle} · 第 {activePly}/{moves.length} 手
+                <span className="flex-1 min-w-0 text-xs xq-text-muted truncate">
+                  {bookLookup.currentOpening?.name || studyTitle} · {activePly}/{moves.length}手
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => setLibraryModal({ open: true, tab: 'all' })}
+                className="h-[30px] px-2 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                <BookMarked className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>棋谱库</span>
+              </button>
             </div>
 
             {/* 单行可横滑着法时间轴（轻高亮当前手，绝不使用实心主色块避免仿按钮误导） */}
@@ -1703,15 +1787,24 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           ? `第 ${openingDeviation.divergePly} 手已脱谱，谱库正着推荐「${openingDeviation.expectedNotation}」。`
                           : '当前盘面已脱离基础定式词典，可切回「算路」结合引擎主变拆解，或前往开局背谱系统训练。'}
                       </span>
-                      {onOpenRepertoireLibrary && (
+                      <div className="flex items-center gap-2 flex-wrap">
                         <button
                           type="button"
-                          onClick={onOpenRepertoireLibrary}
-                          className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
+                          onClick={() => setLibraryModal({ open: true, tab: 'cloud' })}
+                          className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold whitespace-nowrap cursor-pointer"
                         >
-                          去开局背谱
+                          浏览云端谱库
                         </button>
-                      )}
+                        {onOpenRepertoireLibrary && (
+                          <button
+                            type="button"
+                            onClick={onOpenRepertoireLibrary}
+                            className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
+                          >
+                            去开局背谱
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1861,18 +1954,30 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 <span className="text-xs xq-text-secondary">
                   当前盘面已进入中残局自由拆解阶段，可前往「开局背谱」系统训练多分支谱库。
                 </span>
-                {onOpenRepertoireLibrary && (
+                <div className="flex items-center gap-2 flex-wrap justify-center">
                   <button
                     type="button"
                     onClick={() => {
                       setMobileSheetMode('none');
-                      onOpenRepertoireLibrary();
+                      setLibraryModal({ open: true, tab: 'cloud' });
                     }}
                     className="min-h-[42px] px-4 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                   >
-                    去开局背谱
+                    浏览云端谱库
                   </button>
-                )}
+                  {onOpenRepertoireLibrary && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileSheetMode('none');
+                        onOpenRepertoireLibrary();
+                      }}
+                      className="min-h-[42px] px-4 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+                    >
+                      去开局背谱
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -2048,6 +2153,38 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         </div>
       </BottomSheetModal>
 
+      {/* 统一棋谱档案库抽屉（与桌面端同名同分类，同账号自动同步） */}
+      <BottomSheetModal
+        open={libraryModal.open}
+        onClose={() => setLibraryModal((prev) => ({ ...prev, open: false }))}
+        title="棋谱档案库"
+        subtitle="跨端同账号实时同步 · 分类检索与一键载入"
+        closeLabel="关闭棋谱档案库"
+        maxWidthClass="sm:max-w-3xl"
+      >
+        <ChessLibraryPanel
+          variant="drawer"
+          initialTab={libraryModal.tab}
+          progress={progress}
+          accountSession={accountSession}
+          isOnline={isOnline}
+          onLoadToStudy={handleLoadFromLibrary}
+          onSaveGame={(payload) => onSaveGame?.(payload)}
+          onToggleStarSavedGame={onToggleStarSavedGame}
+          onRenameSavedGame={(id, title) => onRenameSavedGame?.(id, title)}
+          onDeleteSavedGame={(id) => onDeleteSavedGame?.(id)}
+          onCreateFolder={onCreateFolder}
+          onDeleteFolder={onDeleteFolder}
+          onAssignGameFolder={onAssignGameFolder}
+          onTriggerSync={onTriggerSync}
+          onOpenLogin={onOpenLogin}
+          onShareGame={(target) => {
+            setLibraryModal((prev) => ({ ...prev, open: false }));
+            setLibraryShareTarget(target);
+          }}
+        />
+      </BottomSheetModal>
+
       {shareOpen && (
         <Suspense fallback={null}>
           <ShareChallengeModal
@@ -2063,6 +2200,25 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             boardMaterial={prefs.boardMaterial}
             rankLabel={getRankForElo(progress.rankProfile.elo).current.name}
             onClose={() => setShareOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {libraryShareTarget && (
+        <Suspense fallback={null}>
+          <ShareChallengeModal
+            open
+            title={libraryShareTarget.title}
+            subtitle={libraryShareTarget.subtitle}
+            fen={libraryShareTarget.fen}
+            movesIccs={libraryShareTarget.movesIccs}
+            redName={libraryShareTarget.redName}
+            blackName={libraryShareTarget.blackName}
+            board={libraryShareTarget.board}
+            boardMaterial={prefs.boardMaterial}
+            rankLabel={getRankForElo(progress.rankProfile.elo).current.name}
+            allowMysteryToggle
+            onClose={() => setLibraryShareTarget(null)}
           />
         </Suspense>
       )}

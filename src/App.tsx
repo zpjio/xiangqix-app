@@ -427,31 +427,97 @@ export default function App() {
   const handleSaveGame = useCallback(
     (payload: {
       title: string;
-      source?: 'study' | 'play' | 'studio' | 'import';
+      source?: SavedGameItem['source'];
       baseFen: string;
       movesIccs: string[];
       redName: string;
       blackName: string;
       pgnText?: string;
+      starred?: boolean;
+      cloudCatalogId?: string;
+      category?: SavedGameItem['category'];
+      event?: string;
+      result?: SavedGameItem['result'];
+      folderId?: string;
     }) => {
+      const now = Date.now();
       const newItem: SavedGameItem = {
-        id: `game-${Date.now()}`,
+        id: `game-${now}`,
         title: payload.title,
         source: payload.source || 'play',
-        createdAt: Date.now(),
+        createdAt: now,
         baseFen: payload.baseFen,
         movesIccs: payload.movesIccs,
         redName: payload.redName,
         blackName: payload.blackName,
         pgnText: payload.pgnText,
+        starred: payload.starred,
+        cloudCatalogId: payload.cloudCatalogId,
+        syncedAt: payload.source === 'desktop' ? now : undefined,
+        category: payload.category,
+        event: payload.event,
+        result: payload.result,
+        folderId: payload.folderId,
       };
-      setProgress((prev) => ({
-        ...prev,
-        savedGames: [newItem, ...prev.savedGames].slice(0, 60),
-      }));
+      setProgress((prev) => {
+        if (
+          payload.cloudCatalogId &&
+          prev.savedGames.some((g) => g.cloudCatalogId === payload.cloudCatalogId)
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          savedGames: [newItem, ...prev.savedGames].slice(0, 80),
+        };
+      });
     },
     []
   );
+
+  const handleToggleStarSavedGame = useCallback((id: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      savedGames: prev.savedGames.map((g) =>
+        g.id === id ? { ...g, starred: !g.starred } : g
+      ),
+    }));
+  }, []);
+
+  const handleCreateArchiveFolder = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setProgress((prev) => {
+      const existing = prev.customArchiveFolders || [];
+      if (existing.some((f) => f.name === trimmed)) return prev;
+      return {
+        ...prev,
+        customArchiveFolders: [
+          ...existing,
+          { id: `fld-${Date.now()}`, name: trimmed, createdAt: Date.now() },
+        ].slice(0, 30),
+      };
+    });
+  }, []);
+
+  const handleDeleteArchiveFolder = useCallback((folderId: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      customArchiveFolders: (prev.customArchiveFolders || []).filter((f) => f.id !== folderId),
+      savedGames: prev.savedGames.map((g) =>
+        g.folderId === folderId ? { ...g, folderId: undefined } : g
+      ),
+    }));
+  }, []);
+
+  const handleAssignGameFolder = useCallback((gameId: string, folderId: string | undefined) => {
+    setProgress((prev) => ({
+      ...prev,
+      savedGames: prev.savedGames.map((g) =>
+        g.id === gameId ? { ...g, folderId } : g
+      ),
+    }));
+  }, []);
 
   const handleDeleteSavedGame = useCallback((id: string) => {
     setProgress((prev) => ({
@@ -1109,12 +1175,22 @@ export default function App() {
             <OpeningWorkspace
               prefs={effectivePrefs}
               progress={progress}
+              accountSession={accountSession}
+              isOnline={isOnline}
               studyLoad={studyLoad}
               onConsumeStudyLoad={handleConsumeStudyLoad}
               onJumpToRepertoire={handleJumpToRepertoire}
               onOpenRepertoireLibrary={() => handleOpenChallengeShortcut('repertoire')}
               onAddMistakes={handleAddMistakes}
               onSaveGame={(p) => handleSaveGame({ ...p, source: p.source || 'study' })}
+              onToggleStarSavedGame={handleToggleStarSavedGame}
+              onRenameSavedGame={handleRenameSavedGame}
+              onDeleteSavedGame={handleDeleteSavedGame}
+              onCreateFolder={handleCreateArchiveFolder}
+              onDeleteFolder={handleDeleteArchiveFolder}
+              onAssignGameFolder={handleAssignGameFolder}
+              onTriggerSync={handleTriggerSync}
+              onOpenLogin={() => setLoginModalOpen(true)}
               onSendToPlay={(p) =>
                 handleRouteToPlay({
                   opponentMode: 'local-pvp',
@@ -1134,6 +1210,8 @@ export default function App() {
             <StudioWorkspace
               prefs={effectivePrefs}
               progress={progress}
+              accountSession={accountSession}
+              isOnline={isOnline}
               quickShortcut={studioShortcut}
               onConsumeQuickShortcut={handleConsumeStudioShortcut}
               onAddMistakes={handleAddMistakes}
@@ -1141,8 +1219,14 @@ export default function App() {
               onTransferToStudy={handleTransferToStudy}
               onSaveToArchive={(p) => handleSaveGame(p)}
               onSaveToRepertoire={handleSaveCustomRepertoire}
+              onToggleStarSavedGame={handleToggleStarSavedGame}
               onRenameSavedGame={handleRenameSavedGame}
               onDeleteSavedGame={handleDeleteSavedGame}
+              onCreateFolder={handleCreateArchiveFolder}
+              onDeleteFolder={handleDeleteArchiveFolder}
+              onAssignGameFolder={handleAssignGameFolder}
+              onTriggerSync={handleTriggerSync}
+              onOpenLogin={() => setLoginModalOpen(true)}
               onOpenDesktopHandoff={setHandoffPayload}
               onSyncHandoffProvider={(getter) => {
                 studioHandoffGetterRef.current = getter;

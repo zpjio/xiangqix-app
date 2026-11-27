@@ -12,21 +12,19 @@ import {
   Copy,
   Eraser,
   FileUp,
-  FolderOpen,
   GitBranch,
   GraduationCap,
   Loader2,
   Monitor,
-  Pencil,
   Play,
   QrCode,
   RotateCcw,
   Swords,
-  Trash2,
 } from 'lucide-react';
 import { getRankForElo } from '../data/rankSystem';
 import { recognizeBoardImageToFen } from '../services/backendApi';
 import {
+  AccountSessionState,
   Camp,
   MistakePuzzleItem,
   ParsedBranchPgnResult,
@@ -59,6 +57,7 @@ import {
   STANDARD_FEN,
   validateSetupPosition,
 } from '../utils/xiangqiRules';
+import { ChessLibraryPanel } from './ChessLibraryPanel';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
 import { BoardActionDock, BoardStageHeader, SegmentedTabs } from './ui';
 import { XiangqiBoard } from './XiangqiBoard';
@@ -71,6 +70,8 @@ const ShareChallengeModal = lazy(loadShareChallengeModal);
 interface StudioWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  accountSession?: AccountSessionState;
+  isOnline?: boolean;
   quickShortcut?: { id: number; target: 'archive' } | null;
   onConsumeQuickShortcut?: () => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
@@ -95,16 +96,28 @@ interface StudioWorkspaceProps {
   }) => void;
   onSaveToArchive: (item: {
     title: string;
-    source: 'studio' | 'import';
+    source?: SavedGameItem['source'];
     baseFen: string;
     movesIccs: string[];
     redName: string;
     blackName: string;
     pgnText?: string;
+    starred?: boolean;
+    cloudCatalogId?: string;
+    category?: SavedGameItem['category'];
+    event?: string;
+    result?: SavedGameItem['result'];
+    folderId?: string;
   }) => void;
   onSaveToRepertoire?: (tree: ProRepertoireTree) => void;
+  onToggleStarSavedGame?: (id: string) => void;
   onRenameSavedGame: (id: string, title: string) => void;
   onDeleteSavedGame: (id: string) => void;
+  onCreateFolder?: (name: string) => void;
+  onDeleteFolder?: (folderId: string) => void;
+  onAssignGameFolder?: (gameId: string, folderId: string | undefined) => void;
+  onTriggerSync?: () => void;
+  onOpenLogin?: () => void;
   onOpenDesktopHandoff?: (payload: DesktopHandoffPayload) => void;
   onSyncHandoffProvider?: (getter: () => DesktopHandoffPayload) => void;
 }
@@ -178,27 +191,26 @@ async function compressBoardImageFile(file: File): Promise<string> {
 export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   prefs,
   progress,
+  accountSession,
+  isOnline = true,
   quickShortcut,
   onConsumeQuickShortcut,
   onSendToPlay,
   onTransferToStudy,
   onSaveToArchive,
   onSaveToRepertoire,
+  onToggleStarSavedGame,
   onRenameSavedGame,
   onDeleteSavedGame,
+  onCreateFolder,
+  onDeleteFolder,
+  onAssignGameFolder,
+  onTriggerSync,
+  onOpenLogin,
   onOpenDesktopHandoff,
   onSyncHandoffProvider,
 }) => {
   const [subTab, setSubTab] = useState<StudioSubTab>('setup');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingTitle, setEditingTitle] = useState('');
-  const [visibleArchiveCount, setVisibleArchiveCount] = useState(12);
-
-  useEffect(() => {
-    if (subTab === 'archive') {
-      setVisibleArchiveCount(12);
-    }
-  }, [subTab]);
 
   useEffect(() => {
     if (!quickShortcut) return;
@@ -828,7 +840,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             items={[
               { id: 'setup', label: '摆局' },
               { id: 'import', label: '导入' },
-              { id: 'archive', label: `收藏(${progress.savedGames.length})` },
+              { id: 'archive', label: '棋谱档案库' },
             ]}
           />
         </div>
@@ -1678,215 +1690,39 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         </div>
       )}
 
-      {/* 子标签 3：我的收藏 */}
+      {/* 子标签 3：统一棋谱档案库（对齐桌面端分类与同账号自动同步） */}
       {subTab === 'archive' && (
-        <div className="flex flex-col gap-3">
-          {progress.savedGames.length === 0 ? (
-            <div
-              className="rounded-2xl border p-8 text-center xq-surface flex flex-col items-center gap-2"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
-              <FolderOpen className="w-8 h-8 xq-text-muted" />
-              <div className="text-sm font-semibold xq-text-primary">暂无收藏棋谱</div>
-              <p className="text-xs xq-text-secondary max-w-sm">
-                您可以在「对弈」中点击存谱，或在「导入 / 导出」解析棋谱后保存至此，随时离线复盘。
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {progress.savedGames.slice(0, visibleArchiveCount).map((item: SavedGameItem) => {
-                const isEditing = editingId === item.id;
-                const handleCopyItemPgn = () => {
-                  if (item.pgnText && item.pgnText.trim().length > 0) {
-                    copyText(`pgn-${item.id}`, item.pgnText.trim());
-                    return;
-                  }
-                  let curBoard = parseFen(item.baseFen).board;
-                  const moveList: { notation: string; iccs: string }[] = [];
-                  for (const iccs of item.movesIccs) {
-                    const c = iccsToCoords(iccs);
-                    if (!c) break;
-                    moveList.push({
-                      notation: formatChineseMove(curBoard, c.fromRow, c.fromCol, c.toRow, c.toCol),
-                      iccs,
-                    });
-                    curBoard = applyMoveOnBoard(curBoard, c.fromRow, c.fromCol, c.toRow, c.toCol).nextBoard;
-                  }
-                  const pgn = exportPgnText({
-                    title: item.title,
-                    redName: item.redName,
-                    blackName: item.blackName,
-                    baseFen: item.baseFen,
-                    moves: moveList,
-                  });
-                  copyText(`pgn-${item.id}`, pgn);
-                };
-
-                const hasSubBranches = Boolean(item.pgnText?.includes('('));
-                const hasMoveComments = Boolean(item.pgnText?.includes('{'));
-
-                return (
-                  <div
-                    key={item.id}
-                    className="xq-card-virtual rounded-2xl border p-4 xq-surface flex flex-col justify-between gap-3"
-                    style={{ borderColor: 'var(--xq-border-subtle)' }}
-                  >
-                    <div>
-                      {isEditing ? (
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={editingTitle}
-                            onChange={(e) => setEditingTitle(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && editingTitle.trim()) {
-                                onRenameSavedGame(item.id, editingTitle.trim());
-                                setEditingId(null);
-                              } else if (e.key === 'Escape') {
-                                setEditingId(null);
-                              }
-                            }}
-                            autoFocus
-                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                            style={{ borderColor: 'var(--xq-border-strong)' }}
-                          />
-                            <button
-                            type="button"
-                            onClick={() => {
-                              if (editingTitle.trim()) {
-                                onRenameSavedGame(item.id, editingTitle.trim());
-                              }
-                              setEditingId(null);
-                            }}
-                            className="min-h-[42px] px-3 rounded-lg xq-btn-primary text-xs font-medium whitespace-nowrap cursor-pointer"
-                          >
-                            保存
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm font-bold font-serif-sc xq-text-primary leading-snug">{item.title}</h3>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingId(item.id);
-                              setEditingTitle(item.title);
-                            }}
-                            aria-label={`重命名 ${item.title}`}
-                            className="min-w-[42px] min-h-[42px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center shrink-0 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                      <div className="text-[11px] xq-text-muted mt-1">
-                        {item.redName} vs {item.blackName} · {item.movesIccs.length} 步
-                        {hasSubBranches ? ' · 含变招分支' : ''}
-                        {hasMoveComments ? ' · 含手记批注' : ''}
-                      </div>
-                      <div className="text-[11px] xq-text-muted mt-0.5 tabular-nums">
-                        {new Date(item.createdAt).toLocaleString('zh-CN', {
-                          month: '2-digit',
-                          day: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onTransferToStudy) {
-                            onTransferToStudy({
-                              baseFen: item.baseFen,
-                              movesIccs: item.movesIccs,
-                              pgnText: item.pgnText,
-                              title: item.title,
-                              redName: item.redName,
-                              blackName: item.blackName,
-                              autoRunReview: item.movesIccs.length >= 2,
-                            });
-                          } else {
-                            onSendToPlay({
-                              baseFen: item.baseFen,
-                              movesIccs: item.movesIccs,
-                              redName: item.redName,
-                              blackName: item.blackName,
-                              enableAnalysis: false,
-                              opponentMode: 'local-pvp',
-                            });
-                          }
-                        }}
-                        className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                      >
-                        <Play className="w-3.5 h-3.5 shrink-0" />
-                        <span>载入拆棋复盘</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCopyItemPgn}
-                        aria-label={`导出 ${item.title} PGN`}
-                        className="min-h-[44px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-                      >
-                        {copiedKey === `pgn-${item.id}` ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
-                            <span>已复制</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>PGN</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShareTarget({
-                            title: item.title,
-                            subtitle: `${item.redName} vs ${item.blackName} · ${item.movesIccs.length} 手`,
-                            fen: item.baseFen,
-                            movesIccs: item.movesIccs.slice(0, 24),
-                            redName: item.redName,
-                            blackName: item.blackName,
-                            board: parseFen(item.baseFen).board,
-                          })
-                        }
-                        aria-label={`生成 ${item.title} 局面二维码`}
-                        className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
-                      >
-                        <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSavedGame(item.id)}
-                        aria-label={`删除 ${item.title}`}
-                        className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" style={{ color: 'var(--xq-eval-red)' }} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {progress.savedGames.length > visibleArchiveCount && (
-            <div className="flex justify-center pt-1">
-              <button
-                type="button"
-                onClick={() => setVisibleArchiveCount((prev) => prev + 18)}
-                className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
-              >
-                展开更多收藏棋谱（剩余 {progress.savedGames.length - visibleArchiveCount} 局）
-              </button>
-            </div>
-          )}
-        </div>
+        <ChessLibraryPanel
+          variant="embedded"
+          initialTab="all"
+          progress={progress}
+          accountSession={accountSession}
+          isOnline={isOnline}
+          onLoadToStudy={(payload) => {
+            if (onTransferToStudy) {
+              onTransferToStudy(payload);
+            } else {
+              onSendToPlay({
+                baseFen: payload.baseFen,
+                movesIccs: payload.movesIccs,
+                redName: payload.redName,
+                blackName: payload.blackName,
+                enableAnalysis: false,
+                opponentMode: 'local-pvp',
+              });
+            }
+          }}
+          onSaveGame={(item) => onSaveToArchive(item)}
+          onToggleStarSavedGame={onToggleStarSavedGame}
+          onRenameSavedGame={onRenameSavedGame}
+          onDeleteSavedGame={onDeleteSavedGame}
+          onCreateFolder={onCreateFolder}
+          onDeleteFolder={onDeleteFolder}
+          onAssignGameFolder={onAssignGameFolder}
+          onTriggerSync={onTriggerSync}
+          onOpenLogin={onOpenLogin}
+          onShareGame={(target) => setShareTarget(target)}
+        />
       )}
 
       {shareTarget && (
