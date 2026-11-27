@@ -9,7 +9,8 @@ export type QuotaFeatureId = 'ai_hint' | 'game_review' | 'puzzle_hint';
 
 export const POINTS_CONFIG = {
   WELCOME_BONUS: 100,
-  CHECKIN_CYCLE_REWARDS: [10, 10, 15, 15, 20, 20, 40] as const, // 第 1~7 天阶梯奖励
+  DAILY_CHECKIN_REWARD: 10,
+  CHECKIN_CYCLE_REWARDS: [10, 10, 10, 10, 10, 10, 10] as const,
   DAILY_FREE_QUOTAS: {
     ai_hint: 2,
     game_review: 1,
@@ -251,25 +252,16 @@ export function getEffectiveConsecutiveDays(wallet: PointsWalletState, dateKey =
 }
 
 export function getNextCheckInReward(wallet: PointsWalletState, dateKey = getLocalDateKey()): {
-  nextCycleDay: number; // 1..7
+  nextCycleDay: number;
   rewardAmount: number;
   alreadyCheckedIn: boolean;
 } {
   const already = isCheckedInToday(wallet, dateKey);
   const currentDays = getEffectiveConsecutiveDays(wallet, dateKey);
-  if (already) {
-    const dayIdx = Math.max(0, Math.min(6, (currentDays - 1 + 7) % 7));
-    return {
-      nextCycleDay: dayIdx + 1,
-      rewardAmount: POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[dayIdx],
-      alreadyCheckedIn: true,
-    };
-  }
-  const nextDay = currentDays >= 7 ? 1 : currentDays + 1;
   return {
-    nextCycleDay: nextDay,
-    rewardAmount: POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[nextDay - 1],
-    alreadyCheckedIn: false,
+    nextCycleDay: already ? Math.max(1, currentDays) : currentDays + 1,
+    rewardAmount: POINTS_CONFIG.DAILY_CHECKIN_REWARD,
+    alreadyCheckedIn: already,
   };
 }
 
@@ -294,8 +286,8 @@ export function performDailyCheckIn(
   }
 
   const prevEffective = getEffectiveConsecutiveDays(wallet, dateKey);
-  const nextDay = prevEffective >= 7 ? 1 : prevEffective + 1;
-  const reward = POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[nextDay - 1];
+  const nextDay = prevEffective + 1;
+  const reward = POINTS_CONFIG.DAILY_CHECKIN_REWARD;
   const nextBalance = wallet.balance + reward;
   const now = Date.now();
   const idemKey = `checkin:${dateKey}`;
@@ -313,7 +305,7 @@ export function performDailyCheckIn(
     id: makeTxId('daily_checkin'),
     type: 'earn',
     action: 'daily_checkin',
-    title: nextDay === 7 ? `第 7 天满签大奖` : `每日签到（连续第 ${nextDay} 天）`,
+    title: nextDay > 1 ? `每日签到（已连签 ${nextDay} 天）` : '每日签到',
     amount: reward,
     balanceAfter: nextBalance,
     createdAt: now,

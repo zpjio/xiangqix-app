@@ -22,7 +22,19 @@ export type PieceCraftStyle = 'boxwood-ebony' | 'ebony-gilt' | 'jade-white';
 export type BoardMaterial = 'xuanpaper' | 'nanmu' | 'qinghua';
 export type MobileTab = 'play' | 'opening' | 'challenge' | 'studio';
 
-export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'master' | 'grandmaster';
+export type DifficultyLevel =
+  | 'am-1'
+  | 'am-2'
+  | 'am-3'
+  | 'am-4'
+  | 'am-5'
+  | 'am-6'
+  | 'am-7'
+  | 'am-8'
+  | 'am-9'
+  | 'pro-1'
+  | 'pro-2'
+  | 'pro-3';
 export type PlayOpponentMode = 'ai' | 'local-pvp';
 export type HandicapMode = 'none' | 'yield-first' | 'left-horse' | 'double-horse';
 export type ClockPresetId = 'none' | 'blitz-5-3' | 'rapid-10-5' | 'classical-20-10';

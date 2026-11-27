@@ -4,7 +4,7 @@
  */
 
 import { lazy, memo, ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Monitor } from 'lucide-react';
+import { Monitor } from 'lucide-react';
 import { DesktopHandoffModal, DesktopHandoffPayload } from './components/DesktopHandoffModal';
 import { NavigationShell } from './components/NavigationShell';
 import type { StudyLoadPayload } from './components/OpeningWorkspace';
@@ -899,12 +899,12 @@ export default function App() {
       movesIccs: [],
       opponentMode: 'ai',
       handicap: 'double-horse',
-      difficulty: 'beginner',
+      difficulty: 'am-1',
       humanCamp: 'red',
       escortMode: true,
       enableBlunderGuard: true,
       redName: '我方（红）',
-      blackName: '初级电脑',
+      blackName: '电脑 · 业余1级',
     });
   }, [handleRouteToPlay]);
 
@@ -912,7 +912,7 @@ export default function App() {
     const curRank = getRankForElo(progressRef.current.rankProfile.elo);
     const isPromotion = Boolean(progressRef.current.rankProfile.promotionReadyTierId);
     const difficulty = (isPromotion && curRank.next ? curRank.next : curRank.current).recommendedDifficulty;
-    const aiName = AI_PROFILE_MAP[difficulty]?.name || '中级';
+    const aiName = AI_PROFILE_MAP[difficulty]?.name || '业余3级';
     handleRouteToPlay({
       baseFen: STANDARD_FEN,
       movesIccs: [],
@@ -1170,24 +1170,8 @@ export default function App() {
         </button>
       );
     }
-    if (activeTab === 'play') {
-      const zen = Boolean(effectivePrefs.zenModeEnabled);
-      return (
-        <button
-          type="button"
-          onClick={() => handleUpdatePrefs({ zenModeEnabled: !zen })}
-          title={zen ? '退出静心对弈模式' : '隐藏辅助提示，专注棋盘'}
-          className={`lg:hidden min-h-[36px] px-2.5 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-            zen ? 'xq-btn-primary' : 'xq-btn-secondary'
-          }`}
-        >
-          {zen ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
-          <span>{zen ? '退出静心' : '静心'}</span>
-        </button>
-      );
-    }
     return null;
-  }, [activeTab, effectivePrefs.zenModeEnabled, handleTriggerTopDesktopHandoff, handleUpdatePrefs]);
+  }, [activeTab, handleTriggerTopDesktopHandoff]);
 
   return (
     <NavigationShell

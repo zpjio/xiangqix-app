@@ -17,9 +17,7 @@ import {
   ImageDown,
   Lightbulb,
   ListOrdered,
-  Maximize2,
   MessageSquareQuote,
-  Minimize2,
   MoreHorizontal,
   Pause,
   Play,
@@ -109,7 +107,6 @@ import { CapturedPiecesBar } from './CapturedPiecesBar';
 import { ChessStyleModal } from './ChessStyleModal';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
 import { BottomSheetModal } from './ui/BottomSheetModal';
-import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
 export interface ExternalLoadPayload {
@@ -240,7 +237,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [activePly, setActivePly] = useState(0);
   const [sandboxBranch, setSandboxBranch] = useState<SandboxBranch | null>(null);
   const [redName, setRedName] = useState('我方（红）');
-  const [blackName, setBlackName] = useState(`电脑 · ${AI_PROFILE_MAP[activeAiDifficulty]?.name ?? '中级'}`);
+  const [blackName, setBlackName] = useState(`电脑 · ${AI_PROFILE_MAP[activeAiDifficulty]?.name ?? '业余3级'}`);
 
   const [selectedSquare, setSelectedSquare] = useState<{ row: number; col: number } | null>(null);
   const [pendingTapTarget, setPendingTapTarget] = useState<{ row: number; col: number } | null>(null);
@@ -351,6 +348,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [setupSheetOpen, setSetupSheetOpen] = useState(false);
+  const [setupDraftMode, setSetupDraftMode] = useState<PlayOpponentMode>('ai');
+  const openSetupSheet = useCallback(() => {
+    setSetupDraftMode(opponentMode);
+    setSetupSheetOpen(true);
+  }, [opponentMode]);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     detail: string;
@@ -867,7 +869,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         setGuardMutedForGame(true);
       }
 
-      const aiLabel = AI_PROFILE_MAP[resolvedDifficulty]?.name ?? '中级';
+      const aiLabel = AI_PROFILE_MAP[resolvedDifficulty]?.name ?? '业余3级';
       if (nextMode === 'ai') {
         const aiTitle = nextPromotion && nextRated
           ? `晋级守关 · ${aiLabel}`
@@ -906,7 +908,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     if (prefs.difficulty !== matchedDifficulty) {
       onUpdatePrefs({ difficulty: matchedDifficulty });
     }
-    const aiTitle = `电脑 · ${AI_PROFILE_MAP[matchedDifficulty]?.name ?? '中级'}`;
+    const aiTitle = `电脑 · ${AI_PROFILE_MAP[matchedDifficulty]?.name ?? '业余3级'}`;
     if (humanCamp === 'red') {
       setBlackName(aiTitle);
     } else {
@@ -929,7 +931,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const isExploringVariation = sandboxBranch !== null || activePly < moves.length;
   const guidedActive = !!guidedReplay?.active;
   const currentGuidedNode = guidedActive ? guidedReplay.nodes[guidedReplay.currentIndex] ?? null : null;
-  const isZenMode = !!prefs.zenModeEnabled;
+  const isZenMode = false;
 
   // 合法落点计算
   const legalTargets = useMemo(() => {
@@ -2563,7 +2565,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       ? '算路'
       : '均势';
 
-    const isClickableAiSeat = opponentMode === 'ai' && !isRatedExam && !isHumanSeat && !isZenMode;
+    const isClickableTopSeat = isTopSeat && !isRatedExam;
     const handicapShortLabel =
       handicap === 'yield-first'
         ? '让先'
@@ -2597,29 +2599,28 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         >
           {isRed ? '帅' : '将'}
         </span>
-        <span className="text-[13px] sm:text-sm font-medium truncate xq-text-primary">{name}</span>
-        {isClickableAiSeat && handicapShortLabel && (
+        <span className="text-[13px] sm:text-sm font-medium truncate xq-text-primary">
+          {opponentMode === 'local-pvp' && isTopSeat ? `${name} · 双人` : name}
+        </span>
+        {isClickableTopSeat && handicapShortLabel && (
           <span className="text-xs font-medium xq-text-muted whitespace-nowrap shrink-0">
             · {handicapShortLabel}
           </span>
-        )}
-        {isClickableAiSeat && (
-          <ChevronRight className="w-3.5 h-3.5 xq-text-muted shrink-0" aria-hidden="true" />
         )}
       </>
     );
 
     return (
       <div className="xq-board-stage flex flex-col gap-1">
-        <div className="px-1 py-0.5 flex items-center justify-between gap-2 min-h-[36px]">
+        <div className="px-1 py-0.5 flex items-center justify-between gap-2 min-h-[40px]">
           <div className="flex items-center gap-2 min-w-0">
-            {isClickableAiSeat ? (
+            {isClickableTopSeat ? (
               <button
                 type="button"
-                onClick={() => setSetupSheetOpen(true)}
-                title="点击调整电脑棋力、让子与对局设定"
-                aria-label={`${name}，点击调整电脑棋力与对局设定`}
-                className="min-h-[40px] -my-1 -ml-1.5 pl-1.5 pr-2 rounded-xl flex items-center gap-2 min-w-0 cursor-pointer hover:bg-[var(--xq-bg-hover)] active:scale-[0.98] transition-[background-color,transform]"
+                onClick={openSetupSheet}
+                title="点击调整电脑棋力、模式、让子与棋钟"
+                aria-label={`${name}，点击打开对局设定`}
+                className="min-h-[40px] -my-1 -ml-1.5 pl-1.5 pr-1.5 rounded-xl flex items-center gap-2 min-w-0 cursor-pointer hover:bg-[var(--xq-bg-hover)] active:scale-[0.98] transition-[background-color,transform]"
               >
                 {seatIdentityContent}
               </button>
@@ -2641,7 +2642,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {showEmbeddedEval && (
               <button
                 type="button"
@@ -2680,6 +2681,28 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {formatClock(clockMs)}
               </span>
             )}
+            {isTopSeat && !isRatedExam && showClock && clockRunning && !endState && (
+              <button
+                type="button"
+                onClick={() => setClockPaused((p) => !p)}
+                aria-label={clockPaused ? '继续计时' : '暂停计时'}
+                title={clockPaused ? '继续计时' : '暂停计时'}
+                className="min-w-[36px] min-h-[36px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer shrink-0"
+              >
+                {clockPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              </button>
+            )}
+            {isTopSeat && !isRatedExam && (
+              <button
+                type="button"
+                onClick={openSetupSheet}
+                title="切换人机/双人、12级电脑棋力、让子与棋钟"
+                className="min-h-[36px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Sliders className="w-3.5 h-3.5 shrink-0" />
+                <span>对局设定</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -2705,17 +2728,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   };
 
   return (
-    <div
-      className={
-        isZenMode
-          ? 'w-full min-w-0 max-w-[580px] mx-auto flex flex-col gap-2'
-          : 'w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start'
-      }
-    >
+    <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
       {/* 左侧主舞台：棋盘中心主义紧凑一屏 */}
       <div className="min-w-0 flex flex-col gap-1 sm:gap-2">
-        {/* 顶部模式与核心开关栏 */}
-        {isRatedExam && !isZenMode ? (
+        {/* 正式评测局状态横幅（仅评测/晋级赛期间显示） */}
+        {isRatedExam && (
           <div
             className="xq-board-stage px-3 py-1.5 rounded-xl border xq-elevated flex items-center justify-between gap-2 text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -2734,87 +2751,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             >
               退出评测
             </button>
-          </div>
-        ) : (
-          <div className="xq-board-stage flex items-center justify-between gap-1.5">
-            {!isZenMode ? (
-              <SegmentedTabs
-                size="sm"
-                ariaLabel="对弈模式切换"
-                value={opponentMode}
-                onChange={(nextMode) => {
-                  if (nextMode === opponentMode) return;
-                  if (nextMode === 'ai') {
-                    requestSafeReset('切换为自由切磋', '当前双人对局尚未结束，切换模式将开启新局。', '确认切换', () => {
-                      setOpponentMode('ai');
-                      startNewGame('ai', humanCamp, handicap, prefs.clockPreset);
-                    });
-                  } else {
-                    requestSafeReset('切换为双人摆盘', '当前实战对局尚未结束，切换模式将开启新局。', '确认切换', () => {
-                      setOpponentMode('local-pvp');
-                      startNewGame('local-pvp', 'red', handicap, prefs.clockPreset);
-                    });
-                  }
-                }}
-                items={[
-                  {
-                    id: 'ai',
-                    label: (
-                      <>
-                        自由<span className="hidden sm:inline">切磋</span>
-                      </>
-                    ),
-                  },
-                  {
-                    id: 'local-pvp',
-                    label: (
-                      <>
-                        双人<span className="hidden sm:inline">摆盘</span>
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            ) : (
-              <div className="text-xs font-serif-sc font-semibold xq-text-secondary">
-                静心模式
-              </div>
-            )}
-
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-              {!isZenMode && prefs.clockPreset !== 'none' && clockRunning && !endState && (
-                <button
-                  type="button"
-                  onClick={() => setClockPaused((p) => !p)}
-                  className="hidden sm:flex min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  {clockPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                  <span>{clockPaused ? '继续' : '暂停'}</span>
-                </button>
-              )}
-              {!isZenMode && (
-                <button
-                  type="button"
-                  onClick={() => setSetupSheetOpen(true)}
-                  title="选择执子、电脑棋力档位、让子与棋钟"
-                  className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Sliders className="w-3.5 h-3.5 shrink-0" />
-                  <span>对局设定</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onUpdatePrefs({ zenModeEnabled: !isZenMode })}
-                className={`hidden lg:flex min-h-[38px] px-2.5 rounded-lg text-xs font-medium items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                  isZenMode ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
-                }`}
-                title="隐藏辅助提示，专注纯棋盘对弈"
-              >
-                {isZenMode ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
-                <span>{isZenMode ? '退出静心' : '静心'}</span>
-              </button>
-            </div>
           </div>
         )}
 
@@ -3660,7 +3596,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       <PlaySetupSheetModal
         open={setupSheetOpen}
         onClose={() => setSetupSheetOpen(false)}
-        opponentMode={opponentMode}
+        opponentMode={setupDraftMode}
         humanCamp={humanCamp}
         handicap={handicap}
         difficulty={activeAiDifficulty}
@@ -3669,6 +3605,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         clockPresetLabels={CLOCK_PRESETS}
         rankProfile={rankProfile}
         currentRankInfo={currentRankInfo}
+        onSelectOpponentMode={setSetupDraftMode}
         onSelectHumanCamp={setHumanCamp}
         onSelectDifficulty={(diff) => {
           setIsPromotionTrial(false);
@@ -3689,6 +3626,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           const recDiff = nextTier.recommendedDifficulty;
           setSetupSheetOpen(false);
           setOpponentMode('ai');
+          setSetupDraftMode('ai');
           setHumanCamp('red');
           setHandicap('none');
           setIsPromotionTrial(true);
@@ -3699,22 +3637,26 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             '开始晋级赛',
             () => {
               setEscortMode(false);
-              startNewGame('ai', 'red', 'none', prefs.clockPreset, recDiff, true, false);
+              startNewGame('ai', 'red', 'none', prefs.clockPreset, recDiff, true, false, true);
             }
           );
         }}
         onApplyAndStart={() => {
           setSetupSheetOpen(false);
+          const targetMode = setupDraftMode;
+          const targetCamp: Camp = targetMode === 'local-pvp' ? 'red' : humanCamp;
           requestSafeReset('应用设置并开新局', '将清空当前棋盘开始新局，确定继续吗？', '开始新局', () => {
-            const keepEscort = opponentMode === 'ai' && handicap === 'double-horse' ? escortMode : false;
+            setOpponentMode(targetMode);
+            const keepEscort = targetMode === 'ai' && handicap === 'double-horse' ? escortMode : false;
             startNewGame(
-              opponentMode,
-              humanCamp,
+              targetMode,
+              targetCamp,
               handicap,
               prefs.clockPreset,
               activeAiDifficulty,
-              isPromotionTrial,
-              keepEscort
+              targetMode === 'ai' ? isPromotionTrial : false,
+              keepEscort,
+              false
             );
           });
         }}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, Trophy } from 'lucide-react';
-import { AI_DIFFICULTY_PROFILES } from '../../data/rankSystem';
+import { AI_DIFFICULTY_PROFILES, AI_PROFILE_MAP } from '../../data/rankSystem';
 import {
   Camp,
   ClockPresetId,
@@ -32,6 +32,7 @@ interface PlaySetupSheetModalProps {
   clockPresetLabels: Record<ClockPresetId, { label: string }>;
   rankProfile: RankProfile;
   currentRankInfo: PlayRankInfo;
+  onSelectOpponentMode: (mode: PlayOpponentMode) => void;
   onSelectHumanCamp: (camp: Camp) => void;
   onSelectDifficulty: (diff: DifficultyLevel) => void;
   onToggleAutoMatchDifficulty: (enabled: boolean) => void;
@@ -53,6 +54,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   clockPresetLabels,
   rankProfile,
   currentRankInfo,
+  onSelectOpponentMode,
   onSelectHumanCamp,
   onSelectDifficulty,
   onToggleAutoMatchDifficulty,
@@ -61,6 +63,8 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   onStartPromotionTrial,
   onApplyAndStart,
 }) => {
+  const activeProfile = AI_PROFILE_MAP[difficulty] ?? AI_DIFFICULTY_PROFILES[2];
+
   return (
     <BottomSheetModal
       open={open}
@@ -115,6 +119,31 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
           )}
         </div>
 
+        {/* 对弈模式：人机对弈 / 双人同屏 */}
+        <div>
+          <div className="text-xs font-semibold xq-text-secondary mb-2">对弈模式</div>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['ai', '人机对弈'],
+                ['local-pvp', '双人同屏'],
+              ] as [PlayOpponentMode, string][]
+            ).map(([modeId, modeLabel]) => (
+              <button
+                key={modeId}
+                type="button"
+                aria-pressed={opponentMode === modeId}
+                onClick={() => onSelectOpponentMode(modeId)}
+                className={`min-h-[44px] rounded-xl text-[13px] cursor-pointer whitespace-nowrap transition-colors ${
+                  opponentMode === modeId ? 'xq-option-selected font-semibold' : 'xq-btn-secondary font-medium'
+                }`}
+              >
+                {modeLabel}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {opponentMode === 'ai' && (
           <>
             <div>
@@ -138,7 +167,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
 
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-semibold xq-text-secondary">电脑棋力</div>
+                <div className="text-xs font-semibold xq-text-secondary">电脑棋力（12级对齐）</div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs xq-text-muted whitespace-nowrap">自动匹配同级</span>
                   <ToggleSwitch
@@ -148,7 +177,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
                 {AI_DIFFICULTY_PROFILES.map((profile) => {
                   const active = difficulty === profile.id;
                   return (
@@ -157,21 +186,26 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                       type="button"
                       aria-pressed={active}
                       onClick={() => onSelectDifficulty(profile.id)}
-                      className={`min-h-[50px] py-2 px-1 rounded-xl text-center cursor-pointer transition-colors ${
+                      className={`min-h-[46px] py-1.5 px-1 rounded-xl text-center cursor-pointer transition-colors ${
                         active ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
                       }`}
                     >
-                      <div className="text-[13px] leading-tight whitespace-nowrap">{profile.name}</div>
+                      <div className="text-[13px] leading-tight whitespace-nowrap">{profile.shortName}</div>
                       <div
-                        className={`text-[11px] mt-0.5 tabular-nums whitespace-nowrap ${
+                        className={`text-[10.5px] mt-0.5 font-mono-tabular whitespace-nowrap ${
                           active ? 'opacity-90' : 'xq-text-muted'
                         }`}
                       >
-                        {profile.rankHint}
+                        {profile.elo}
                       </div>
                     </button>
                   );
                 })}
+              </div>
+              <div className="text-[11.5px] xq-text-muted leading-snug">
+                <span className="font-semibold xq-text-secondary">{activeProfile.name}</span>
+                <span className="mx-1 opacity-50">·</span>
+                <span>{activeProfile.persona}</span>
               </div>
             </div>
           </>

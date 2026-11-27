@@ -96,7 +96,7 @@ export const WEEKLY_LEAGUE_TIERS: WeeklyLeagueTierMeta[] = [
     promoteTopN: 5,
     demoteBottomN: 0,
     minBaseXp: 25,
-    aiSparDifficulty: 'beginner',
+    aiSparDifficulty: 'am-1',
   },
   {
     id: 'silver',
@@ -105,7 +105,7 @@ export const WEEKLY_LEAGUE_TIERS: WeeklyLeagueTierMeta[] = [
     promoteTopN: 5,
     demoteBottomN: 3,
     minBaseXp: 55,
-    aiSparDifficulty: 'intermediate',
+    aiSparDifficulty: 'am-3',
   },
   {
     id: 'gold',
@@ -114,7 +114,7 @@ export const WEEKLY_LEAGUE_TIERS: WeeklyLeagueTierMeta[] = [
     promoteTopN: 5,
     demoteBottomN: 3,
     minBaseXp: 95,
-    aiSparDifficulty: 'advanced',
+    aiSparDifficulty: 'am-6',
   },
   {
     id: 'zitan',
@@ -123,7 +123,7 @@ export const WEEKLY_LEAGUE_TIERS: WeeklyLeagueTierMeta[] = [
     promoteTopN: 4,
     demoteBottomN: 3,
     minBaseXp: 145,
-    aiSparDifficulty: 'master',
+    aiSparDifficulty: 'am-8',
   },
   {
     id: 'grandmaster',
@@ -132,7 +132,7 @@ export const WEEKLY_LEAGUE_TIERS: WeeklyLeagueTierMeta[] = [
     promoteTopN: 3,
     demoteBottomN: 3,
     minBaseXp: 210,
-    aiSparDifficulty: 'grandmaster',
+    aiSparDifficulty: 'pro-2',
   },
 ];
 

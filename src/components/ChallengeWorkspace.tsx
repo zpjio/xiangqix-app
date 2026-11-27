@@ -217,7 +217,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     bestMoveLabel: item.bestMoveLabel,
     principle: item.principle,
     sparringRounds: item.sparringMoves,
-    sparringDifficulty: 'intermediate',
+    sparringDifficulty: 'am-3',
   });
 
   const tacticToTask = (t: (typeof TACTIC_ENCYCLOPEDIA)[number]): MicroPracticeTask => ({
@@ -230,7 +230,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     solutionIccs: t.solutionIccs,
     principle: `${t.mnemonic}（${t.drillHint}）`,
     sparringRounds: 2,
-    sparringDifficulty: 'intermediate',
+    sparringDifficulty: 'am-3',
   });
 
   const endgameToTask = (e: (typeof ENDGAME_THEORY_LIST)[number]): MicroPracticeTask => ({
@@ -243,7 +243,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     solutionIccs: e.openingHintIccs ? [e.openingHintIccs] : [],
     principle: e.keyPrinciple,
     sparringRounds: 3,
-    sparringDifficulty: 'intermediate',
+    sparringDifficulty: 'am-3',
   });
 
   const launchMicroPractice = (tasks: MicroPracticeTask[], startIdx = 0) => {

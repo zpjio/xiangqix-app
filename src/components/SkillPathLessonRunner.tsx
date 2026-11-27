@@ -507,7 +507,7 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
         const fenForAi = serializeFen(nextBoard, oppCamp, 0, nextRound + 1);
         window.setTimeout(async () => {
           try {
-            const aiPick = await engineClient.pickBotMove(fenForAi, 'advanced');
+            const aiPick = await engineClient.pickBotMove(fenForAi, 'am-6');
             const c = aiPick.iccs ? iccsToCoords(aiPick.iccs) : null;
             if (!c) {
               setSparActive(false);
@@ -771,7 +771,7 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
         const fenAfterRed = serializeFen(nextBoard, 'black', 0, nextSteps);
         window.setTimeout(async () => {
           try {
-            const aiPick = await engineClient.pickBotMove(fenAfterRed, 'master');
+            const aiPick = await engineClient.pickBotMove(fenAfterRed, 'am-8');
             const bc = aiPick.iccs ? iccsToCoords(aiPick.iccs) : null;
             if (!bc) {
               markCurrentQuestionSolved(activeQuestion, nextSteps, nextAttempts);
@@ -1337,7 +1337,7 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
                   const fenForAi = serializeFen(board, oppCamp, 0, 1);
                   window.setTimeout(async () => {
                     try {
-                      const aiPick = await engineClient.pickBotMove(fenForAi, 'advanced');
+                      const aiPick = await engineClient.pickBotMove(fenForAi, 'am-6');
                       const c = aiPick.iccs ? iccsToCoords(aiPick.iccs) : null;
                       if (c) {
                         const res = applyMoveOnBoard(board, c.fromRow, c.fromCol, c.toRow, c.toCol);

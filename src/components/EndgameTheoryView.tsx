@@ -199,7 +199,7 @@ export const EndgameTheoryView: React.FC<EndgameTheoryViewProps> = ({
     const timer = window.setTimeout(async () => {
       try {
         const fen = serializeFen(board, 'black', 0, Math.floor(movesIccs.length / 2) + 1);
-        const res = await engineClient.pickBotMove(fen, 'master');
+        const res = await engineClient.pickBotMove(fen, 'am-8');
         if (cancelled) return;
         setIsResponding(false);
         if (res.iccs) {

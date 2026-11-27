@@ -804,6 +804,9 @@ function orderMoves(board: Int8Array, moves: number[], ttMove: number, ply: numb
   }
 }
 
+let activeMaxQDepth = 4;
+let activeBypassTt = false;
+
 function quiescence(board: Int8Array, side: number, alpha: number, beta: number, qDepth: number): number {
   nodeCount++;
   if ((nodeCount & 1023) === 0 && performance.now() > searchDeadline) {
@@ -814,7 +817,7 @@ function quiescence(board: Int8Array, side: number, alpha: number, beta: number,
   const standPat = evaluateBoard(board, side);
   if (standPat >= beta) return beta;
   if (alpha < standPat) alpha = standPat;
-  if (qDepth >= 4) return alpha;
+  if (qDepth >= activeMaxQDepth) return alpha;
 
   const captures = generatePseudoMoves(board, side, true);
   orderMoves(board, captures, 0, 63);
@@ -872,9 +875,9 @@ function alphaBeta(
   }
 
   const isPvNode = beta - alpha > 1;
-  const ttProbe = probeTt(hashHi, hashLo);
+  const ttProbe = activeBypassTt ? { hitSlot: -1, move: 0 } : probeTt(hashHi, hashLo);
   const ttMove = ttProbe.move;
-  if (ttProbe.hitSlot >= 0 && !isPvNode && ttDepth[ttProbe.hitSlot] >= depth) {
+  if (!activeBypassTt && ttProbe.hitSlot >= 0 && !isPvNode && ttDepth[ttProbe.hitSlot] >= depth) {
     const hitIdx = ttProbe.hitSlot;
     const cached = fromTtScore(ttScore[hitIdx], ply);
     const flag = ttFlag[hitIdx];
@@ -884,6 +887,9 @@ function alphaBeta(
   }
 
   if (depth <= 0) {
+    if (activeMaxQDepth <= 0) {
+      return evaluateBoard(board, side);
+    }
     return quiescence(board, side, alpha, beta, 0);
   }
 
@@ -995,7 +1001,9 @@ function alphaBeta(
   }
 
   const outFlag = bestScore <= origAlpha ? 3 : bestScore >= beta ? 2 : 1;
-  storeTt(hashHi, hashLo, depth, ply, bestScore, outFlag, bestMove);
+  if (!activeBypassTt) {
+    storeTt(hashHi, hashLo, depth, ply, bestScore, outFlag, bestMove);
+  }
 
   return bestScore;
 }
@@ -1060,9 +1068,11 @@ function scoreToWinRateRed(scoreCpRed: number): number {
 
 function searchPosition(
   fen: string,
-  options: { maxDepth: number; timeLimitMs: number; multiPv?: number }
+  options: { maxDepth: number; timeLimitMs: number; multiPv?: number; maxQDepth?: number; bypassTt?: boolean }
 ) {
   const t0 = performance.now();
+  activeMaxQDepth = options.maxQDepth ?? 4;
+  activeBypassTt = Boolean(options.bypassTt);
   const { board, side } = parseFenFast(fen);
   const legalMoves = getLegalMovesFast(board, side);
 
@@ -1100,7 +1110,7 @@ function searchPosition(
   }));
 
   const [rootHi, rootLo] = computeHash(board, side);
-  const rootProbe = probeTt(rootHi, rootLo);
+  const rootProbe = activeBypassTt ? { hitSlot: -1, move: 0 } : probeTt(rootHi, rootLo);
 
   for (let depth = 1; depth <= options.maxDepth; depth++) {
     const iterResults: { move: number; scoreSide: number }[] = [];
@@ -1235,11 +1245,74 @@ function searchPosition(
     threatMoveIccs,
     pvs,
     mateIn,
-    rankedMoves: rootResults.slice(0, 6).map((r) => ({
+    rankedMoves: rootResults.slice(0, Math.max(6, multiPv)).map((r) => ({
       iccs: moveToIccs(r.move),
       scoreSide: r.scoreSide,
     })),
   };
+}
+
+interface BotStrengthSpec {
+  maxDepth: number;
+  maxQDepth: number;
+  timeLimitMs: number;
+  multiPv: number;
+  bypassTt: boolean;
+  bookProb: number;
+  bookMaxPly: number;
+  noiseCp: number;
+  blunderChance: number;
+  maxSpreadCp: number;
+}
+
+function getBotStrengthSpec(rawDiff: string): BotStrengthSpec {
+  const normalized =
+    rawDiff === 'beginner' || rawDiff === 'novice'
+      ? 'am-1'
+      : rawDiff === 'intermediate' || rawDiff === 'casual' || rawDiff === 'amateur'
+      ? 'am-3'
+      : rawDiff === 'advanced' || rawDiff === 'club'
+      ? 'am-6'
+      : rawDiff === 'master' || rawDiff === 'provincial'
+      ? 'am-8'
+      : rawDiff === 'grandmaster'
+      ? 'pro-2'
+      : rawDiff === 'god-1'
+      ? 'pro-1'
+      : rawDiff === 'god-2'
+      ? 'pro-2'
+      : rawDiff === 'god-3'
+      ? 'pro-3'
+      : rawDiff;
+
+  switch (normalized) {
+    case 'am-1':
+      return { maxDepth: 1, maxQDepth: 0, timeLimitMs: 45, multiPv: 10, bypassTt: true, bookProb: 0, bookMaxPly: 0, noiseCp: 340, blunderChance: 0.22, maxSpreadCp: 480 };
+    case 'am-2':
+      return { maxDepth: 1, maxQDepth: 0, timeLimitMs: 60, multiPv: 8, bypassTt: true, bookProb: 0, bookMaxPly: 0, noiseCp: 220, blunderChance: 0.14, maxSpreadCp: 340 };
+    case 'am-3':
+      return { maxDepth: 1, maxQDepth: 1, timeLimitMs: 80, multiPv: 6, bypassTt: true, bookProb: 0, bookMaxPly: 0, noiseCp: 145, blunderChance: 0.08, maxSpreadCp: 220 };
+    case 'am-4':
+      return { maxDepth: 2, maxQDepth: 1, timeLimitMs: 115, multiPv: 5, bypassTt: true, bookProb: 0.25, bookMaxPly: 2, noiseCp: 110, blunderChance: 0.05, maxSpreadCp: 165 };
+    case 'am-5':
+      return { maxDepth: 2, maxQDepth: 2, timeLimitMs: 155, multiPv: 4, bypassTt: true, bookProb: 0.55, bookMaxPly: 4, noiseCp: 78, blunderChance: 0.02, maxSpreadCp: 115 };
+    case 'am-6':
+      return { maxDepth: 3, maxQDepth: 2, timeLimitMs: 220, multiPv: 4, bypassTt: false, bookProb: 0.78, bookMaxPly: 6, noiseCp: 50, blunderChance: 0, maxSpreadCp: 75 };
+    case 'am-7':
+      return { maxDepth: 3, maxQDepth: 3, timeLimitMs: 290, multiPv: 3, bypassTt: false, bookProb: 0.9, bookMaxPly: 8, noiseCp: 30, blunderChance: 0, maxSpreadCp: 45 };
+    case 'am-8':
+      return { maxDepth: 4, maxQDepth: 4, timeLimitMs: 390, multiPv: 3, bypassTt: false, bookProb: 1.0, bookMaxPly: 10, noiseCp: 16, blunderChance: 0, maxSpreadCp: 24 };
+    case 'am-9':
+      return { maxDepth: 4, maxQDepth: 4, timeLimitMs: 490, multiPv: 2, bypassTt: false, bookProb: 1.0, bookMaxPly: 12, noiseCp: 8, blunderChance: 0, maxSpreadCp: 12 };
+    case 'pro-1':
+      return { maxDepth: 5, maxQDepth: 4, timeLimitMs: 610, multiPv: 2, bypassTt: false, bookProb: 1.0, bookMaxPly: 16, noiseCp: 4, blunderChance: 0, maxSpreadCp: 6 };
+    case 'pro-2':
+      return { maxDepth: 5, maxQDepth: 4, timeLimitMs: 780, multiPv: 1, bypassTt: false, bookProb: 1.0, bookMaxPly: 20, noiseCp: 0, blunderChance: 0, maxSpreadCp: 0 };
+    case 'pro-3':
+      return { maxDepth: 6, maxQDepth: 4, timeLimitMs: 1050, multiPv: 1, bypassTt: false, bookProb: 1.0, bookMaxPly: 24, noiseCp: 0, blunderChance: 0, maxSpreadCp: 0 };
+    default:
+      return { maxDepth: 1, maxQDepth: 1, timeLimitMs: 80, multiPv: 6, bypassTt: true, bookProb: 0, bookMaxPly: 0, noiseCp: 145, blunderChance: 0.08, maxSpreadCp: 220 };
+  }
 }
 
 self.onmessage = (e: MessageEvent) => {
@@ -1255,19 +1328,16 @@ self.onmessage = (e: MessageEvent) => {
     self.postMessage({ type: 'analyzeResult', requestId: msg.requestId, result: res });
   } else if (msg.type === 'playMove') {
     const diff = msg.difficulty as string;
+    const spec = getBotStrengthSpec(diff);
     const recentFens: string[] = Array.isArray(msg.recentFens) ? msg.recentFens : [];
 
-    // 优先查紧凑开局库（按棋力决定采用率与覆盖深度）
+    // 优先查紧凑开局库（按 12 级棋力决定采用率与覆盖深度）
     const { board: rootBoardForBook, side: rootSideForBook } = parseFenFast(msg.fen);
     const [bookHi, bookLo] = computeHash(rootBoardForBook, rootSideForBook);
     const bookEntry = BOOK_MAP.get(`${bookHi}:${bookLo}`);
-    if (bookEntry && bookEntry.moves.length > 0) {
+    if (bookEntry && bookEntry.moves.length > 0 && spec.bookProb > 0) {
       const allowBook =
-        diff === 'beginner' || diff === 'novice'
-          ? Math.random() < 0.25
-          : diff === 'intermediate' || diff === 'casual' || diff === 'amateur'
-          ? bookEntry.ply < 4 && Math.random() < 0.72
-          : true;
+        bookEntry.ply < spec.bookMaxPly && (spec.bookProb >= 1 || Math.random() < spec.bookProb);
 
       if (allowBook) {
         const recentKeys = new Set<string>();
@@ -1312,18 +1382,13 @@ self.onmessage = (e: MessageEvent) => {
       }
     }
 
-    const cfg =
-      diff === 'beginner' || diff === 'novice'
-        ? { maxDepth: 2, timeLimitMs: 110 }
-        : diff === 'intermediate' || diff === 'casual' || diff === 'amateur'
-        ? { maxDepth: 3, timeLimitMs: 220 }
-        : diff === 'advanced' || diff === 'club'
-        ? { maxDepth: 4, timeLimitMs: 380 }
-        : diff === 'master' || diff === 'provincial'
-        ? { maxDepth: 5, timeLimitMs: 600 }
-        : { maxDepth: 6, timeLimitMs: 950 };
-
-    const res = searchPosition(msg.fen, { ...cfg, multiPv: 1 });
+    const res = searchPosition(msg.fen, {
+      maxDepth: spec.maxDepth,
+      maxQDepth: spec.maxQDepth,
+      timeLimitMs: spec.timeLimitMs,
+      multiPv: spec.multiPv,
+      bypassTt: spec.bypassTt,
+    });
     let ranked = res.rankedMoves || [];
 
     // 若近期存在重复局面，评估每个候选着法是否会触发长将/循环判负或丢优势和棋
@@ -1372,20 +1437,32 @@ self.onmessage = (e: MessageEvent) => {
 
     let chosenIccs = ranked[0]?.iccs || res.bestMoveIccs;
 
-    if (ranked.length > 1) {
-      const best = ranked[0].scoreSide;
-      if (diff === 'beginner' || diff === 'novice') {
-        const pool = ranked.slice(0, Math.min(5, ranked.length));
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'intermediate' || diff === 'casual' || diff === 'amateur') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 85);
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'advanced' || diff === 'club') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 38);
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'master' || diff === 'provincial') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 12);
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
+    if (ranked.length > 1 && (spec.noiseCp > 0 || spec.maxSpreadCp > 0)) {
+      const bestScore = ranked[0].scoreSide;
+      // 高段位出现绝杀时不失手；低段位在普通局面下引入拟人评估波动与偶发漏着
+      const isForcedMateWin = bestScore >= 24000 && spec.noiseCp <= 120;
+      if (!isForcedMateWin) {
+        if (spec.blunderChance > 0 && ranked.length >= 3 && Math.random() < spec.blunderChance) {
+          const nonSuicide = ranked.filter((r) => r.scoreSide > -20000);
+          const blunderPool = nonSuicide.slice(1, Math.min(nonSuicide.length, Math.max(4, spec.multiPv)));
+          if (blunderPool.length > 0) {
+            chosenIccs = blunderPool[Math.floor(Math.random() * blunderPool.length)].iccs;
+          }
+        } else {
+          const eligible = ranked.filter(
+            (r) => r.scoreSide > -20000 && bestScore - r.scoreSide <= spec.maxSpreadCp
+          );
+          const pool = eligible.length > 0 ? eligible : [ranked[0]];
+          let bestNoisy = -Infinity;
+          for (const item of pool) {
+            const jitter = (Math.random() * 2 - 1) * spec.noiseCp;
+            const noisyScore = item.scoreSide + jitter;
+            if (noisyScore > bestNoisy) {
+              bestNoisy = noisyScore;
+              chosenIccs = item.iccs;
+            }
+          }
+        }
       }
     }
 

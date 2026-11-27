@@ -41,7 +41,6 @@ import {
   getEffectiveConsecutiveDays,
   getNextCheckInReward,
   normalizePointsWallet,
-  POINTS_CONFIG,
 } from '../utils/pointsLedger';
 import { analyzeMistakeWeaknessProfile } from '../utils/tacticalMotifs';
 import { ToggleSwitch } from './ui/ToggleSwitch';
@@ -170,9 +169,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     const res = onCheckIn();
     if (!res.alreadyCheckedIn && res.awarded > 0) {
       setCheckInNotice(
-        res.consecutiveDays === 7
-          ? `满签达成！到账 +${res.awarded} 积分`
-          : `签到成功，到账 +${res.awarded} 积分（连续第 ${res.consecutiveDays} 天）`
+        res.consecutiveDays > 1
+          ? `签到成功，到账 +${res.awarded} 积分（已连签 ${res.consecutiveDays} 天）`
+          : `签到成功，到账 +${res.awarded} 积分`
       );
     }
   };
@@ -277,12 +276,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     endgame: '残局',
   };
 
-  const completedCycleCount = nextCheckIn.alreadyCheckedIn
-    ? Math.max(1, consecutiveDays)
-    : consecutiveDays >= 7
-    ? 0
-    : consecutiveDays;
-
   return (
     <div
       role="dialog"
@@ -323,8 +316,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           </button>
         </div>
 
-        {/* 主体滚动区 */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-4 pb-5 flex flex-col gap-3.5">
+        {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-5 space-y-3.5">
           {/* 1. 顶部身份 + 每日签到集成卡片（单层海拔，细线分隔） */}
           <div
             className="rounded-2xl xq-surface border overflow-hidden"
@@ -448,17 +441,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
             {/* 每日签到领积分区 */}
             <div
-              className="px-3.5 sm:px-4 py-3 border-t flex flex-col gap-2.5"
+              className="px-3.5 sm:px-4 py-3 border-t flex flex-col gap-2"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <div className="flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11.5px] xq-text-muted">
+                  <div className="flex items-center gap-1.5 text-[11.5px] xq-text-muted min-w-0">
                     <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>棋艺积分</span>
-                    <span className="opacity-45">·</span>
-                    <span className="font-mono-tabular">
-                      {consecutiveDays > 0 ? `已连签 ${consecutiveDays} 天` : '连续 7 天领满签大奖'}
+                    <span className="whitespace-nowrap">棋艺积分</span>
+                    <span className="opacity-45 shrink-0">·</span>
+                    <span className="font-mono-tabular truncate">
+                      {consecutiveDays > 0 ? `已连签 ${consecutiveDays} 天` : '每日签到领积分'}
                     </span>
                   </div>
                   <div className="flex items-baseline gap-2 mt-0.5 font-mono-tabular">
@@ -468,7 +461,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     >
                       {wallet.balance}
                     </span>
-                    <span className="text-[11px] xq-text-muted">
+                    <span className="text-[11px] xq-text-muted whitespace-nowrap">
                       累计获得 {wallet.totalEarned}
                     </span>
                   </div>
@@ -492,54 +485,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     <span className="font-mono-tabular">签到 +{nextCheckIn.rewardAmount}</span>
                   </button>
                 )}
-              </div>
-
-              {/* 7 天阶梯签到进度条 */}
-              <div className="grid grid-cols-7 gap-1 font-mono-tabular" aria-label="七日签到进度">
-                {POINTS_CONFIG.CHECKIN_CYCLE_REWARDS.map((amt, idx) => {
-                  const dayNum = idx + 1;
-                  const isDone = dayNum <= completedCycleCount;
-                  const isTodayTarget = !nextCheckIn.alreadyCheckedIn && dayNum === nextCheckIn.nextCycleDay;
-                  return (
-                    <div
-                      key={dayNum}
-                      className="rounded-lg py-1.5 px-0.5 text-center transition-colors"
-                      style={{
-                        backgroundColor: isDone
-                          ? 'var(--xq-bg-hover)'
-                          : isTodayTarget
-                          ? 'var(--xq-selection-bg)'
-                          : 'var(--xq-bg-elevated)',
-                        outline: isTodayTarget ? '1px solid var(--xq-selection-border)' : 'none',
-                      }}
-                    >
-                      <div
-                        className="text-[10px] leading-tight"
-                        style={{
-                          color: isDone
-                            ? 'var(--xq-accent-jade)'
-                            : isTodayTarget
-                            ? 'var(--xq-accent-gold)'
-                            : 'var(--xq-text-muted)',
-                        }}
-                      >
-                        {dayNum === 7 ? '第7天' : `${dayNum}天`}
-                      </div>
-                      <div
-                        className="text-[11px] font-bold mt-0.5 leading-tight flex items-center justify-center"
-                        style={{
-                          color: isDone
-                            ? 'var(--xq-accent-jade)'
-                            : isTodayTarget
-                            ? 'var(--xq-accent-gold)'
-                            : 'var(--xq-text-primary)',
-                        }}
-                      >
-                        {isDone ? <Check className="w-3 h-3" /> : `+${amt}`}
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
 
               {checkInNotice && (

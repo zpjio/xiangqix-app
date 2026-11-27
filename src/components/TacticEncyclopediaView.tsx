@@ -245,7 +245,7 @@ export const TacticEncyclopediaView: React.FC<TacticEncyclopediaViewProps> = ({
           replyIccs = selectedTactic.solutionIccs[idx];
         } else {
           const fen = serializeFen(board, 'black', 0, Math.floor(idx / 2) + 1);
-          const res = await engineClient.pickBotMove(fen, 'master');
+          const res = await engineClient.pickBotMove(fen, 'am-8');
           replyIccs = res.iccs;
         }
         if (cancelled) return;

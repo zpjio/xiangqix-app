@@ -35,7 +35,7 @@ export const DEFAULT_PREFS: UserPreferences = {
   zenModeEnabled: false,
   aiBanterEnabled: false,
   coachPersona: 'off',
-  difficulty: 'intermediate',
+  difficulty: 'am-3',
   autoMatchAiDifficulty: true,
   clockPreset: 'rapid-10-5',
 };
@@ -95,6 +95,7 @@ export function loadPreferences(): UserPreferences {
     return {
       ...DEFAULT_PREFS,
       ...parsed,
+      zenModeEnabled: false,
       difficulty: migrateDifficulty(parsed.difficulty),
     };
   } catch {
