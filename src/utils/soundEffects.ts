@@ -19,119 +19,316 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-let sharedNoiseBuffer: AudioBuffer | null = null;
+type WoodSoundVariant = 'zitan-dense' | 'boxwood-warm' | 'huali-crisp' | 'ebony-deep';
+export type CombatSoundType = 'capture' | 'check' | 'checkmate';
 
-function getWoodNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+const WOOD_VARIANTS: {
+  id: WoodSoundVariant;
+  label: string;
+  pitchMultiplier: number;
+  harmonicRatio: number;
+  noiseFreq: number;
+  noiseQ: number;
+}[] = [
+  {
+    id: 'zitan-dense',
+    label: '小叶紫檀 · 沉穆金石音',
+    pitchMultiplier: 0.94,
+    harmonicRatio: 2.38,
+    noiseFreq: 1650,
+    noiseQ: 4.2,
+  },
+  {
+    id: 'boxwood-warm',
+    label: '温润黄杨 · 醇厚木质音',
+    pitchMultiplier: 1.0,
+    harmonicRatio: 2.12,
+    noiseFreq: 1380,
+    noiseQ: 3.1,
+  },
+  {
+    id: 'huali-crisp',
+    label: '黄花梨木 · 清越激越音',
+    pitchMultiplier: 1.09,
+    harmonicRatio: 2.65,
+    noiseFreq: 2150,
+    noiseQ: 5.0,
+  },
+  {
+    id: 'ebony-deep',
+    label: '千年乌木 · 浑厚低回音',
+    pitchMultiplier: 0.87,
+    harmonicRatio: 1.92,
+    noiseFreq: 1180,
+    noiseQ: 3.6,
+  },
+];
+
+function createSpatialOutput(ctx: AudioContext, col: number, panStrength: number, now: number): AudioNode {
+  const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (panner) {
+    const clampedPan = Math.max(-1, Math.min(1, ((col - 4) / 4) * panStrength));
+    panner.pan.setValueAtTime(clampedPan, now);
+    panner.connect(ctx.destination);
+    return panner;
+  }
+  return ctx.destination;
+}
+
+/** 提子离案时的轻柔木纹微响（与 xiangqix-craft 声学引擎对齐） */
+export function playPieceLiftSound(row = 4.5, col = 4, enabled = true) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
   try {
-    if (!sharedNoiseBuffer || sharedNoiseBuffer.sampleRate !== ctx.sampleRate) {
-      const length = Math.floor(ctx.sampleRate * 0.045);
-      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length * 0.22));
-      }
-      sharedNoiseBuffer = buffer;
-    }
-    return sharedNoiseBuffer;
+    const now = ctx.currentTime;
+    const outputNode = createSpatialOutput(ctx, col, 0.35, now);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const base = 320 + ((Math.abs(row - 4.5) + Math.abs(col - 4)) / 8.5) * 60;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.18, now + 0.032);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(gain);
+    gain.connect(outputNode);
+    osc.start(now);
+    osc.stop(now + 0.038);
   } catch {
-    return null;
+    // Ignore audio context restriction errors
   }
 }
 
+/** 合成空间木纹落子声学效果（支持盘心空腔共鸣 vs 边框刚度、双子交击与立体声像） */
 export function playWoodClackSound(
   row: number,
   col: number,
-  options: { isCapture?: boolean; isCheck?: boolean; enabled?: boolean } = {}
+  options: { isCapture?: boolean; isCheck?: boolean; enabled?: boolean; variant?: WoodSoundVariant } = {}
 ) {
   if (options.enabled === false) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const now = ctx.currentTime;
-  // 计算距盘心 (4.5, 4) 的归一化径向距离
-  const dist = Math.hypot(row - 4.5, col - 4) / 6.02;
-  const baseFreq = 166 + dist * 96; // 盘心 ~166Hz 温润空腔共鸣 -> 边廓 ~262Hz 实木刚音
+  const isCapture = Boolean(options.isCapture);
+  const normRow = (row - 4.5) / 4.5;
+  const normCol = (col - 4) / 4;
+  const normDist = Math.min(1, Math.hypot(normRow, normCol) / Math.SQRT2);
+  const centerProximity = 1 - normDist;
+  const chosenVariant = options.variant
+    ? WOOD_VARIANTS.find((v) => v.id === options.variant) || WOOD_VARIANTS[0]
+    : WOOD_VARIANTS[Math.floor(Math.random() * WOOD_VARIANTS.length)];
 
-  const triggerHit = (startTime: number, freq: number, gainPeak: number, heavy = false) => {
-    // 1. 紫檀/黄杨木纹瞬态敲击噪波层
-    const noiseBuf = getWoodNoiseBuffer(ctx);
-    if (noiseBuf) {
-      const noiseSrc = ctx.createBufferSource();
-      noiseSrc.buffer = noiseBuf;
-      const noiseFilter = ctx.createBiquadFilter();
-      noiseFilter.type = 'bandpass';
-      noiseFilter.frequency.setValueAtTime(heavy ? 1150 : 1480, startTime);
-      noiseFilter.Q.setValueAtTime(1.8, startTime);
+  const microJitter = 0.955 + Math.random() * 0.09;
+  const spatialBaseFreq = 275 - centerProximity * 100;
+  const baseFreq = Math.round(
+    spatialBaseFreq * chosenVariant.pitchMultiplier * microJitter * (isCapture ? 0.92 : 1)
+  );
+  const decaySec = (0.072 + centerProximity * 0.058) * (isCapture ? 1.15 : 1);
+
+  try {
+    const now = ctx.currentTime;
+    const outputNode = createSpatialOutput(ctx, col, 0.55, now);
+
+    const triggerWoodStrike = (
+      startTime: number,
+      freq: number,
+      duration: number,
+      gainPeak: number,
+      stiffnessBoost: number
+    ) => {
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      bodyOsc.type = 'triangle';
+      bodyOsc.frequency.setValueAtTime(freq, startTime);
+      bodyOsc.frequency.exponentialRampToValueAtTime(freq * 0.34, startTime + duration);
+      bodyGain.gain.setValueAtTime(0.001, startTime);
+      bodyGain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.003);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration);
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(outputNode);
+      bodyOsc.start(startTime);
+      bodyOsc.stop(startTime + duration + 0.01);
+
+      const overtoneOsc = ctx.createOscillator();
+      const overtoneGain = ctx.createGain();
+      overtoneOsc.type = 'sine';
+      const overtoneFreq = freq * chosenVariant.harmonicRatio * (1 + stiffnessBoost * 0.15);
+      overtoneOsc.frequency.setValueAtTime(overtoneFreq, startTime);
+      overtoneOsc.frequency.exponentialRampToValueAtTime(overtoneFreq * 0.48, startTime + duration * 0.55);
+      const overtonePeak = gainPeak * (0.28 + stiffnessBoost * 0.32);
+      overtoneGain.gain.setValueAtTime(0.001, startTime);
+      overtoneGain.gain.linearRampToValueAtTime(overtonePeak, startTime + 0.002);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration * 0.55);
+      overtoneOsc.connect(overtoneGain);
+      overtoneGain.connect(outputNode);
+      overtoneOsc.start(startTime);
+      overtoneOsc.stop(startTime + duration * 0.6);
+
+      const bufferSize = Math.floor(ctx.sampleRate * 0.024);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.28));
+      }
+      const noiseSource = ctx.createBufferSource();
+      noiseSource.buffer = noiseBuffer;
+      const bandpass = ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.setValueAtTime(
+        chosenVariant.noiseFreq * (0.9 + stiffnessBoost * 0.35) * microJitter,
+        startTime
+      );
+      bandpass.Q.setValueAtTime(chosenVariant.noiseQ, startTime);
       const noiseGain = ctx.createGain();
-      noiseGain.gain.setValueAtTime(0.001, startTime);
-      noiseGain.gain.linearRampToValueAtTime(heavy ? gainPeak * 0.95 : gainPeak * 0.55, startTime + 0.002);
-      noiseGain.gain.exponentialRampToValueAtTime(0.0008, startTime + (heavy ? 0.036 : 0.024));
-      noiseSrc.connect(noiseFilter);
-      noiseFilter.connect(noiseGain);
-      noiseGain.connect(ctx.destination);
-      noiseSrc.start(startTime);
+      noiseGain.gain.setValueAtTime(gainPeak * (0.42 + stiffnessBoost * 0.25), startTime);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.022);
+      noiseSource.connect(bandpass);
+      bandpass.connect(noiseGain);
+      noiseGain.connect(outputNode);
+      noiseSource.start(startTime);
+    };
+
+    if (isCapture) {
+      triggerWoodStrike(now, baseFreq * 1.48, 0.048, 0.26, 0.85);
+      triggerWoodStrike(now + 0.018, baseFreq, decaySec, 0.38, normDist);
+    } else {
+      triggerWoodStrike(now, baseFreq, decaySec, 0.28, normDist);
     }
 
-    // 2. 棋盘共鸣腔木质基音
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
-
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq * (heavy ? 1.6 : 1.42), startTime);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.68, startTime + (heavy ? 0.075 : 0.062));
-
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(freq * 2.1, startTime);
-    filter.Q.setValueAtTime(2.6, startTime);
-
-    gain.gain.setValueAtTime(0.001, startTime);
-    gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0008, startTime + (heavy ? 0.095 : 0.08));
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(startTime);
-    osc.stop(startTime + 0.1);
-  };
-
-  if (options.isCapture) {
-    // 吃子重手拍棋：双木脆击 + 厚重瞬态
-    triggerHit(now, baseFreq * 1.15, 0.27, true);
-    triggerHit(now + 0.044, baseFreq * 0.88, 0.21, true);
-  } else {
-    triggerHit(now, baseFreq, 0.21, false);
+    if (options.isCheck) {
+      playCombatLayer(ctx, 'check', col);
+    } else if (isCapture) {
+      playCombatLayer(ctx, 'capture', col);
+    }
+  } catch {
+    // Ignore audio context restriction errors
   }
+}
 
-  if (options.isCheck) {
-    // 将军低音铜锣微鸣 + 醒目清音
-    const gong = ctx.createOscillator();
-    const gongGain = ctx.createGain();
-    gong.type = 'triangle';
-    gong.frequency.setValueAtTime(220, now + 0.03);
-    gong.frequency.exponentialRampToValueAtTime(196, now + 0.34);
-    gongGain.gain.setValueAtTime(0.001, now + 0.03);
-    gongGain.gain.linearRampToValueAtTime(0.11, now + 0.045);
-    gongGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
-    gong.connect(gongGain);
-    gongGain.connect(ctx.destination);
-    gong.start(now + 0.03);
-    gong.stop(now + 0.38);
+function playCombatLayer(ctx: AudioContext, type: CombatSoundType, col: number) {
+  const now = ctx.currentTime;
+  const outputNode = createSpatialOutput(ctx, col, 0.42, now);
 
-    const chime = ctx.createOscillator();
-    const chimeGain = ctx.createGain();
-    chime.type = 'sine';
-    chime.frequency.setValueAtTime(660, now + 0.05);
-    chime.frequency.exponentialRampToValueAtTime(880, now + 0.16);
-    chimeGain.gain.setValueAtTime(0.001, now + 0.05);
-    chimeGain.gain.linearRampToValueAtTime(0.09, now + 0.07);
-    chimeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-    chime.connect(chimeGain);
-    chimeGain.connect(ctx.destination);
-    chime.start(now + 0.05);
-    chime.stop(now + 0.3);
+  if (type === 'capture') {
+    const snapOsc = ctx.createOscillator();
+    const snapGain = ctx.createGain();
+    snapOsc.type = 'triangle';
+    snapOsc.frequency.setValueAtTime(1180, now + 0.012);
+    snapOsc.frequency.exponentialRampToValueAtTime(420, now + 0.085);
+    snapGain.gain.setValueAtTime(0.001, now + 0.012);
+    snapGain.gain.linearRampToValueAtTime(0.14, now + 0.016);
+    snapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+    snapOsc.connect(snapGain);
+    snapGain.connect(outputNode);
+    snapOsc.start(now + 0.012);
+    snapOsc.stop(now + 0.095);
+  } else if (type === 'check') {
+    // 将军 · 金石惊弦（紧促拨弦 + 清越铜磬泛音）
+    const pluckOsc = ctx.createOscillator();
+    const pluckGain = ctx.createGain();
+    pluckOsc.type = 'sawtooth';
+    const pluckFilter = ctx.createBiquadFilter();
+    pluckFilter.type = 'lowpass';
+    pluckFilter.frequency.setValueAtTime(2200, now + 0.02);
+    pluckFilter.frequency.exponentialRampToValueAtTime(520, now + 0.45);
+    pluckOsc.frequency.setValueAtTime(311.13, now + 0.02);
+    pluckOsc.frequency.exponentialRampToValueAtTime(293.66, now + 0.09);
+    pluckGain.gain.setValueAtTime(0.001, now + 0.02);
+    pluckGain.gain.linearRampToValueAtTime(0.13, now + 0.026);
+    pluckGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
+    pluckOsc.connect(pluckFilter);
+    pluckFilter.connect(pluckGain);
+    pluckGain.connect(outputNode);
+    pluckOsc.start(now + 0.02);
+    pluckOsc.stop(now + 0.5);
+
+    const chimePartials = [
+      { freq: 587.33, peak: 0.14, decay: 0.72 },
+      { freq: 587.33 * 1.498, peak: 0.09, decay: 0.54 },
+      { freq: 587.33 * 2.756, peak: 0.045, decay: 0.34 },
+    ];
+    for (const p of chimePartials) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(p.freq, now + 0.03);
+      gain.gain.setValueAtTime(0.001, now + 0.03);
+      gain.gain.linearRampToValueAtTime(p.peak, now + 0.038);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.03 + p.decay);
+      osc.connect(gain);
+      gain.connect(outputNode);
+      osc.start(now + 0.03);
+      osc.stop(now + 0.05 + p.decay);
+    }
+  } else if (type === 'checkmate') {
+    // 绝杀 · 古锣定鼎（青铜古锣低频金属谐波 + 宫徵庄重和鸣）
+    const gongPartials: { freq: number; peak: number; decay: number; type: OscillatorType }[] = [
+      { freq: 130.81, peak: 0.22, decay: 1.55, type: 'sine' },
+      { freq: 196.0, peak: 0.14, decay: 1.32, type: 'triangle' },
+      { freq: 130.81 * 2.14, peak: 0.095, decay: 1.05, type: 'sine' },
+      { freq: 130.81 * 2.91, peak: 0.06, decay: 0.85, type: 'sine' },
+      { freq: 130.81 * 3.74, peak: 0.04, decay: 0.65, type: 'sine' },
+      { freq: 523.25, peak: 0.08, decay: 1.15, type: 'sine' },
+    ];
+    for (const p of gongPartials) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = p.type;
+      osc.frequency.setValueAtTime(p.freq * 1.015, now + 0.025);
+      osc.frequency.exponentialRampToValueAtTime(p.freq, now + 0.16);
+      gain.gain.setValueAtTime(0.001, now + 0.025);
+      gain.gain.linearRampToValueAtTime(p.peak, now + 0.045);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.04 + p.decay);
+      osc.connect(gain);
+      gain.connect(outputNode);
+      osc.start(now + 0.025);
+      osc.stop(now + 0.08 + p.decay);
+    }
+
+    const washLen = Math.floor(ctx.sampleRate * 0.45);
+    const washBuf = ctx.createBuffer(1, washLen, ctx.sampleRate);
+    const washData = washBuf.getChannelData(0);
+    for (let i = 0; i < washLen; i++) {
+      washData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (washLen * 0.34));
+    }
+    const washSrc = ctx.createBufferSource();
+    washSrc.buffer = washBuf;
+    const washFilter = ctx.createBiquadFilter();
+    washFilter.type = 'bandpass';
+    washFilter.frequency.setValueAtTime(840, now + 0.03);
+    washFilter.Q.setValueAtTime(2.6, now + 0.03);
+    const washGain = ctx.createGain();
+    washGain.gain.setValueAtTime(0.001, now + 0.03);
+    washGain.gain.linearRampToValueAtTime(0.11, now + 0.06);
+    washGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
+    washSrc.connect(washFilter);
+    washFilter.connect(washGain);
+    washGain.connect(outputNode);
+    washSrc.start(now + 0.03);
+  }
+}
+
+export function playCombatSound(
+  type: CombatSoundType,
+  opts: { row?: number; col?: number; enabled?: boolean } = {}
+) {
+  if (opts.enabled === false) return;
+  const row = opts.row ?? 4.5;
+  const col = opts.col ?? 4;
+  playWoodClackSound(row, col, {
+    isCapture: type === 'capture' || type === 'checkmate',
+    isCheck: false,
+    enabled: true,
+  });
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (type !== 'capture') {
+      playCombatLayer(ctx, type, col);
+    }
+  } catch {
+    // Ignore
   }
 }
 
@@ -217,65 +414,14 @@ export function playClockWarningTickSound(enabled = true) {
   osc.stop(now + 0.05);
 }
 
-export function playCheckmateFanfareSound(enabled = true) {
+export function playCheckmateFanfareSound(enabled = true, col = 4) {
   if (!enabled) return;
   const ctx = getAudioContext();
   if (!ctx) return;
-
-  const now = ctx.currentTime;
-
-  // 1. 沉重战鼓与震盘低音冲击
-  const drumOsc = ctx.createOscillator();
-  const drumGain = ctx.createGain();
-  drumOsc.type = 'triangle';
-  drumOsc.frequency.setValueAtTime(126, now);
-  drumOsc.frequency.exponentialRampToValueAtTime(42, now + 0.34);
-  drumGain.gain.setValueAtTime(0.001, now);
-  drumGain.gain.linearRampToValueAtTime(0.32, now + 0.012);
-  drumGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.42);
-  drumOsc.connect(drumGain);
-  drumGain.connect(ctx.destination);
-  drumOsc.start(now);
-  drumOsc.stop(now + 0.44);
-
-  // 2. 飞白剑气扫掠余韵
-  const slashOsc = ctx.createOscillator();
-  const slashGain = ctx.createGain();
-  const slashFilter = ctx.createBiquadFilter();
-  slashOsc.type = 'sawtooth';
-  slashOsc.frequency.setValueAtTime(420, now + 0.04);
-  slashOsc.frequency.exponentialRampToValueAtTime(1280, now + 0.19);
-  slashFilter.type = 'bandpass';
-  slashFilter.frequency.setValueAtTime(980, now + 0.04);
-  slashFilter.Q.setValueAtTime(3.2, now + 0.04);
-  slashGain.gain.setValueAtTime(0.001, now + 0.04);
-  slashGain.gain.linearRampToValueAtTime(0.08, now + 0.08);
-  slashGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.25);
-  slashOsc.connect(slashFilter);
-  slashFilter.connect(slashGain);
-  slashGain.connect(ctx.destination);
-  slashOsc.start(now + 0.04);
-  slashOsc.stop(now + 0.27);
-
-  // 3. 古风五声金石终局凯旋和弦 (C5 - G5 - C6 - E6)
-  const notes = [
-    { freq: 523.25, delay: 0.14, peak: 0.11, dur: 0.52 },
-    { freq: 783.99, delay: 0.21, peak: 0.1, dur: 0.56 },
-    { freq: 1046.5, delay: 0.29, peak: 0.12, dur: 0.72 },
-    { freq: 1318.5, delay: 0.37, peak: 0.085, dur: 0.78 },
-  ];
-  for (const n of notes) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(n.freq, now + n.delay);
-    gain.gain.setValueAtTime(0.001, now + n.delay);
-    gain.gain.linearRampToValueAtTime(n.peak, now + n.delay + 0.018);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + n.delay + n.dur);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + n.delay);
-    osc.stop(now + n.delay + n.dur + 0.02);
+  try {
+    playCombatLayer(ctx, 'checkmate', col);
+  } catch {
+    // Ignore
   }
 }
 

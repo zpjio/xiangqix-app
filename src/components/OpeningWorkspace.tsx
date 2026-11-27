@@ -1282,6 +1282,10 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             <XiangqiBoard
               board={currentPosition.board}
               flipped={flipped}
+              themeId={prefs.boardThemeId}
+              fontScheme={prefs.fontScheme}
+              effectsLevel="light"
+              soundEnabled={prefs.soundEnabled}
               craftStyle={prefs.pieceCraft}
               boardMaterial={prefs.boardMaterial}
               showCoordinates={prefs.showCoordinates}

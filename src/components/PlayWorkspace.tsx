@@ -2811,6 +2811,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <XiangqiBoard
                 board={displayBoard}
                 flipped={flipped}
+                themeId={prefs.boardThemeId}
+                fontScheme={prefs.fontScheme}
+                effectsLevel="full"
+                soundEnabled={prefs.soundEnabled}
                 craftStyle={prefs.pieceCraft}
                 boardMaterial={prefs.boardMaterial}
                 showCoordinates={prefs.showCoordinates}

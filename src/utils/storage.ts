@@ -1,6 +1,7 @@
 import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, NodeMasteryProgress, UserPreferences, UserProgress } from '../types/xiangqi';
 import { DEFAULT_RANK_PROFILE, getRankForElo, normalizeDifficulty } from '../data/rankSystem';
 import { createDefaultHabitState, normalizeHabitState } from '../data/skillPath';
+import { resolveFontScheme, resolveXiangqiThemeId, themeIdToLegacyCraft } from '../data/xiangqiThemes';
 import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
@@ -20,6 +21,8 @@ export const DEFAULT_STYLE_PROFILE: ChessStyleProfile = {
 
 export const DEFAULT_PREFS: UserPreferences = {
   theme: 'dark',
+  boardThemeId: 'xuan-rosewood',
+  fontScheme: 'kaiti-serif',
   pieceCraft: 'boxwood-ebony',
   boardMaterial: 'xuanpaper',
   soundEnabled: true,
@@ -93,9 +96,20 @@ export function loadPreferences(): UserPreferences {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw);
+    const boardThemeId = resolveXiangqiThemeId(
+      parsed.boardThemeId,
+      parsed.boardMaterial,
+      parsed.pieceCraft
+    );
+    const legacyCraft = themeIdToLegacyCraft(boardThemeId);
+    const fontScheme = resolveFontScheme(parsed.fontScheme);
     return {
       ...DEFAULT_PREFS,
       ...parsed,
+      boardThemeId,
+      fontScheme,
+      boardMaterial: legacyCraft.boardMaterial,
+      pieceCraft: legacyCraft.pieceCraft,
       zenModeEnabled: false,
       difficulty: migrateDifficulty(parsed.difficulty),
     };

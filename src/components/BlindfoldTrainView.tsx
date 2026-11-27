@@ -459,6 +459,10 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
         <XiangqiBoard
           board={displayBoard}
           flipped={false}
+          themeId={prefs.boardThemeId}
+          fontScheme={prefs.fontScheme}
+          effectsLevel="full"
+          soundEnabled={prefs.soundEnabled}
           craftStyle={prefs.pieceCraft}
           boardMaterial={prefs.boardMaterial}
           showCoordinates

@@ -19,9 +19,9 @@ export interface ShareCardPayload {
 }
 
 const BOARD_PALETTES: Record<BoardMaterial, { paper1: string; paper2: string; line: string }> = {
-  xuanpaper: { paper1: '#E6D2AB', paper2: '#D5B988', line: '#3C2D20' },
-  nanmu: { paper1: '#DFB06E', paper2: '#C28A48', line: '#2F1D0E' },
-  qinghua: { paper1: '#E3EBE8', paper2: '#CBD9D6', line: '#1E3442' },
+  xuanpaper: { paper1: '#E6D2B0', paper2: '#C8AA7A', line: '#2B221C' },
+  nanmu: { paper1: '#251715', paper2: '#110908', line: '#C8A252' },
+  qinghua: { paper1: '#DCE3DC', paper2: '#B5C3B7', line: '#243028' },
 };
 
 function roundRectPath(

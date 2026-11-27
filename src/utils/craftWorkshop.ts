@@ -17,15 +17,15 @@ export interface CraftPieceOption {
 }
 
 export const CRAFT_BOARD_OPTIONS: readonly CraftBoardOption[] = [
-  { id: 'xuanpaper', label: '温润宣纸', swatch: '#DEC79E', requiredPoints: 0, desc: '熟宣肌理 · 默认解锁' },
-  { id: 'nanmu', label: '金丝楠木', swatch: '#D09B59', requiredPoints: 100, desc: '水波木纹 · 荣誉 100 分' },
-  { id: 'qinghua', label: '青花素笺', swatch: '#D2DFDC', requiredPoints: 150, desc: '青白瓷韵 · 荣誉 150 分' },
+  { id: 'xuanpaper', label: '熟宣紫檀', swatch: '#DBC299', requiredPoints: 0, desc: '陈年熟宣 · 小叶紫檀框' },
+  { id: 'nanmu', label: '宫廷大漆', swatch: '#1A100E', requiredPoints: 0, desc: '黑漆推光 · 赤金描线' },
+  { id: 'qinghua', label: '宋韵汝窑', swatch: '#CBD5CC', requiredPoints: 0, desc: '天青冰裂 · 雅致松烟' },
 ] as const;
 
 export const CRAFT_PIECE_OPTIONS: readonly CraftPieceOption[] = [
-  { id: 'boxwood-ebony', label: '黄杨木雕', requiredPoints: 0, desc: '温润双木 · 默认解锁' },
-  { id: 'ebony-gilt', label: '紫檀阴刻', requiredPoints: 120, desc: '乌木泥金 · 荣誉 120 分' },
-  { id: 'jade-white', label: '羊脂白玉', requiredPoints: 180, desc: '凝脂玉胎 · 荣誉 180 分' },
+  { id: 'boxwood-ebony', label: '黄杨朱砂 · 乌木泥金', requiredPoints: 0, desc: '熟宣紫檀套系' },
+  { id: 'ebony-gilt', label: '双乌木胎 · 银朱泥金', requiredPoints: 0, desc: '宫廷大漆套系' },
+  { id: 'jade-white', label: '羊脂白玉 · 朱墨入骨', requiredPoints: 0, desc: '宋韵汝窑套系' },
 ] as const;
 
 function getEffectiveHonorPoints(wallet?: PointsWalletState | null): number {

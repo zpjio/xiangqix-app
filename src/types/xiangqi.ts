@@ -20,6 +20,9 @@ export interface Piece {
 export type AppTheme = 'eyecare' | 'light' | 'dark';
 export type PieceCraftStyle = 'boxwood-ebony' | 'ebony-gilt' | 'jade-white';
 export type BoardMaterial = 'xuanpaper' | 'nanmu' | 'qinghua';
+export type XiangqiThemeId = 'xuan-rosewood' | 'imperial-lacquer' | 'song-celadon';
+export type XiangqiFontScheme = 'kaiti-serif' | 'calligraphy-brush' | 'seal-script';
+export type BoardEffectsLevel = 'full' | 'light';
 export type MobileTab = 'play' | 'opening' | 'challenge' | 'studio';
 
 export type DifficultyLevel =
@@ -534,6 +537,8 @@ export interface UserProgress {
 
 export interface UserPreferences {
   theme: AppTheme;
+  boardThemeId?: XiangqiThemeId;
+  fontScheme?: XiangqiFontScheme;
   pieceCraft: PieceCraftStyle;
   boardMaterial: BoardMaterial;
   soundEnabled: boolean;

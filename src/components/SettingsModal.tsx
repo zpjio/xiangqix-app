@@ -5,8 +5,23 @@ import {
   Settings,
   Volume2,
 } from 'lucide-react';
+import {
+  FONT_SCHEMES,
+  getXiangqiTheme,
+  resolveFontScheme,
+  resolveXiangqiThemeId,
+  themeIdToLegacyCraft,
+  XIANGQI_THEME_LIST,
+} from '../data/xiangqiThemes';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { AppTheme, BoardMaterial, Piece, PieceCraftStyle, UserPreferences, UserProgress } from '../types/xiangqi';
+import {
+  AppTheme,
+  Piece,
+  UserPreferences,
+  UserProgress,
+  XiangqiFontScheme,
+  XiangqiThemeId,
+} from '../types/xiangqi';
 import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '../utils/soundEffects';
 import { DEFAULT_PREFS, ParsedBackupPackage } from '../utils/storage';
 import { BottomSheetModal, SwitchRow } from './ui';
@@ -22,54 +37,6 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-interface CraftSetPreset {
-  id: 'xuanpaper-boxwood' | 'nanmu-ebony' | 'qinghua-jade';
-  label: string;
-  caption: string;
-  boardMaterial: BoardMaterial;
-  pieceCraft: PieceCraftStyle;
-  boardBg: string;
-  boardLine: string;
-  swatchBoard: string;
-  swatchPiece: string;
-}
-
-const CRAFT_SET_PRESETS: CraftSetPreset[] = [
-  {
-    id: 'xuanpaper-boxwood',
-    label: '宣纸黄杨',
-    caption: '熟宣盘 · 双木子',
-    boardMaterial: 'xuanpaper',
-    pieceCraft: 'boxwood-ebony',
-    boardBg: 'linear-gradient(155deg, #E8D5B0 0%, #D9BF8F 100%)',
-    boardLine: 'rgba(60, 45, 32, 0.55)',
-    swatchBoard: '#DEC597',
-    swatchPiece: '#B64134',
-  },
-  {
-    id: 'nanmu-ebony',
-    label: '楠木乌金',
-    caption: '楠木盘 · 乌金子',
-    boardMaterial: 'nanmu',
-    pieceCraft: 'ebony-gilt',
-    boardBg: 'linear-gradient(155deg, #D9A968 0%, #BF8644 100%)',
-    boardLine: 'rgba(54, 34, 18, 0.58)',
-    swatchBoard: '#CC9858',
-    swatchPiece: '#2C2621',
-  },
-  {
-    id: 'qinghua-jade',
-    label: '青花玉瓷',
-    caption: '素瓷盘 · 玉胎子',
-    boardMaterial: 'qinghua',
-    pieceCraft: 'jade-white',
-    boardBg: 'linear-gradient(155deg, #DFE9E6 0%, #C7D7D4 100%)',
-    boardLine: 'rgba(35, 57, 68, 0.52)',
-    swatchBoard: '#D4E1DF',
-    swatchPiece: '#F2EEE4',
-  },
-];
-
 const PREVIEW_PIECES: { id: string; piece: Piece }[] = [
   { id: 'r-gen', piece: { id: 'p-r-g', camp: 'red', type: 'general', row: 9, col: 4 } },
   { id: 'r-can', piece: { id: 'p-r-c', camp: 'red', type: 'cannon', row: 7, col: 1 } },
@@ -81,6 +48,12 @@ const THEMES: { id: AppTheme; label: string; desc: string; bgChip: string; accen
   { id: 'eyecare', label: '温润熟宣', desc: '暖纸柔和', bgChip: '#E7E0CD', accentChip: '#9A6316' },
   { id: 'light', label: '清朗素瓷', desc: '明亮清晰', bgChip: '#F8F9F6', accentChip: '#1D7858' },
 ];
+
+const FONT_PREVIEW_GLYPH_CLASS: Record<XiangqiFontScheme, string> = {
+  'kaiti-serif': 'xq-font-serif font-black',
+  'calligraphy-brush': 'xq-font-calligraphy font-normal',
+  'seal-script': 'xq-font-cursive font-normal',
+};
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
@@ -100,6 +73,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setConfirmReset(false);
     }
   }, [open]);
+
+  const activeThemeId: XiangqiThemeId = resolveXiangqiThemeId(
+    prefs.boardThemeId,
+    prefs.boardMaterial,
+    prefs.pieceCraft
+  );
+  const activeTheme = getXiangqiTheme(activeThemeId);
+  const activeFontScheme: XiangqiFontScheme = resolveFontScheme(prefs.fontScheme);
+
+  const handleSelectThemeSuite = (nextThemeId: XiangqiThemeId) => {
+    const legacy = themeIdToLegacyCraft(nextThemeId);
+    onUpdatePrefs({
+      boardThemeId: nextThemeId,
+      boardMaterial: legacy.boardMaterial,
+      pieceCraft: legacy.pieceCraft,
+    });
+  };
 
   const handleTestVoice = () => {
     const res = testVoiceAnnouncement();
@@ -126,6 +116,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleResetDefaults = () => {
     onUpdatePrefs({
       theme: DEFAULT_PREFS.theme,
+      boardThemeId: DEFAULT_PREFS.boardThemeId,
+      fontScheme: DEFAULT_PREFS.fontScheme,
       boardMaterial: DEFAULT_PREFS.boardMaterial,
       pieceCraft: DEFAULT_PREFS.pieceCraft,
       confirmMove: DEFAULT_PREFS.confirmMove,
@@ -142,12 +134,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setVoiceFeedback(null);
   };
 
-  const activeBoardMat: BoardMaterial = prefs.boardMaterial || 'xuanpaper';
-  const activeCraftSet =
-    CRAFT_SET_PRESETS.find((s) => s.boardMaterial === activeBoardMat && s.pieceCraft === prefs.pieceCraft) ||
-    CRAFT_SET_PRESETS.find((s) => s.boardMaterial === activeBoardMat) ||
-    CRAFT_SET_PRESETS[0];
-
   return (
     <BottomSheetModal
       open={open}
@@ -158,45 +144,137 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       maxWidthClass="sm:max-w-lg"
     >
       <div className="flex flex-col gap-5">
-        {/* 一、外观与精选棋具 */}
+        {/* 一、外观与雅集棋具 */}
         <section className="flex flex-col gap-3.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold xq-text-secondary">外观与棋具</h3>
-            <span className="text-[11px] xq-text-muted">{activeCraftSet.label}</span>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold xq-text-secondary">外观与雅集棋具</h3>
+            <span className="text-[11px] xq-text-muted">
+              {activeTheme.name} · {FONT_SCHEMES.find((f) => f.id === activeFontScheme)?.name}
+            </span>
           </div>
 
-          {/* 实时棋具微缩预览 */}
+          {/* 实时雅集棋具微缩预览（使用与主棋盘完全一致的外框、渐层、线条与字体） */}
           <div
-            className="relative rounded-2xl p-2.5 overflow-hidden border"
-            style={{
-              background: 'var(--xq-frame-zitan-bg)',
-              borderColor: 'var(--xq-frame-inset-gold)',
-            }}
+            className={`relative rounded-xl p-2 overflow-hidden border transition-colors duration-200 ${activeTheme.board.frameClass}`}
             aria-label="当前棋具套装预览"
           >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 left-1 w-2.5 h-2.5 border-t-2 border-l-2 ${activeTheme.board.cornerClass}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 right-1 w-2.5 h-2.5 border-t-2 border-r-2 ${activeTheme.board.cornerClass}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-1 left-1 w-2.5 h-2.5 border-b-2 border-l-2 ${activeTheme.board.cornerClass}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-1 right-1 w-2.5 h-2.5 border-b-2 border-r-2 ${activeTheme.board.cornerClass}`}
+            />
             <div
-              className="relative rounded-xl h-[74px] overflow-hidden flex items-center justify-around px-5"
-              style={{ background: activeCraftSet.boardBg }}
+              className="relative rounded-md h-[76px] overflow-hidden flex items-center justify-around px-5 shadow-inner"
+              style={{
+                background: `radial-gradient(circle at 50% 48%, ${activeTheme.board.surfaceStart} 0%, ${activeTheme.board.surfaceMid} 65%, ${activeTheme.board.surfaceEnd} 100%)`,
+              }}
             >
               <svg
                 className="absolute inset-0 w-full h-full pointer-events-none"
                 preserveAspectRatio="none"
                 aria-hidden="true"
               >
-                <line x1="0" y1="50%" x2="100%" y2="50%" stroke={activeCraftSet.boardLine} strokeWidth="1" />
-                <line x1="20%" y1="0" x2="20%" y2="100%" stroke={activeCraftSet.boardLine} strokeWidth="1" />
-                <line x1="50%" y1="0" x2="50%" y2="100%" stroke={activeCraftSet.boardLine} strokeWidth="1" />
-                <line x1="80%" y1="0" x2="80%" y2="100%" stroke={activeCraftSet.boardLine} strokeWidth="1" />
+                <line x1="0" y1="50%" x2="100%" y2="50%" stroke={activeTheme.board.inkLine} strokeOpacity="0.6" strokeWidth="1.2" />
+                <line x1="20%" y1="0" x2="20%" y2="100%" stroke={activeTheme.board.inkLine} strokeOpacity="0.6" strokeWidth="1.2" />
+                <line x1="50%" y1="0" x2="50%" y2="100%" stroke={activeTheme.board.inkLine} strokeOpacity="0.6" strokeWidth="1.2" />
+                <line x1="80%" y1="0" x2="80%" y2="100%" stroke={activeTheme.board.inkLine} strokeOpacity="0.6" strokeWidth="1.2" />
               </svg>
               {PREVIEW_PIECES.map((entry) => (
-                <div key={entry.id} className="relative z-10 w-12 h-12 xq-piece-shell shrink-0">
+                <div key={entry.id} className="relative z-10 w-12 h-12 shrink-0">
                   <XiangqiPiece
                     piece={entry.piece}
-                    craftStyle={prefs.pieceCraft}
-                    useSharedSymbol={false}
+                    themeId={activeThemeId}
+                    fontScheme={activeFontScheme}
                   />
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* 3 套雅集套系（熟宣紫檀 / 宫廷大漆 / 宋韵汝窑） */}
+          <div>
+            <div className="text-xs font-medium xq-text-muted mb-2">棋具雅集</div>
+            <div className="grid grid-cols-3 gap-2">
+              {XIANGQI_THEME_LIST.map((suite) => {
+                const active = activeThemeId === suite.id;
+                return (
+                  <button
+                    key={suite.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleSelectThemeSuite(suite.id)}
+                    className={`min-h-[60px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                      active ? 'xq-option-selected' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 w-full">
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{suite.name}</span>
+                      <span
+                        className="w-4 h-4 rounded-full border shrink-0 flex items-center justify-center"
+                        style={{
+                          backgroundColor: suite.preview.boardSwatch,
+                          borderColor: active ? 'var(--xq-selection-border)' : suite.preview.frameSwatch,
+                        }}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full border border-black/15"
+                          style={{ backgroundColor: suite.preview.redPieceSwatch }}
+                        />
+                      </span>
+                    </div>
+                    <span className={`text-[10.5px] leading-tight truncate ${active ? 'opacity-85' : 'xq-text-muted'}`}>
+                      {suite.pieceLabel.split(' · ')[0]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3 款离线书法字体（颜楷宋骨 / 行楷飞白 / 古印草意） */}
+          <div>
+            <div className="text-xs font-medium xq-text-muted mb-2">棋子书法</div>
+            <div className="grid grid-cols-3 gap-2">
+              {FONT_SCHEMES.map((font) => {
+                const active = activeFontScheme === font.id;
+                return (
+                  <button
+                    key={font.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdatePrefs({ fontScheme: font.id })}
+                    className={`min-h-[56px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                      active ? 'xq-option-selected' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 w-full">
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{font.name}</span>
+                      <span
+                        className={`text-base leading-none ${FONT_PREVIEW_GLYPH_CLASS[font.id]}`}
+                        style={{ color: active ? 'var(--xq-selection-text)' : 'var(--xq-accent-crimson)' }}
+                        aria-hidden="true"
+                      >
+                        帥
+                      </span>
+                    </div>
+                    <span className={`text-[10.5px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
+                      {font.desc.split(' · ')[0]}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -240,52 +318,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </div>
           </div>
-
-          {/* 3 套固定精选棋具 */}
-          <div>
-            <div className="text-xs font-medium xq-text-muted mb-2">棋具套装</div>
-            <div className="grid grid-cols-3 gap-2">
-              {CRAFT_SET_PRESETS.map((preset) => {
-                const active = activeCraftSet.id === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      onUpdatePrefs({
-                        boardMaterial: preset.boardMaterial,
-                        pieceCraft: preset.pieceCraft,
-                      })
-                    }
-                    className={`min-h-[56px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
-                      active ? 'xq-option-selected' : 'xq-btn-secondary'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 w-full">
-                      <span className="text-[13px] font-semibold whitespace-nowrap">{preset.label}</span>
-                      <span
-                        className="w-4 h-4 rounded-full border shrink-0 flex items-center justify-center"
-                        style={{
-                          backgroundColor: preset.swatchBoard,
-                          borderColor: active ? 'var(--xq-selection-border)' : 'rgba(45,40,33,0.28)',
-                        }}
-                        aria-hidden="true"
-                      >
-                        <span
-                          className="w-2 h-2 rounded-full border border-black/15"
-                          style={{ backgroundColor: preset.swatchPiece }}
-                        />
-                      </span>
-                    </div>
-                    <span className={`text-[11px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
-                      {preset.caption}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </section>
 
         {/* 二、对弈与盘面交互 */}
@@ -320,8 +352,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onChange={(next) => onUpdatePrefs({ showThreatArrow: next })}
             />
             <SwitchRow
-              label="吃子与将军特效"
-              description="吃子水墨笔触与将军提示"
+              label="对弈与特训战局特效"
+              description="吃子朱印、将军微震与落子尘粒（复盘摆局保持轻动效）"
               checked={prefs.inkEffectsEnabled !== false}
               onChange={(next) => onUpdatePrefs({ inkEffectsEnabled: next })}
             />
@@ -336,8 +368,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <SwitchRow
-              label="落子音效"
-              description="真实木石落子声效"
+              label="立体声落子与战局音效"
+              description="空间木纹声像、提子微响及金石战局和鸣"
               checked={prefs.soundEnabled}
               onChange={(next) => onUpdatePrefs({ soundEnabled: next })}
             />

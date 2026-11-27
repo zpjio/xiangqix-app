@@ -915,6 +915,442 @@ html[data-perf-tier="low"] .backdrop-blur-sm {
   animation: toastIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* ==================== xiangqix-craft 离线子集化象棋专用书法字体 ==================== */
+@font-face {
+  font-family: "XiangqiSerifSubset";
+  src: url("./assets/fonts/xiangqi-serif-subset.woff2") format("woff2");
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "XiangqiCalligraphySubset";
+  src: url("./assets/fonts/xiangqi-calligraphy-subset.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "XiangqiCursiveSubset";
+  src: url("./assets/fonts/xiangqi-cursive-subset.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+.xq-font-serif {
+  font-family: "XiangqiSerifSubset", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+}
+
+.xq-font-calligraphy {
+  font-family: "XiangqiCalligraphySubset", "Ma Shan Zheng", "Kaiti SC", "STKaiti", "KaiTi", serif;
+}
+
+.xq-font-cursive {
+  font-family: "XiangqiCursiveSubset", "XiangqiCalligraphySubset", "Kaiti SC", "STKaiti", cursive, serif;
+}
+
+/* ==================== 棋子立体胎骨材质（黄杨 / 乌木 / 羊脂白玉） ==================== */
+.xq-piece-boxwood-red {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #F3DFC1 0%,
+    #DFC196 42%,
+    #C5A06E 78%,
+    #9C784C 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(15, 8, 4, 0.72),
+    0 2px 4px rgba(15, 8, 4, 0.52),
+    inset 0 2px 3px rgba(255, 248, 231, 0.75),
+    inset 0 -3px 5px rgba(92, 60, 28, 0.65);
+}
+
+.xq-piece-ebony-black {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #3D3530 0%,
+    #26201D 45%,
+    #181412 80%,
+    #0E0B0A 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(10, 6, 3, 0.8),
+    0 2px 4px rgba(10, 6, 3, 0.58),
+    inset 0 2px 3px rgba(255, 255, 255, 0.18),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.85);
+}
+
+.xq-piece-ebony-red {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #52201C 0%,
+    #381311 48%,
+    #240A09 82%,
+    #160504 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(10, 6, 3, 0.8),
+    0 2px 4px rgba(10, 6, 3, 0.58),
+    inset 0 2px 3px rgba(255, 200, 180, 0.22),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.85);
+}
+
+.xq-piece-jade-red,
+.xq-piece-jade-black {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #FAF6EE 0%,
+    #ECE4D4 48%,
+    #D6CBB8 84%,
+    #B8AA93 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(20, 14, 8, 0.62),
+    0 2px 4px rgba(20, 14, 8, 0.42),
+    inset 0 2px 4px rgba(255, 255, 255, 0.9),
+    inset 0 -3px 5px rgba(130, 115, 95, 0.5);
+}
+
+/* ==================== 阴刻汉字凹槽光效 ==================== */
+.xq-char-red {
+  color: #A62222;
+  text-shadow:
+    0 1px 0 rgba(255, 245, 225, 0.7),
+    0 -1px 1px rgba(70, 10, 10, 0.65);
+}
+
+.xq-char-gold {
+  color: #DFB654;
+  text-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.85),
+    0 0 6px rgba(212, 175, 55, 0.25);
+}
+
+.xq-char-crimson {
+  color: #E85D4A;
+  text-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.9),
+    0 0 6px rgba(232, 93, 74, 0.3);
+}
+
+.xq-char-ink {
+  color: #1C1917;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75),
+    0 -1px 1px rgba(0, 0, 0, 0.5);
+}
+
+/* ==================== 棋盘外框立体浮雕（三套雅集） ==================== */
+.xq-frame-rosewood {
+  background: linear-gradient(145deg, #362219 0%, #241610 50%, #1B100C 100%);
+  box-shadow:
+    0 20px 42px -12px rgba(0, 0, 0, 0.72),
+    0 6px 16px -4px rgba(0, 0, 0, 0.5),
+    inset 0 1px 2px rgba(212, 175, 55, 0.28),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.xq-frame-lacquer {
+  background: linear-gradient(145deg, #1E110E 0%, #140B09 55%, #0B0605 100%);
+  box-shadow:
+    0 20px 42px -12px rgba(0, 0, 0, 0.8),
+    0 6px 16px -4px rgba(0, 0, 0, 0.6),
+    inset 0 1px 2px rgba(212, 175, 55, 0.35),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.88);
+}
+
+.xq-frame-celadon {
+  background: linear-gradient(145deg, #27332B 0%, #1E2621 55%, #161C18 100%);
+  box-shadow:
+    0 20px 42px -12px rgba(0, 0, 0, 0.68),
+    0 6px 16px -4px rgba(0, 0, 0, 0.48),
+    inset 0 1px 2px rgba(212, 226, 216, 0.24),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.78);
+}
+
+/* ==================== 落子物理碰撞特效（合成层动画） ==================== */
+@keyframes xiangqi-dust-scatter {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(0, 0, 0) scale(0.45) rotate(0deg);
+  }
+  28% {
+    opacity: 0.92;
+    transform: translate3d(calc(var(--tx) * 0.68), calc(var(--ty) * 0.68), 0)
+      scale(var(--scale, 1)) rotate(calc(var(--rot) * 0.6));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx), var(--ty), 0) scale(0.15) rotate(var(--rot));
+  }
+}
+
+@keyframes xiangqi-impact-ring {
+  0% {
+    opacity: 0.82;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes xiangqi-piece-land {
+  0% {
+    transform: translate3d(0, -6px, 0) scale(1.12);
+  }
+  55% {
+    transform: translate3d(0, 1px, 0) scale(0.97);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.xq-animate-dust {
+  animation: xiangqi-dust-scatter var(--dur, 520ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-ring {
+  animation: xiangqi-impact-ring 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-land {
+  animation: xiangqi-piece-land 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+/* ==================== 选中棋子强化悬浮特效（提子离案纵深感） ==================== */
+@keyframes xq-piece-lift-float {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(1.13);
+  }
+  50% {
+    transform: translate3d(0, -13px, 0) scale(1.15);
+  }
+  100% {
+    transform: translate3d(0, -10px, 0) scale(1.13);
+  }
+}
+
+@keyframes xq-selected-shadow-breathe {
+  0%,
+  100% {
+    opacity: 0.64;
+    transform: translate3d(0, 6px, 0) scale(0.94, 0.82);
+  }
+  50% {
+    opacity: 0.48;
+    transform: translate3d(0, 8px, 0) scale(1.04, 0.88);
+  }
+}
+
+@keyframes xq-selected-halo-pulse {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.96);
+  }
+  70% {
+    opacity: 0.16;
+    transform: scale(1.24);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+.xq-piece-selected-float {
+  transform: translate3d(0, -10px, 0) scale(1.13);
+  animation: xq-piece-lift-float 2.1s ease-in-out infinite;
+  box-shadow:
+    0 18px 28px -4px rgba(8, 4, 2, 0.86),
+    0 6px 12px rgba(212, 175, 55, 0.3),
+    inset 0 2px 4px rgba(255, 250, 235, 0.72);
+  will-change: transform;
+}
+
+.xq-piece-selected-shadow {
+  background: radial-gradient(
+    circle,
+    rgba(8, 4, 2, 0.74) 0%,
+    rgba(8, 4, 2, 0.34) 56%,
+    rgba(8, 4, 2, 0) 78%
+  );
+  animation: xq-selected-shadow-breathe 2.1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.xq-piece-selected-halo {
+  animation: xq-selected-halo-pulse 1.65s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+/* ==================== 被将军统帅朱砂呼吸警示环 ==================== */
+@keyframes xq-check-warning-pulse {
+  0%,
+  100% {
+    opacity: 0.92;
+    transform: scale(1.02);
+  }
+  50% {
+    opacity: 0.44;
+    transform: scale(1.16);
+  }
+}
+
+.xq-general-check-ring {
+  animation: xq-check-warning-pulse 1.15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ==================== 战局微震动效（克制雅致，仅合成层 transform） ==================== */
+@keyframes xq-board-shake-check {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-2.5px, 1.5px, 0);
+  }
+  42% {
+    transform: translate3d(2.5px, -1.5px, 0);
+  }
+  66% {
+    transform: translate3d(-1.5px, -1px, 0);
+  }
+  84% {
+    transform: translate3d(1px, 1px, 0);
+  }
+}
+
+@keyframes xq-board-shake-mate {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  16% {
+    transform: translate3d(-4px, 2.5px, 0);
+  }
+  32% {
+    transform: translate3d(4px, -2px, 0);
+  }
+  50% {
+    transform: translate3d(-3px, -1.5px, 0);
+  }
+  68% {
+    transform: translate3d(2.5px, 1.5px, 0);
+  }
+  84% {
+    transform: translate3d(-1px, 0.5px, 0);
+  }
+}
+
+.xq-shake-check {
+  animation: xq-board-shake-check 230ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  will-change: transform;
+}
+
+.xq-shake-checkmate {
+  animation: xq-board-shake-mate 310ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  will-change: transform;
+}
+
+/* ==================== 水墨朱印弹字（吃子 / 将军 / 绝杀） ==================== */
+@keyframes xq-capture-seal-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -25%, 0) scale(1.45) rotate(-8deg);
+  }
+  18% {
+    opacity: 0.98;
+    transform: translate3d(-50%, -68%, 0) scale(1) rotate(-3deg);
+  }
+  72% {
+    opacity: 0.94;
+    transform: translate3d(-50%, -78%, 0) scale(1.02) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -105%, 0) scale(0.92) rotate(0deg);
+  }
+}
+
+@keyframes xq-combat-banner-check {
+  0% {
+    opacity: 0;
+    transform: scale(1.26);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1.01);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes xq-combat-banner-mate {
+  0% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes xq-ink-ripple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+.xq-animate-capture-seal {
+  animation: xq-capture-seal-pop 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-banner-check {
+  animation: xq-combat-banner-check 1350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-banner-mate {
+  animation: xq-combat-banner-mate 2100ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-ink-ripple {
+  animation: xq-ink-ripple 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -922,6 +1358,9 @@ html[data-perf-tier="low"] .backdrop-blur-sm {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .xq-piece-selected-float {
+    transform: translate3d(0, -6px, 0) scale(1.08);
   }
 }
 

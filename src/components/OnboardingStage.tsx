@@ -349,6 +349,10 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
         <XiangqiBoard
           board={board}
           flipped={false}
+          themeId={prefs.boardThemeId}
+          fontScheme={prefs.fontScheme}
+          effectsLevel="full"
+          soundEnabled={prefs.soundEnabled}
           craftStyle={prefs.pieceCraft}
           boardMaterial={prefs.boardMaterial}
           showCoordinates={prefs.showCoordinates}

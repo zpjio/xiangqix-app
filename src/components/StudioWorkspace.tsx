@@ -901,6 +901,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             <XiangqiBoard
               board={setupBoard}
               flipped={flipped}
+              themeId={prefs.boardThemeId}
+              fontScheme={prefs.fontScheme}
+              effectsLevel="light"
+              soundEnabled={prefs.soundEnabled}
               craftStyle={prefs.pieceCraft}
               boardMaterial={prefs.boardMaterial}
               showCoordinates={prefs.showCoordinates}
@@ -1295,6 +1299,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <XiangqiBoard
                   board={studyDisplayBoard}
                   flipped={studyFlipped}
+                  themeId={prefs.boardThemeId}
+                  fontScheme={prefs.fontScheme}
+                  effectsLevel="light"
+                  soundEnabled={prefs.soundEnabled}
                   craftStyle={prefs.pieceCraft}
                   boardMaterial={prefs.boardMaterial}
                   showCoordinates={prefs.showCoordinates}

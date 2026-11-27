@@ -1,205 +1,192 @@
 import React from 'react';
-import { Piece, PieceCraftStyle } from '../types/xiangqi';
-import { PIECE_LABELS } from '../utils/xiangqiRules';
+import {
+  CRAFT_PIECE_LABELS,
+  getXiangqiTheme,
+  resolveFontScheme,
+  resolveXiangqiThemeId,
+} from '../data/xiangqiThemes';
+import { Piece, PieceCraftStyle, XiangqiFontScheme, XiangqiThemeId } from '../types/xiangqi';
 
 interface XiangqiPieceProps {
   piece: Piece;
-  craftStyle: PieceCraftStyle;
+  craftStyle?: PieceCraftStyle;
+  themeId?: XiangqiThemeId;
+  fontScheme?: XiangqiFontScheme;
+  useTraditionalChar?: boolean;
   isSelected?: boolean;
   isLastMove?: boolean;
+  isChecked?: boolean;
   isHinted?: boolean;
-  sizeClass?: string;
+  /** 保留兼容旧调用签名 */
   useSharedSymbol?: boolean;
 }
 
-const OCTAGON_PTS = '50,15 75,25 85,50 75,75 50,85 25,75 15,50 25,25';
+const FONT_CLASS_MAP: Record<XiangqiFontScheme, string> = {
+  'kaiti-serif': 'xq-font-serif font-black',
+  'calligraphy-brush': 'xq-font-calligraphy font-normal',
+  'seal-script': 'xq-font-cursive font-normal',
+};
 
-/**
- * 棋盘共享棋子弦纹 SVG Symbol 定义（挂载于 XiangqiBoard 一次，32 枚棋子通过 <use> 复用，减少 ~70% SVG 节点）
- */
-export const XiangqiPieceSharedDefs: React.FC = React.memo(() => (
-  <svg width="0" height="0" className="absolute pointer-events-none overflow-hidden" aria-hidden="true">
-    <defs>
-      <symbol id="xq-piece-ring-red" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
-        <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="2.4" strokeOpacity="0.88" />
-        <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.6" />
-        <polygon points="50,6 53,10 50,14 47,10" fill="currentColor" fillOpacity="0.72" />
-        <polygon points="50,86 53,90 50,94 47,90" fill="currentColor" fillOpacity="0.72" />
-        <polygon points="6,50 10,47 14,50 10,53" fill="currentColor" fillOpacity="0.72" />
-        <polygon points="86,50 90,47 94,50 90,53" fill="currentColor" fillOpacity="0.72" />
-      </symbol>
-      <symbol id="xq-piece-ring-red-gen" viewBox="0 0 100 100">
-        <use href="#xq-piece-ring-red" />
-        <g stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.65" fill="none">
-          <path d="M27,27 L33,27 M27,27 L27,33" />
-          <path d="M73,27 L67,27 M73,27 L73,33" />
-          <path d="M27,73 L33,73 M27,73 L27,67" />
-          <path d="M73,73 L67,73 M73,73 L73,67" />
-        </g>
-      </symbol>
-      <symbol id="xq-piece-ring-black" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-        <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="2.4" strokeOpacity="0.88" />
-        <polygon points={OCTAGON_PTS} fill="none" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.75" />
-        <rect x="47.5" y="7.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-        <rect x="47.5" y="87.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-        <rect x="7.5" y="47.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-        <rect x="87.5" y="47.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-      </symbol>
-      <symbol id="xq-piece-ring-black-gen" viewBox="0 0 100 100">
-        <use href="#xq-piece-ring-black" />
-        <g stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.7" fill="none">
-          <path d="M30,28 L35,28 M30,28 L30,33" />
-          <path d="M70,28 L65,28 M70,28 L70,33" />
-          <path d="M30,72 L35,72 M30,72 L30,67" />
-          <path d="M70,72 L65,72 M70,72 L70,67" />
-        </g>
-      </symbol>
-    </defs>
-  </svg>
-));
+const BLACK_OCTAGON_POINTS = '50,12 77,23 88,50 77,77 50,88 23,77 12,50 23,23';
+
+/** 保留导出以兼容历史引用 */
+export const XiangqiPieceSharedDefs: React.FC = React.memo(() => null);
 
 export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
   ({
     piece,
     craftStyle,
+    themeId,
+    fontScheme,
+    useTraditionalChar = true,
     isSelected = false,
     isLastMove = false,
+    isChecked = false,
     isHinted = false,
-    sizeClass = 'w-full h-full',
-    useSharedSymbol = false,
   }) => {
+    const resolvedThemeId = resolveXiangqiThemeId(themeId, undefined, craftStyle);
+    const theme = getXiangqiTheme(resolvedThemeId);
+    const resolvedFont = resolveFontScheme(fontScheme);
     const isRed = piece.camp === 'red';
-    const label = PIECE_LABELS[piece.camp][piece.type];
+    const isGeneral = piece.type === 'general';
+    const labelObj = CRAFT_PIECE_LABELS[piece.camp][piece.type];
+    const char = useTraditionalChar ? labelObj.traditional : labelObj.simplified;
 
-    const surfaceClass =
-      craftStyle === 'boxwood-ebony'
-        ? isRed
-          ? 'piece-boxwood-red'
-          : 'piece-ebony-black'
-        : craftStyle === 'ebony-gilt'
-        ? isRed
-          ? 'piece-ebony-red'
-          : 'piece-ebony-black'
-        : 'piece-jade-token';
-
-    const ringColor =
-      craftStyle === 'boxwood-ebony'
-        ? isRed
-          ? 'var(--xq-piece-ring-red)'
-          : 'var(--xq-piece-ring-gold)'
-        : craftStyle === 'ebony-gilt'
-        ? isRed
-          ? 'var(--xq-piece-ring-crimson)'
-          : 'var(--xq-piece-ring-gold)'
-        : isRed
-        ? 'var(--xq-piece-ring-red)'
-        : 'var(--xq-piece-ring-ink)';
-
-    const textColor =
-      craftStyle === 'boxwood-ebony'
-        ? isRed
-          ? 'var(--xq-engraved-red)'
-          : 'var(--xq-engraved-gold)'
-        : craftStyle === 'ebony-gilt'
-        ? isRed
-          ? 'var(--xq-engraved-crimson-gold)'
-          : 'var(--xq-engraved-gold)'
-        : isRed
-        ? 'var(--xq-engraved-red)'
-        : 'var(--xq-engraved-ink)';
-
-    const sharedHref = isRed
-      ? piece.type === 'general'
-        ? '#xq-piece-ring-red-gen'
-        : '#xq-piece-ring-red'
-      : piece.type === 'general'
-      ? '#xq-piece-ring-black-gen'
-      : '#xq-piece-ring-black';
+    const surfaceClass = isRed ? theme.piece.redSurfaceClass : theme.piece.blackSurfaceClass;
+    const charClass = isRed ? theme.piece.redCharClass : theme.piece.blackCharClass;
+    const ringColor = isRed ? theme.piece.redRingColor : theme.piece.blackRingColor;
+    const rimHighlight = isRed ? theme.piece.redRimHighlight : theme.piece.blackRimHighlight;
 
     return (
-      <div
-        className={`relative aspect-square rounded-full select-none flex items-center justify-center transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] xq-piece-shell ${surfaceClass} ${sizeClass} ${
-          isSelected ? '-translate-y-1 scale-[1.09]' : ''
-        }`}
-        style={{
-          boxShadow: isSelected
-            ? '0 0 0 2.5px var(--xq-accent-gold), 0 11px 20px -3px rgba(24, 16, 8, 0.52)'
-            : isHinted
-            ? '0 0 0 2.5px var(--xq-accent-jade), 0 6px 14px -2px rgba(42,112,83,0.45)'
-            : isLastMove
-            ? '0 0 0 1.5px var(--xq-accent-gold), var(--xq-piece-shadow-main)'
-            : undefined,
-        }}
-      >
-        <svg
-          viewBox="0 0 100 100"
-          className="absolute inset-0 w-full h-full pointer-events-none"
-          style={{ color: ringColor }}
-          aria-hidden="true"
+      <div className={`relative w-full h-full flex items-center justify-center ${isSelected ? 'z-30' : 'z-10'}`}>
+        {/* 选中态独立盘面分离投影：停留在原交叉点平面，随棋子悬浮微微呼应 */}
+        {isSelected && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-[4%] rounded-full pointer-events-none xq-piece-selected-shadow"
+          />
+        )}
+
+        {/* 被将军统帅朱砂呼吸警示环 */}
+        {isChecked && !isSelected && (
+          <span
+            aria-hidden="true"
+            className="absolute -inset-1.5 rounded-full border-2 border-[#D9382E] shadow-[0_0_16px_rgba(217,56,46,0.75)] pointer-events-none xq-general-check-ring"
+          />
+        )}
+
+        <div
+          className={`group relative w-full h-full rounded-full select-none flex items-center justify-center transition-transform duration-150 ease-out touch-manipulation ${surfaceClass} ${
+            isSelected
+              ? 'xq-piece-selected-float ring-2 ring-[#E8C55A]'
+              : 'hover:-translate-y-0.5 active:translate-y-0'
+          }`}
+          aria-label={`${isRed ? '红方' : '黑方'}${char}`}
         >
-          {useSharedSymbol ? (
-            <use href={sharedHref} width="100" height="100" />
-          ) : (
+          {/* 选中态外扩鎏金脉冲光晕 */}
+          {isSelected && (
             <>
-              <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
-              <circle cx="50" cy="50" r="44" fill="none" stroke={ringColor} strokeWidth="2.4" strokeOpacity="0.88" />
-              {isRed ? (
-                <>
-                  <circle cx="50" cy="50" r="38" fill="none" stroke={ringColor} strokeWidth="1.2" strokeOpacity="0.6" />
-                  <polygon points="50,6 53,10 50,14 47,10" fill={ringColor} fillOpacity="0.72" />
-                  <polygon points="50,86 53,90 50,94 47,90" fill={ringColor} fillOpacity="0.72" />
-                  <polygon points="6,50 10,47 14,50 10,53" fill={ringColor} fillOpacity="0.72" />
-                  <polygon points="86,50 90,47 94,50 90,53" fill={ringColor} fillOpacity="0.72" />
-                  {piece.type === 'general' && (
-                    <g stroke={ringColor} strokeWidth="1.2" strokeOpacity="0.65" fill="none">
-                      <path d="M27,27 L33,27 M27,27 L27,33" />
-                      <path d="M73,27 L67,27 M73,27 L73,33" />
-                      <path d="M27,73 L33,73 M27,73 L27,67" />
-                      <path d="M73,73 L67,73 M73,73 L73,67" />
-                    </g>
-                  )}
-                </>
-              ) : (
-                <>
-                  <polygon
-                    points={OCTAGON_PTS}
-                    fill="none"
-                    stroke={ringColor}
-                    strokeWidth="1.5"
-                    strokeOpacity="0.75"
-                  />
-                  <rect x="47.5" y="7.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  <rect x="47.5" y="87.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  <rect x="7.5" y="47.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  <rect x="87.5" y="47.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  {piece.type === 'general' && (
-                    <g stroke={ringColor} strokeWidth="1.2" strokeOpacity="0.7" fill="none">
-                      <path d="M30,28 L35,28 M30,28 L30,33" />
-                      <path d="M70,28 L65,28 M70,28 L70,33" />
-                      <path d="M30,72 L35,72 M30,72 L30,67" />
-                      <path d="M70,72 L65,72 M70,72 L70,67" />
-                    </g>
-                  )}
-                </>
-              )}
+              <span
+                className="absolute -inset-1 rounded-full border border-[#F2D272]/85 pointer-events-none xq-piece-selected-halo"
+                aria-hidden="true"
+              />
+              <span
+                className="absolute -inset-0.5 rounded-full border border-[#FFF3C4]/45 pointer-events-none"
+                aria-hidden="true"
+              />
             </>
           )}
-        </svg>
 
-        <span
-          className="relative font-serif-sc font-black leading-none tracking-normal xq-piece-glyph"
-          style={{
-            color: textColor,
-            textShadow:
-              craftStyle === 'ebony-gilt' || (!isRed && craftStyle === 'boxwood-ebony')
-                ? '0 1.2px 1.2px rgba(0,0,0,0.72), 0 -0.5px 0 rgba(255,235,180,0.22)'
-                : '0 1px 0 rgba(255,250,240,0.62), 0 -0.6px 0.8px rgba(80,32,20,0.26)',
-          }}
-        >
-          {label}
-        </span>
+          {/* 教学/提示高亮碧玉光环 */}
+          {isHinted && !isSelected && (
+            <span
+              className="absolute -inset-1 rounded-full border-2 border-[#3E6B52] shadow-[0_0_10px_rgba(62,107,82,0.55)] pointer-events-none"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* 上一手落点微弱鎏金内衬光（主标识由棋盘四隅折角框承担） */}
+          {isLastMove && !isSelected && !isChecked && !isHinted && (
+            <span
+              className="absolute -inset-0.5 rounded-full border border-[#D4AF37]/45 pointer-events-none"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* SVG 阴刻纹饰与离线书法汉字层（100×100 等比坐标系，严格对齐 xiangqix-craft） */}
+          <svg
+            viewBox="0 0 100 100"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          >
+            <circle cx="50" cy="50" r="46.5" fill="none" stroke={rimHighlight} strokeWidth="1" />
+            <circle
+              cx="50"
+              cy="50"
+              r="42"
+              fill="none"
+              stroke={ringColor}
+              strokeWidth="2.2"
+              strokeOpacity="0.88"
+            />
+            {isRed ? (
+              <g>
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="37.2"
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth={isGeneral ? '1.3' : '0.95'}
+                  strokeDasharray={isGeneral ? '5 2.5' : undefined}
+                  strokeOpacity="0.68"
+                />
+                <polygon points="50,5.5 52,8 50,10.5 48,8" fill={ringColor} fillOpacity="0.85" />
+                <polygon points="50,89.5 52,92 50,94.5 48,92" fill={ringColor} fillOpacity="0.85" />
+                <polygon points="5.5,50 8,48 10.5,50 8,52" fill={ringColor} fillOpacity="0.85" />
+                <polygon points="89.5,50 92,48 94.5,50 92,52" fill={ringColor} fillOpacity="0.85" />
+              </g>
+            ) : (
+              <g>
+                <polygon
+                  points={BLACK_OCTAGON_POINTS}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth={isGeneral ? '1.4' : '1.05'}
+                  strokeLinejoin="round"
+                  strokeOpacity="0.72"
+                />
+                <rect x="48.6" y="6.8" width="2.8" height="2.8" fill={ringColor} fillOpacity="0.8" />
+                <rect x="48.6" y="90.4" width="2.8" height="2.8" fill={ringColor} fillOpacity="0.8" />
+                <rect x="6.8" y="48.6" width="2.8" height="2.8" fill={ringColor} fillOpacity="0.8" />
+                <rect x="90.4" y="48.6" width="2.8" height="2.8" fill={ringColor} fillOpacity="0.8" />
+              </g>
+            )}
+            {isGeneral && (
+              <circle
+                cx="50"
+                cy="50"
+                r="31"
+                fill="none"
+                stroke={ringColor}
+                strokeWidth="0.6"
+                strokeDasharray="2 3"
+                strokeOpacity="0.45"
+              />
+            )}
+            <text
+              x="50"
+              y="50"
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize="49"
+              fill="currentColor"
+              className={`select-none pointer-events-none ${FONT_CLASS_MAP[resolvedFont]} ${charClass}`}
+            >
+              {char}
+            </text>
+          </svg>
+        </div>
       </div>
     );
   }

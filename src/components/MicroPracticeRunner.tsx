@@ -497,6 +497,10 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           <XiangqiBoard
             board={board}
             flipped={flipped}
+            themeId={prefs.boardThemeId}
+            fontScheme={prefs.fontScheme}
+            effectsLevel="full"
+            soundEnabled={prefs.soundEnabled}
             craftStyle={prefs.pieceCraft}
             boardMaterial={prefs.boardMaterial}
             showCoordinates={prefs.showCoordinates}

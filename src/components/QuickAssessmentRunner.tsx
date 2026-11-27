@@ -375,6 +375,10 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           <XiangqiBoard
             board={displayBoard}
             flipped={question.camp === 'black'}
+            themeId={prefs.boardThemeId}
+            fontScheme={prefs.fontScheme}
+            effectsLevel="full"
+            soundEnabled={prefs.soundEnabled}
             craftStyle={prefs.pieceCraft}
             boardMaterial={prefs.boardMaterial}
             showCoordinates={prefs.showCoordinates}
