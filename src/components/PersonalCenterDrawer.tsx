@@ -9,14 +9,12 @@ import {
   ChevronRight,
   Cloud,
   CloudOff,
-  HardDriveDownload,
   Laptop,
   LogOut,
   Monitor,
   Pencil,
   RefreshCw,
   ShieldAlert,
-  SlidersHorizontal,
   Smartphone,
   Trash2,
   UserCheck,
@@ -83,7 +81,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onResolveConflict,
   onRemoveDevice,
   onLogout,
-  onOpenSettings,
   onNavigateTab,
   onOpenChallengeShortcut,
   onOpenStudioShortcut,
@@ -173,8 +170,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: CloudOff,
         color: 'var(--xq-text-muted)',
-        title: '本机离线模式',
-        detail: '登录后可自动同步珍藏棋谱、错题档案与棋力段位至桌面端',
+        title: '未登录账号',
+        detail: '登录后可自动同步珍藏棋谱、错题与段位战绩',
         spinning: false,
       };
     }
@@ -182,8 +179,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: RefreshCw,
         color: 'var(--xq-accent-gold)',
-        title: '正在与桌面端云档案校验合并…',
-        detail: '采用增量合并策略，安全对齐本地棋谱与评测记录',
+        title: '正在同步云端记录…',
+        detail: '自动合并你的棋谱、错题与段位战绩',
         spinning: true,
       };
     }
@@ -191,8 +188,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: AlertTriangle,
         color: 'var(--xq-radar-warn)',
-        title: `检测到多端版本差异（来自 ${session.sync.conflict.sourceDeviceName}）`,
-        detail: '远端存在新产生的复盘与对局记录，请在下方确认合并方式',
+        title: `${session.sync.conflict.sourceDeviceName} 有新记录`,
+        detail: '请选择保留双端全部记录，或以另一台设备为准',
         spinning: false,
       };
     }
@@ -200,8 +197,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: CloudOff,
         color: 'var(--xq-accent-amber)',
-        title: `离线暂存 · 待同步变更 ${Math.max(1, session.sync.pendingChangesCount)} 项`,
-        detail: '所有练习与棋谱已安全保存于本机，恢复网络后自动续传',
+        title: `网络离线 · ${Math.max(1, session.sync.pendingChangesCount)} 项待同步`,
+        detail: '记录已保存在本机，联网后自动同步',
         spinning: false,
       };
     }
@@ -209,16 +206,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: CheckCircle2,
         color: 'var(--xq-accent-jade)',
-        title: `已云端备份 · ${formatSyncRelativeTime(session.sync.lastSyncedAt)}`,
-        detail: `已关联 ${session.sync.devices.length} 台终端，桌面端随时可拉取最新档案`,
+        title: `已同步 · ${formatSyncRelativeTime(session.sync.lastSyncedAt)}`,
+        detail: `已关联 ${session.sync.devices.length} 台设备`,
         spinning: false,
       };
     }
     return {
       icon: Cloud,
       color: 'var(--xq-accent-gold)',
-      title: '多端云同步已就绪',
-      detail: '点击下方按钮即可立即触发一次手机与桌面端增量校对',
+      title: '云端同步已就绪',
+      detail: '可随时同步手机与电脑端记录',
       spinning: false,
     };
   };
@@ -227,10 +224,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const SyncIcon = syncSummary.icon;
 
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
-    { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '实战对弈、拆棋复盘与局面编辑自存棋谱' },
-    { label: '错题档案与间隔复习', count: `${digest.mistakeCount} 道`, detail: '实战失着原局、复习盒进度与修补记录' },
-    { label: '棋力段位与评测战绩', count: `${digest.elo} ELO`, detail: '正式评测局等级分、历史峰值与连胜记录' },
-    { label: '专项与开局训练进度', count: `${digest.solvedPuzzlesCount} 题`, detail: '杀法直觉、残局赢棋与开局变例记录' },
+    { label: '珍藏棋谱', count: `${digest.savedGamesCount} 局`, detail: '对局与复盘收藏' },
+    { label: '错题档案', count: `${digest.mistakeCount} 道`, detail: '实战漏着与复习进度' },
+    { label: '段位战绩', count: `${digest.elo} 分`, detail: '棋力分、历史最高与连胜' },
+    { label: '专题练习', count: `${digest.solvedPuzzlesCount} 题`, detail: '杀法、残局与开局进度' },
   ];
 
   const phaseLabels: Record<'opening' | 'middlegame' | 'endgame', string> = {
@@ -264,10 +261,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <div className="min-w-0">
-            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">棋手档案</h2>
-            <p className="text-[11.5px] xq-text-muted mt-0.5 truncate">
-              棋力段位、弱项统计与多端数据互通
-            </p>
+            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
           </div>
           <button
             type="button"
@@ -295,9 +289,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   客
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-bold xq-text-primary truncate">本机棋手档案</div>
+                  <div className="text-sm font-bold xq-text-primary truncate">游客棋友</div>
                   <div className="text-[11.5px] xq-text-muted mt-0.5 truncate">
-                    登录账号可与桌面端同步棋谱与进度
+                    登录后同步棋谱与段位
                   </div>
                 </div>
               </div>
@@ -445,7 +439,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </div>
                     </div>
                     <div className="text-right font-mono-tabular">
-                      <div className="text-[11px] xq-text-muted">ELO 等级分</div>
+                      <div className="text-[11px] xq-text-muted">棋力分</div>
                       <div
                         className="text-2xl font-extrabold leading-tight mt-0.5"
                         style={{ color: 'var(--xq-accent-gold)' }}
@@ -574,14 +568,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       }}
                       className="w-full min-h-[42px] px-3 rounded-xl xq-btn-engine-on text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <span>进入 3 分钟微实战修补错题</span>
+                      <span>去修补错题</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </>
                 ) : (
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-xs xq-text-secondary leading-relaxed">
-                      完成 1 次快速测评或实战评测局后，自动生成开中残失分统计。
+                      完成评测后自动统计开中残失分。
                     </p>
                     <button
                       type="button"
@@ -669,38 +663,25 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
 
                 {session.isLoggedIn ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={session.sync.status === 'syncing'}
-                      onClick={() => {
-                        setSyncNotice(null);
-                        onTriggerSync();
-                      }}
-                      className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
-                      <span>{session.sync.status === 'syncing' ? '同步中…' : '立即同步'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenSettings();
-                      }}
-                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <HardDriveDownload className="w-3.5 h-3.5 shrink-0" />
-                      <span>本地备份</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={session.sync.status === 'syncing'}
+                    onClick={() => {
+                      setSyncNotice(null);
+                      onTriggerSync();
+                    }}
+                    className="w-full min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
+                    <span>{session.sync.status === 'syncing' ? '同步中…' : '立即同步'}</span>
+                  </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onOpenLogin}
                     className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                   >
-                    登录开启手机与桌面端互通
+                    登录同步手机与电脑端记录
                   </button>
                 )}
 
@@ -718,10 +699,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     style={{ borderColor: 'var(--xq-radar-warn)' }}
                   >
                     <div className="text-xs font-semibold xq-text-primary">
-                      远端更新摘要 · {session.sync.conflict.sourceDeviceName}
+                      其他设备有新记录 · {session.sync.conflict.sourceDeviceName}
                     </div>
                     <div className="text-[11.5px] xq-text-secondary font-mono-tabular">
-                      云端：{session.sync.conflict.remoteElo} ELO · 珍藏{' '}
+                      云端：{session.sync.conflict.remoteElo} 分 · 珍藏{' '}
                       {session.sync.conflict.remoteSavedGamesCount} 局 · 破关{' '}
                       {session.sync.conflict.remoteSolvedPuzzlesCount} 题
                     </div>
@@ -732,23 +713,23 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
                           onResolveConflict('merge');
                           setSyncNotice(
-                            `已智能合并双端进度，等级分对齐至 ${Math.max(progress.rankProfile.elo, remoteElo)}`
+                            `已合并双端记录，棋力分对齐至 ${Math.max(progress.rankProfile.elo, remoteElo)}`
                           );
                         }}
                         className="w-full min-h-[42px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                       >
-                        智能合并双端记录（保留全部珍藏与高分）
+                        保留双端全部记录
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
                           onResolveConflict('cloud-override');
-                          setSyncNotice(`已按桌面端档案对齐，等级分同步为 ${remoteElo}`);
+                          setSyncNotice(`已按其他设备对齐，棋力分同步为 ${remoteElo}`);
                         }}
                         className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
                       >
-                        以桌面端档案为准
+                        以另一台设备为准
                       </button>
                     </div>
                   </div>
@@ -764,15 +745,15 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     onClick={() => onToggleSyncPrefs(!session.sync.syncPrefsToCloud)}
                     className="min-w-0 flex-1 text-left cursor-pointer"
                   >
-                    <div className="text-xs font-medium xq-text-primary">跨端同步对弈与练习参数</div>
+                    <div className="text-xs font-medium xq-text-primary">同步对弈偏好</div>
                     <div className="text-[11px] xq-text-muted mt-0.5">
-                      界面主题与音量按各设备独立保存
+                      主题与音量按各设备独立保存
                     </div>
                   </button>
                   <ToggleSwitch
                     checked={session.sync.syncPrefsToCloud}
                     onChange={onToggleSyncPrefs}
-                    ariaLabel="跨端同步对弈与练习参数"
+                    ariaLabel="同步对弈偏好"
                   />
                 </div>
               </div>
@@ -786,8 +767,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   className="px-4 py-3 border-b flex items-center justify-between gap-2"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <span className="text-xs font-semibold xq-text-primary">同步数据范围</span>
-                  <span className="text-[11px] xq-text-muted">增量合并 · 不覆盖</span>
+                  <span className="text-xs font-semibold xq-text-primary">同步内容</span>
+                  <span className="text-[11px] xq-text-muted">自动合并</span>
                 </div>
                 <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   {syncScopeItems.map((item) => (
@@ -894,40 +875,24 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </button>
               </div>
             </>
+          ) : session.isLoggedIn ? (
+            <button
+              type="button"
+              onClick={() => setConfirmLogout(true)}
+              className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary hover:text-[var(--xq-accent-crimson)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>退出登录</span>
+            </button>
           ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenSettings();
-                }}
-                className="min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                <span>系统设置</span>
-              </button>
-
-              {session.isLoggedIn ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmLogout(true)}
-                  className="min-h-[42px] px-3 rounded-xl xq-text-secondary hover:text-[var(--xq-accent-crimson)] text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <LogOut className="w-3.5 h-3.5 shrink-0" />
-                  <span>退出登录</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onOpenLogin}
-                  className="min-h-[42px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>账号登录</span>
-                </button>
-              )}
-            </>
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="w-full min-h-[42px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <UserCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>账号登录</span>
+            </button>
           )}
         </div>
       </div>

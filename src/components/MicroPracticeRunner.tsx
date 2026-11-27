@@ -207,7 +207,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         try {
           const reply = await engineClient.pickBotMove(
             fenNow,
-            task.sparringDifficulty || 'casual',
+            task.sparringDifficulty || 'intermediate',
             recentFensRef.current
           );
           if (!reply?.iccs) {

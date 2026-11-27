@@ -3,11 +3,8 @@ import {
   AlertTriangle,
   Award,
   BookOpen,
-  Eye,
-  Moon,
   PenTool,
-  SlidersHorizontal,
-  Sun,
+  Settings,
   Swords,
   User,
 } from 'lucide-react';
@@ -15,17 +12,18 @@ import { AppTheme, MobileTab, SyncStatus } from '../types/xiangqi';
 
 interface NavigationShellProps {
   activeTab: MobileTab;
-  theme: AppTheme;
+  theme?: AppTheme;
   isOnline: boolean;
   isLoggedIn: boolean;
   nickname?: string;
   sealChar?: string;
+  rankShortName?: string;
   syncStatus?: SyncStatus;
   topContextLabel?: string;
   topActionSlot?: React.ReactNode;
   onChangeTab: (tab: MobileTab) => void;
   onPrefetchTab?: (tab: MobileTab) => void;
-  onCycleTheme: () => void;
+  onCycleTheme?: () => void;
   onOpenSettings: () => void;
   onOpenAccount: () => void;
   children: React.ReactNode;
@@ -44,64 +42,87 @@ const TABS: {
 
 export const NavigationShell: React.FC<NavigationShellProps> = ({
   activeTab,
-  theme,
   isOnline,
   isLoggedIn,
   nickname,
   sealChar,
+  rankShortName,
   syncStatus = 'idle',
   topContextLabel,
   topActionSlot,
   onChangeTab,
   onPrefetchTab,
-  onCycleTheme,
   onOpenSettings,
   onOpenAccount,
   children,
 }) => {
-  const themeFullTitle =
-    theme === 'dark'
-      ? '当前：深墨夜案（点击切换至温润熟宣）'
-      : theme === 'eyecare'
-      ? '当前：温润熟宣（点击切换至清朗素瓷）'
-      : '当前：清朗素瓷（点击切换至深墨夜案）';
-
   return (
     <div className="min-h-dvh flex flex-col xq-canvas overflow-x-clip">
-      {/* 精简 44px 顶栏：左方印品牌 · 中语义导航/上下文 · 右情境操作 + 主题/设置/档案 */}
+      {/* 极简成熟顶栏：左个人头像 · 中导航/页名 · 右情境轻按钮 + 小齿轮设置 */}
       <header
         className="sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0 xq-shell-header"
         style={{ backgroundColor: 'var(--xq-bg-glass)', borderColor: 'var(--xq-border-subtle)' }}
       >
         <div
-          className="max-w-6xl mx-auto h-11 sm:h-12 pl-2.5 sm:pl-6 pr-2.5 sm:pr-6 flex items-center justify-between gap-2 sm:gap-6"
+          className="max-w-6xl mx-auto h-11 sm:h-12 pl-2.5 sm:pl-6 pr-2.5 sm:pr-6 flex items-center justify-between gap-2 sm:gap-8"
           style={{
             paddingRight: 'max(0.625rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
           }}
         >
-          {/* 左：朱砂方印 Logo */}
-          <a
-            href="#challenge"
-            title="象棋X —— 一方雅案，千变棋理"
-            onClick={(e) => {
-              e.preventDefault();
-              onChangeTab('challenge');
-            }}
-            className="font-serif-sc font-bold text-[14.5px] min-[375px]:text-[15.5px] tracking-wide xq-text-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px] active:scale-[0.98] transition-transform"
+          {/* 左：个人中心头像入口（全端统一，替换传统占位 Logo） */}
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            aria-label={isLoggedIn ? `个人中心（${nickname || '棋友'}）` : '打开个人中心'}
+            title="个人中心"
+            className="min-h-[40px] min-w-[40px] pr-1.5 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.97] transition-transform"
           >
-            <span
-              className="w-5 h-5 min-[375px]:w-[22px] min-[375px]:h-[22px] rounded-md inline-flex items-center justify-center text-[11px] font-bold shadow-xs"
-              style={{ backgroundColor: 'var(--xq-eval-red)', color: 'var(--xq-text-on-accent)' }}
-            >
-              象
+            {isLoggedIn ? (
+              <span
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full inline-flex items-center justify-center text-xs font-serif-sc font-bold shrink-0 shadow-xs"
+                style={{
+                  backgroundColor: 'var(--xq-eval-red)',
+                  color: 'var(--xq-text-on-accent)',
+                }}
+              >
+                {sealChar || '棋'}
+              </span>
+            ) : (
+              <span
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border inline-flex items-center justify-center shrink-0 xq-surface"
+                style={{ borderColor: 'var(--xq-border-strong)' }}
+              >
+                <User className="w-4 h-4 xq-text-secondary" />
+              </span>
+            )}
+            <span className="flex flex-col items-start leading-none min-w-0">
+              {isLoggedIn && (
+                <span className="hidden sm:inline text-xs font-semibold xq-text-primary max-w-[84px] truncate">
+                  {nickname || '棋友'}
+                </span>
+              )}
+              {rankShortName && (
+                <span
+                  className={`font-mono-tabular whitespace-nowrap ${
+                    isLoggedIn
+                      ? 'text-[11px] sm:text-[10.5px] sm:mt-0.5 font-semibold'
+                      : 'text-xs font-semibold'
+                  }`}
+                  style={{ color: 'var(--xq-accent-gold)' }}
+                >
+                  {rankShortName}
+                </span>
+              )}
             </span>
-            <span>象棋X</span>
-          </a>
+            {syncStatus === 'conflict' && (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-radar-warn)' }} />
+            )}
+          </button>
 
-          {/* 中：移动端当前情境微标 / 桌面端四象限导航 */}
+          {/* 中：移动端当前页标题 / 桌面端四项单行导航 */}
           <div className="lg:hidden min-w-0 flex-1 text-center px-1">
             {topContextLabel && (
-              <span className="block truncate text-[12px] font-medium xq-text-muted">
+              <span className="block truncate text-[13px] font-semibold xq-text-primary">
                 {topContextLabel}
               </span>
             )}
@@ -128,7 +149,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             })}
           </nav>
 
-          {/* 右：单情境行动按钮（如「传桌面」/「静心」）+ 主题(桌面) + 设置 + 个人档案 */}
+          {/* 右：单情境轻按钮（如「电脑续拆」/「静心」）+ 小齿轮设置图标 */}
           <div className="flex items-center gap-1.5 shrink-0">
             {!isOnline && (
               <span className="hidden min-[390px]:inline text-[11px] font-medium xq-text-muted whitespace-nowrap mr-0.5">
@@ -140,63 +161,12 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
 
             <button
               type="button"
-              onClick={onCycleTheme}
-              title={themeFullTitle}
-              aria-label={themeFullTitle}
-              className="hidden sm:flex min-h-[38px] px-2.5 rounded-lg xq-btn-secondary items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {theme === 'dark' ? (
-                <Moon className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-              ) : theme === 'light' ? (
-                <Sun className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-              ) : (
-                <Eye className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
-              )}
-              <span>
-                {theme === 'dark' ? '深墨' : theme === 'eyecare' ? '熟宣' : '素瓷'}
-              </span>
-            </button>
-
-            <button
-              type="button"
               onClick={onOpenSettings}
-              aria-label="打开系统设置"
-              title="外观、声音与档案备份"
-              className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-[38px] sm:px-2.5 rounded-xl sm:rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="设置"
+              title="设置"
+              className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
             >
-              <SlidersHorizontal className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              <span className="hidden sm:inline">设置</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenAccount}
-              aria-label={isLoggedIn ? `棋手档案（${nickname || '棋友'}）` : '棋手档案与多端同步'}
-              title="棋手档案与多端同步"
-              className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-[38px] sm:px-2.5 rounded-xl sm:rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {isLoggedIn ? (
-                <>
-                  <span
-                    className="w-5 h-5 rounded-[5px] inline-flex items-center justify-center text-[11px] font-serif-sc font-bold shrink-0"
-                    style={{
-                      backgroundColor: 'var(--xq-eval-red)',
-                      color: 'var(--xq-text-on-accent)',
-                    }}
-                  >
-                    {sealChar || '棋'}
-                  </span>
-                  <span className="hidden md:inline max-w-[68px] truncate">{nickname || '棋友'}</span>
-                </>
-              ) : (
-                <>
-                  <User className="w-4 h-4 sm:w-3.5 sm:h-3.5 xq-text-secondary shrink-0" />
-                  <span className="hidden md:inline">档案</span>
-                </>
-              )}
-              {syncStatus === 'conflict' && (
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-radar-warn)' }} />
-              )}
+              <Settings className="w-[18px] h-[18px]" />
             </button>
           </div>
         </div>

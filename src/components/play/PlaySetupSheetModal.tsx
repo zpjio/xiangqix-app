@@ -11,6 +11,7 @@ import {
   RankTier,
 } from '../../types/xiangqi';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
+import { ToggleSwitch } from '../ui/ToggleSwitch';
 
 export interface PlayRankInfo {
   current: RankTier;
@@ -26,12 +27,14 @@ interface PlaySetupSheetModalProps {
   humanCamp: Camp;
   handicap: HandicapMode;
   difficulty: DifficultyLevel;
+  autoMatchDifficulty: boolean;
   clockPreset: ClockPresetId;
   clockPresetLabels: Record<ClockPresetId, { label: string }>;
   rankProfile: RankProfile;
   currentRankInfo: PlayRankInfo;
   onSelectHumanCamp: (camp: Camp) => void;
   onSelectDifficulty: (diff: DifficultyLevel) => void;
+  onToggleAutoMatchDifficulty: (enabled: boolean) => void;
   onSelectHandicap: (handicap: HandicapMode) => void;
   onSelectClockPreset: (preset: ClockPresetId) => void;
   onStartPromotionTrial: (nextTier: RankTier) => void;
@@ -45,12 +48,14 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   humanCamp,
   handicap,
   difficulty,
+  autoMatchDifficulty,
   clockPreset,
   clockPresetLabels,
   rankProfile,
   currentRankInfo,
   onSelectHumanCamp,
   onSelectDifficulty,
+  onToggleAutoMatchDifficulty,
   onSelectHandicap,
   onSelectClockPreset,
   onStartPromotionTrial,
@@ -60,11 +65,11 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="棋手段位与对局设定"
+      title="对局设定"
       closeLabel="关闭对局设定"
     >
       <div className="flex flex-col gap-4">
-        {/* 棋手段位战绩卡 */}
+        {/* 当前棋力段位卡 */}
         <div className="p-3.5 rounded-2xl xq-surface flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -73,7 +78,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                 {currentRankInfo.current.name}
               </span>
               <span className="font-mono-tabular text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                {rankProfile.elo} ELO
+                {rankProfile.elo} 分
               </span>
             </div>
             <span className="text-[11px] font-mono-tabular xq-text-muted">
@@ -90,9 +95,9 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                 />
               </div>
               <div className="flex items-center justify-between text-[11px] xq-text-muted mt-1">
-                <span>下一段位：{currentRankInfo.next.name}</span>
+                <span>下一级：{currentRankInfo.next.name}</span>
                 <span className="font-mono-tabular">
-                  {rankProfile.promotionReadyTierId ? '晋级赛资格已解锁' : `差 ${currentRankInfo.pointsToNext} 分`}
+                  {rankProfile.promotionReadyTierId ? '可开启晋级赛' : `差 ${currentRankInfo.pointsToNext} 分`}
                 </span>
               </div>
             </div>
@@ -105,7 +110,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
               className="w-full min-h-[44px] rounded-xl xq-btn-accent text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer mt-1 whitespace-nowrap"
             >
               <Award className="w-4 h-4 shrink-0" />
-              <span>开启「{currentRankInfo.next.name}」晋级挑战赛</span>
+              <span>开启「{currentRankInfo.next.name}」晋级赛</span>
             </button>
           )}
         </div>
@@ -113,7 +118,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
         {opponentMode === 'ai' && (
           <>
             <div>
-              <div className="text-xs font-semibold xq-text-secondary mb-2">我方执子</div>
+              <div className="text-xs font-semibold xq-text-secondary mb-2">执子</div>
               <div className="grid grid-cols-2 gap-2">
                 {(['red', 'black'] as Camp[]).map((c) => (
                   <button
@@ -130,9 +135,19 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
               </div>
             </div>
 
-            <div>
-              <div className="text-xs font-semibold xq-text-secondary mb-2">电脑棋力档位（6 阶匹配）</div>
-              <div className="grid grid-cols-3 gap-2">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold xq-text-secondary">电脑棋力</div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] xq-text-muted whitespace-nowrap">自动匹配同级</span>
+                  <ToggleSwitch
+                    checked={autoMatchDifficulty}
+                    onChange={onToggleAutoMatchDifficulty}
+                    ariaLabel="自动匹配当前棋力"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5">
                 {AI_DIFFICULTY_PROFILES.map((profile) => {
                   const active = difficulty === profile.id;
                   return (
@@ -140,7 +155,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                       key={profile.id}
                       type="button"
                       onClick={() => onSelectDifficulty(profile.id)}
-                      className={`min-h-[48px] py-2 px-1.5 rounded-xl text-center cursor-pointer ${
+                      className={`min-h-[48px] py-2 px-1 rounded-xl text-center cursor-pointer transition-colors ${
                         active ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
                       }`}
                     >
@@ -161,7 +176,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
         )}
 
         <div>
-          <div className="text-xs font-semibold xq-text-secondary mb-2">让子与先手规制</div>
+          <div className="text-xs font-semibold xq-text-secondary mb-2">让子</div>
           <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
             {(
               [
@@ -186,7 +201,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
         </div>
 
         <div>
-          <div className="text-xs font-semibold xq-text-secondary mb-2">包干加秒棋钟</div>
+          <div className="text-xs font-semibold xq-text-secondary mb-2">棋钟</div>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(clockPresetLabels) as ClockPresetId[]).map((cid) => (
               <button
@@ -208,7 +223,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
           onClick={onApplyAndStart}
           className="w-full min-h-[46px] rounded-xl xq-btn-primary text-sm font-semibold cursor-pointer mt-1 whitespace-nowrap"
         >
-          应用配置并开始新局
+          开始新局
         </button>
       </div>
     </BottomSheetModal>

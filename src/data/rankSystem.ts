@@ -9,12 +9,11 @@ export interface AiDifficultyProfile {
 }
 
 export const AI_DIFFICULTY_PROFILES: AiDifficultyProfile[] = [
-  { id: 'novice', name: '初学童子', rankHint: '约9级', elo: 850, persona: '行棋温和，适合刚掌握马象走法的棋友' },
-  { id: 'casual', name: '市井棋友', rankHint: '约6级', elo: 1120, persona: '重视常规兑子，偶露破绽可捉双抽子' },
-  { id: 'club', name: '茶馆好手', rankHint: '约2级', elo: 1400, persona: '熟悉主流开局定式，擅长中局炮马配合' },
-  { id: 'provincial', name: '省市业段', rankHint: '约2段', elo: 1720, persona: '算路严密四层深算，攻守转换节奏紧凑' },
-  { id: 'master', name: '棋协大师', rankHint: '约2100', elo: 2100, persona: '深谋五层杀招，善抓缓手强攻肋道' },
-  { id: 'grandmaster', name: '特级宗师', rankHint: '约2400', elo: 2400, persona: '全速六层极深搜索，几乎不犯低级战术失误' },
+  { id: 'beginner', name: '初级', rankHint: '业1-业2', elo: 900, persona: '行棋温和，适合入门练手' },
+  { id: 'intermediate', name: '中级', rankHint: '业3-业4', elo: 1180, persona: '攻守均衡，熟悉常规开局' },
+  { id: 'advanced', name: '高级', rankHint: '业5-业6', elo: 1480, persona: '中局配合紧密，善抓破绽' },
+  { id: 'master', name: '大师', rankHint: '业7-业9', elo: 1860, persona: '算路严密，攻防节奏紧凑' },
+  { id: 'grandmaster', name: '特大', rankHint: '神1-神3', elo: 2260, persona: '深层计算，精准杀招' },
 ];
 
 export const AI_PROFILE_MAP: Record<DifficultyLevel, AiDifficultyProfile> = AI_DIFFICULTY_PROFILES.reduce(
@@ -25,20 +24,33 @@ export const AI_PROFILE_MAP: Record<DifficultyLevel, AiDifficultyProfile> = AI_D
   {} as Record<DifficultyLevel, AiDifficultyProfile>
 );
 
+export function normalizeDifficulty(raw: unknown): DifficultyLevel {
+  if (raw === 'beginner' || raw === 'novice') return 'beginner';
+  if (raw === 'intermediate' || raw === 'casual' || raw === 'amateur') return 'intermediate';
+  if (raw === 'advanced' || raw === 'club') return 'advanced';
+  if (raw === 'master' || raw === 'provincial') return 'master';
+  if (raw === 'grandmaster') return 'grandmaster';
+  return 'intermediate';
+}
+
 export const XIANGQI_RANK_TIERS: RankTier[] = [
-  { id: 'kyu-9', name: '业余九级', shortName: '9级', minElo: 0, maxElo: 899, recommendedDifficulty: 'novice' },
-  { id: 'kyu-8', name: '业余八级', shortName: '8级', minElo: 900, maxElo: 1029, recommendedDifficulty: 'novice' },
-  { id: 'kyu-7', name: '业余七级', shortName: '7级', minElo: 1030, maxElo: 1159, recommendedDifficulty: 'casual' },
-  { id: 'kyu-5', name: '业余五级', shortName: '5级', minElo: 1160, maxElo: 1299, recommendedDifficulty: 'casual' },
-  { id: 'kyu-3', name: '业余三级', shortName: '3级', minElo: 1300, maxElo: 1449, recommendedDifficulty: 'club' },
-  { id: 'kyu-1', name: '业余一级', shortName: '1级', minElo: 1450, maxElo: 1599, recommendedDifficulty: 'club' },
-  { id: 'dan-1', name: '业余初段', shortName: '初段', minElo: 1600, maxElo: 1749, recommendedDifficulty: 'provincial' },
-  { id: 'dan-3', name: '业余三段', shortName: '三段', minElo: 1750, maxElo: 1899, recommendedDifficulty: 'provincial' },
-  { id: 'local-master', name: '地方名手', shortName: '名手', minElo: 1900, maxElo: 2049, recommendedDifficulty: 'master' },
-  { id: 'club-master', name: '棋协大师', shortName: '棋协', minElo: 2050, maxElo: 2199, recommendedDifficulty: 'master' },
-  { id: 'master', name: '象棋大师', shortName: '大师', minElo: 2200, maxElo: 2349, recommendedDifficulty: 'grandmaster' },
-  { id: 'grandmaster', name: '特级大师', shortName: '特大', minElo: 2350, maxElo: 9999, recommendedDifficulty: 'grandmaster' },
+  { id: 'am-1', name: '业余1级', shortName: '业1', minElo: 0, maxElo: 849, recommendedDifficulty: 'beginner' },
+  { id: 'am-2', name: '业余2级', shortName: '业2', minElo: 850, maxElo: 999, recommendedDifficulty: 'beginner' },
+  { id: 'am-3', name: '业余3级', shortName: '业3', minElo: 1000, maxElo: 1149, recommendedDifficulty: 'intermediate' },
+  { id: 'am-4', name: '业余4级', shortName: '业4', minElo: 1150, maxElo: 1299, recommendedDifficulty: 'intermediate' },
+  { id: 'am-5', name: '业余5级', shortName: '业5', minElo: 1300, maxElo: 1449, recommendedDifficulty: 'advanced' },
+  { id: 'am-6', name: '业余6级', shortName: '业6', minElo: 1450, maxElo: 1599, recommendedDifficulty: 'advanced' },
+  { id: 'am-7', name: '业余7级', shortName: '业7', minElo: 1600, maxElo: 1749, recommendedDifficulty: 'master' },
+  { id: 'am-8', name: '业余8级', shortName: '业8', minElo: 1750, maxElo: 1899, recommendedDifficulty: 'master' },
+  { id: 'am-9', name: '业余9级', shortName: '业9', minElo: 1900, maxElo: 2049, recommendedDifficulty: 'master' },
+  { id: 'god-1', name: '神1', shortName: '神1', minElo: 2050, maxElo: 2199, recommendedDifficulty: 'grandmaster' },
+  { id: 'god-2', name: '神2', shortName: '神2', minElo: 2200, maxElo: 2349, recommendedDifficulty: 'grandmaster' },
+  { id: 'god-3', name: '神3', shortName: '神3', minElo: 2350, maxElo: 9999, recommendedDifficulty: 'grandmaster' },
 ];
+
+export function getMatchedDifficultyForElo(elo: number): DifficultyLevel {
+  return getRankForElo(elo).current.recommendedDifficulty;
+}
 
 export const DEFAULT_RANK_PROFILE: RankProfile = {
   elo: 1000,

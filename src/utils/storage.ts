@@ -1,5 +1,5 @@
 import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, NodeMasteryProgress, UserPreferences, UserProgress } from '../types/xiangqi';
-import { DEFAULT_RANK_PROFILE, getRankForElo } from '../data/rankSystem';
+import { DEFAULT_RANK_PROFILE, getRankForElo, normalizeDifficulty } from '../data/rankSystem';
 import { createDefaultHabitState, normalizeHabitState } from '../data/skillPath';
 import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
 
@@ -35,7 +35,8 @@ export const DEFAULT_PREFS: UserPreferences = {
   zenModeEnabled: false,
   aiBanterEnabled: false,
   coachPersona: 'off',
-  difficulty: 'casual',
+  difficulty: 'intermediate',
+  autoMatchAiDifficulty: true,
   clockPreset: 'rapid-10-5',
 };
 
@@ -67,19 +68,7 @@ export const DEFAULT_PROGRESS: UserProgress = {
 };
 
 function migrateDifficulty(raw: unknown): DifficultyLevel {
-  if (raw === 'beginner') return 'novice';
-  if (raw === 'amateur') return 'casual';
-  if (
-    raw === 'novice' ||
-    raw === 'casual' ||
-    raw === 'club' ||
-    raw === 'provincial' ||
-    raw === 'master' ||
-    raw === 'grandmaster'
-  ) {
-    return raw;
-  }
-  return 'casual';
+  return normalizeDifficulty(raw);
 }
 
 function normalizeMistakeItem(m: MistakePuzzleItem): MistakePuzzleItem {

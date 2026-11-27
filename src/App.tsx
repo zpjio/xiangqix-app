@@ -92,7 +92,6 @@ import {
 } from './utils/storage';
 import { STANDARD_FEN } from './utils/xiangqiRules';
 
-const THEME_CYCLE: AppTheme[] = ['eyecare', 'light', 'dark'];
 const THEME_COLOR_MAP: Record<AppTheme, string> = {
   eyecare: '#E7E0CD',
   light: '#EFF1ED',
@@ -392,14 +391,6 @@ export default function App() {
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setPrefs((prev) => ({ ...prev, ...patch }));
-  }, []);
-
-  const handleCycleTheme = useCallback(() => {
-    setPrefs((prev) => {
-      const idx = THEME_CYCLE.indexOf(prev.theme);
-      const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
-      return { ...prev, theme: next };
-    });
   }, []);
 
   const handleRouteToPlay = useCallback((payload: Omit<ExternalLoadPayload, 'id'>) => {
@@ -882,12 +873,12 @@ export default function App() {
       movesIccs: [],
       opponentMode: 'ai',
       handicap: 'double-horse',
-      difficulty: 'novice',
+      difficulty: 'beginner',
       humanCamp: 'red',
       escortMode: true,
       enableBlunderGuard: true,
       redName: '我方（红）',
-      blackName: '护航陪练 · 初学童子',
+      blackName: '初级电脑',
     });
   }, [handleRouteToPlay]);
 
@@ -895,7 +886,7 @@ export default function App() {
     const curRank = getRankForElo(progressRef.current.rankProfile.elo);
     const isPromotion = Boolean(progressRef.current.rankProfile.promotionReadyTierId);
     const difficulty = (isPromotion && curRank.next ? curRank.next : curRank.current).recommendedDifficulty;
-    const aiName = AI_PROFILE_MAP[difficulty]?.name || '市井棋友';
+    const aiName = AI_PROFILE_MAP[difficulty]?.name || '中级';
     handleRouteToPlay({
       baseFen: STANDARD_FEN,
       movesIccs: [],
@@ -1145,11 +1136,11 @@ export default function App() {
         <button
           type="button"
           onClick={handleTriggerTopDesktopHandoff}
-          title="将当前分支棋谱、批注与局面无缝同步至电脑桌面端"
-          className="min-h-[36px] px-2.5 rounded-xl xq-btn-primary text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+          title="扫码或复制链接，在电脑端无缝继续拆解"
+          className="min-h-[36px] px-2.5 rounded-xl xq-btn-secondary text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Monitor className="w-3.5 h-3.5 shrink-0" />
-          <span>传桌面</span>
+          <Monitor className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          <span>电脑续拆</span>
         </button>
       );
     }
@@ -1180,12 +1171,12 @@ export default function App() {
       isLoggedIn={accountSession.isLoggedIn}
       nickname={accountSession.profile?.nickname}
       sealChar={accountSession.profile?.sealChar}
+      rankShortName={getRankForElo(progress.rankProfile.elo).current.shortName}
       syncStatus={accountSession.sync.status}
       topContextLabel={topContextLabel}
       topActionSlot={topActionSlot}
       onChangeTab={setActiveTab}
       onPrefetchTab={handlePrefetchTab}
-      onCycleTheme={handleCycleTheme}
       onOpenSettings={() => setSettingsOpen(true)}
       onOpenAccount={() => handleOpenAccount('card')}
     >

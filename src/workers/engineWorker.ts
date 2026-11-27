@@ -1263,9 +1263,9 @@ self.onmessage = (e: MessageEvent) => {
     const bookEntry = BOOK_MAP.get(`${bookHi}:${bookLo}`);
     if (bookEntry && bookEntry.moves.length > 0) {
       const allowBook =
-        diff === 'novice' || diff === 'beginner'
+        diff === 'beginner' || diff === 'novice'
           ? Math.random() < 0.25
-          : diff === 'casual' || diff === 'amateur'
+          : diff === 'intermediate' || diff === 'casual' || diff === 'amateur'
           ? bookEntry.ply < 4 && Math.random() < 0.72
           : true;
 
@@ -1313,16 +1313,14 @@ self.onmessage = (e: MessageEvent) => {
     }
 
     const cfg =
-      diff === 'novice' || diff === 'beginner'
-        ? { maxDepth: 2, timeLimitMs: 100 }
-        : diff === 'casual' || diff === 'amateur'
-        ? { maxDepth: 3, timeLimitMs: 190 }
-        : diff === 'club'
-        ? { maxDepth: 3, timeLimitMs: 300 }
-        : diff === 'provincial'
-        ? { maxDepth: 4, timeLimitMs: 430 }
-        : diff === 'master'
-        ? { maxDepth: 5, timeLimitMs: 620 }
+      diff === 'beginner' || diff === 'novice'
+        ? { maxDepth: 2, timeLimitMs: 110 }
+        : diff === 'intermediate' || diff === 'casual' || diff === 'amateur'
+        ? { maxDepth: 3, timeLimitMs: 220 }
+        : diff === 'advanced' || diff === 'club'
+        ? { maxDepth: 4, timeLimitMs: 380 }
+        : diff === 'master' || diff === 'provincial'
+        ? { maxDepth: 5, timeLimitMs: 600 }
         : { maxDepth: 6, timeLimitMs: 950 };
 
     const res = searchPosition(msg.fen, { ...cfg, multiPv: 1 });
@@ -1376,20 +1374,17 @@ self.onmessage = (e: MessageEvent) => {
 
     if (ranked.length > 1) {
       const best = ranked[0].scoreSide;
-      if (diff === 'novice' || diff === 'beginner') {
+      if (diff === 'beginner' || diff === 'novice') {
         const pool = ranked.slice(0, Math.min(5, ranked.length));
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'casual' || diff === 'amateur') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 95);
+      } else if (diff === 'intermediate' || diff === 'casual' || diff === 'amateur') {
+        const pool = ranked.filter((r) => best - r.scoreSide <= 85);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'club') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 48);
+      } else if (diff === 'advanced' || diff === 'club') {
+        const pool = ranked.filter((r) => best - r.scoreSide <= 38);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'provincial') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 22);
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'master') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 10);
+      } else if (diff === 'master' || diff === 'provincial') {
+        const pool = ranked.filter((r) => best - r.scoreSide <= 12);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
       }
     }

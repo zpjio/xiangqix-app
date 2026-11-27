@@ -96,8 +96,8 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="传桌面深拆"
-      subtitle="无损打包当前局面、主变着法、分支变着与批注"
+      title="电脑续拆"
+      subtitle="扫码或复制链接，在电脑端完整还原局面、分支与批注"
       titleIcon={<Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
       maxWidthClass="sm:max-w-lg"
     >
@@ -109,7 +109,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-medium xq-text-muted">已打包分析现场</div>
+              <div className="text-[11px] font-medium xq-text-muted">已打包当前棋局</div>
               <div className="truncate text-[14px] font-bold xq-text-primary mt-0.5">{payload.title}</div>
             </div>
             <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -138,15 +138,15 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             {qrDataUrl ? (
-              <img src={qrDataUrl} alt="传桌面二维码" className="w-full h-full object-contain" />
+              <img src={qrDataUrl} alt="电脑续拆二维码" className="w-full h-full object-contain" />
             ) : (
               <QrCode className="w-10 h-10 text-[#6F6354] opacity-50" />
             )}
           </div>
           <div className="flex-1 min-w-0 text-center sm:text-left">
-            <div className="text-[13.5px] font-bold xq-text-primary">电脑打开直链，无缝续拆</div>
+            <div className="text-[13.5px] font-bold xq-text-primary">电脑打开链接，无缝继续拆解</div>
             <p className="text-[12px] xq-text-muted leading-relaxed mt-1">
-              兼容象棋X桌面端及网页端 <code className="font-mono text-[11px] xq-text-secondary">#share=</code> 协议，扫码或发至文件传输助手即可在电脑端强引擎继续深拆。
+              发到文件传输助手或在电脑浏览器打开，即可原样恢复当前局面、全部分支变着与手写批注，继续深度拆棋。
             </p>
             <button
               type="button"
@@ -154,7 +154,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
               className="mt-3 w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-[13px] font-bold xq-btn-primary transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               {copiedKey === 'link' ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
-              {copiedKey === 'link' ? '已复制桌面直链' : '复制桌面直链 (#share=)'}
+              {copiedKey === 'link' ? '已复制续拆链接' : '复制续拆链接'}
             </button>
           </div>
         </div>
@@ -171,7 +171,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
             ) : (
               <FileCode2 className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
             )}
-            <span>{copiedKey === 'pgn' ? '已复制完整 PGN' : '复制含分支 PGN'}</span>
+            <span>{copiedKey === 'pgn' ? '已复制棋谱' : '复制棋谱 (PGN)'}</span>
           </button>
 
           <button
@@ -184,7 +184,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
             ) : (
               <Copy className="w-4 h-4 shrink-0 xq-text-secondary" />
             )}
-            <span>{copiedKey === 'fen' ? '已复制当前 FEN' : '复制当前 FEN'}</span>
+            <span>{copiedKey === 'fen' ? '已复制局面' : '复制局面 (FEN)'}</span>
           </button>
         </div>
 
@@ -203,7 +203,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
             className="w-full min-h-[44px] rounded-xl xq-btn-secondary text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
-            调用系统分享发送给电脑 / 棋友
+            调用系统分享发送到电脑或棋友
           </button>
         )}
       </div>

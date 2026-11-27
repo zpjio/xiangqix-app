@@ -201,7 +201,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     bestMoveLabel: item.bestMoveLabel,
     principle: item.principle,
     sparringRounds: item.sparringMoves,
-    sparringDifficulty: 'casual',
+    sparringDifficulty: 'intermediate',
   });
 
   const tacticToTask = (t: (typeof TACTIC_ENCYCLOPEDIA)[number]): MicroPracticeTask => ({
@@ -214,7 +214,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     solutionIccs: t.solutionIccs,
     principle: `${t.mnemonic}（${t.drillHint}）`,
     sparringRounds: 2,
-    sparringDifficulty: 'casual',
+    sparringDifficulty: 'intermediate',
   });
 
   const endgameToTask = (e: (typeof ENDGAME_THEORY_LIST)[number]): MicroPracticeTask => ({
@@ -227,7 +227,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     solutionIccs: e.openingHintIccs ? [e.openingHintIccs] : [],
     principle: e.keyPrinciple,
     sparringRounds: 3,
-    sparringDifficulty: 'casual',
+    sparringDifficulty: 'intermediate',
   });
 
   const launchMicroPractice = (tasks: MicroPracticeTask[], startIdx = 0) => {
@@ -387,7 +387,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               </div>
             </div>
             <div className="text-right font-mono-tabular shrink-0">
-              <div className="text-[11px] xq-text-muted">ELO 等级分</div>
+              <div className="text-[11px] xq-text-muted">棋力分</div>
               <div
                 className="text-[24px] sm:text-[26px] font-extrabold leading-tight mt-0.5"
                 style={{ color: 'var(--xq-accent-gold)' }}
@@ -510,24 +510,24 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   })}
                 </div>
                 <p className="text-[12.5px] xq-text-secondary leading-relaxed">
-                  当前最大失分点集中在
+                  薄弱环节：
                   <span className="font-semibold xq-text-primary mx-1">
-                    {phaseLabels[weakness.weakestPhase]}阶段
+                    {phaseLabels[weakness.weakestPhase]}
                   </span>
-                  （单处漏着平均亏{' '}
+                  （均损{' '}
                   <span className="font-mono-tabular font-bold" style={{ color: 'var(--xq-accent-crimson)' }}>
                     {weakness.avgLossPawns} 兵
                   </span>
-                  ）。破招后直接与引擎连战 3 回合，把优势走稳。
+                  ）
                 </p>
               </div>
             ) : (
-              <div className="mt-2.5 space-y-2">
+              <div className="mt-2.5 space-y-1.5">
                 <div className="text-[15px] font-bold xq-text-primary">
-                  尚未采集到对局失着样本
+                  暂无失着记录
                 </div>
                 <p className="text-[12.5px] xq-text-secondary leading-relaxed">
-                  完成 1 场「3 分钟快测」或「实战评测局」后，系统将自动按开局、中局、残局归类你的高频漏着，生成针对性 3 分钟微实战处方。现在可直接从高频「防飞刀」开练。
+                  完成快测或评测局后，自动按开中残统计薄弱环节。
                 </p>
               </div>
             )}
@@ -540,24 +540,17 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           >
             <Swords className="w-4 h-4 shrink-0" />
             <span>
-              {dueMistakes.length > 0
-                ? '进入 3 分钟微实战 · 破招并连战 3 回合'
-                : '进入 3 分钟微实战 · 先练防飞刀'}
+              {dueMistakes.length > 0 ? '开始微实战' : '练习防飞刀'}
             </span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </section>
       </div>
 
-      {/* 3. 实用专题（不背长谱）：错题档案 | 防飞刀 | 杀法直觉 | 残局赢棋 */}
+      {/* 3. 实用专题：错题档案 | 防飞刀 | 杀法直觉 | 残局赢棋 */}
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h2 className="text-[15.5px] font-bold xq-text-primary">实用专题 · 不背长谱</h2>
-            <p className="text-[11.5px] xq-text-muted mt-0.5">
-              点击任意局面立即进入「找关键正着 → 稳守 3 回合」实战闭环
-            </p>
-          </div>
+          <h2 className="text-[15.5px] font-bold xq-text-primary">实用专题</h2>
           <SegmentedTabs<TopicTab>
             value={topicTab}
             onChange={setTopicTab}
@@ -586,9 +579,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <>
               {sortedMistakes.length === 0 ? (
                 <div className="p-6 text-center space-y-3">
-                  <div className="text-[14px] font-semibold xq-text-primary">暂无实战错题记录</div>
+                  <div className="text-[14px] font-semibold xq-text-primary">暂无错题记录</div>
                   <p className="text-[12.5px] xq-text-muted max-w-md mx-auto">
-                    进行 3 分钟快测或在「拆棋复盘」中对任意对局执行全盘复盘，亏损超过 1.5 兵的关键漏着将自动收入此处。
+                    快测或复盘中发现的关键失误将自动收入这里。
                   </p>
                   <div className="flex items-center justify-center gap-2.5 pt-1">
                     <button

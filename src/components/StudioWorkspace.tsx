@@ -1128,7 +1128,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               {setupValidation.valid ? (
                 <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
-                  局面合法 · 可直接推演、续战或传桌面深拆
+                  局面合法 · 可直接推演、续战或电脑续拆
                 </div>
               ) : (
                 <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
@@ -1223,7 +1223,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <span>传桌面深拆</span>
+                  <span>电脑续拆</span>
                 </button>
                 <button
                   type="button"

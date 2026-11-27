@@ -431,11 +431,11 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
         <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-          3 分钟 5 题阶梯快测
+          3 分钟 5 题快测
         </div>
-        <h3 className="text-[16px] font-bold xq-text-primary">快速定位初始段位与薄弱环节</h3>
+        <h3 className="text-[16px] font-bold xq-text-primary">快速定级</h3>
         <p className="text-[12.5px] leading-relaxed xq-text-secondary">
-          涵盖基础杀法、子力配合、前 8 手防飞刀、中局危局反杀与实用残局 5 大核心维度。完成后直接校准初始 ELO，并将失误题自动归入错题档案。
+          涵盖杀法、配合、防飞刀、中局反击与残局 5 题，完成后校准棋力分并自动归类错题。
         </p>
         {showHint && !currentFeedback && (
           <div

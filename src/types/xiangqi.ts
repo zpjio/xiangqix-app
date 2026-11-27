@@ -22,7 +22,7 @@ export type PieceCraftStyle = 'boxwood-ebony' | 'ebony-gilt' | 'jade-white';
 export type BoardMaterial = 'xuanpaper' | 'nanmu' | 'qinghua';
 export type MobileTab = 'play' | 'opening' | 'challenge' | 'studio';
 
-export type DifficultyLevel = 'novice' | 'casual' | 'club' | 'provincial' | 'master' | 'grandmaster';
+export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'master' | 'grandmaster';
 export type PlayOpponentMode = 'ai' | 'local-pvp';
 export type HandicapMode = 'none' | 'yield-first' | 'left-horse' | 'double-horse';
 export type ClockPresetId = 'none' | 'blitz-5-3' | 'rapid-10-5' | 'classical-20-10';
@@ -518,6 +518,7 @@ export interface UserPreferences {
   aiBanterEnabled?: boolean;
   coachPersona: CoachPersona;
   difficulty: DifficultyLevel;
+  autoMatchAiDifficulty?: boolean;
   clockPreset: ClockPresetId;
 }
 

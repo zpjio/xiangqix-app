@@ -4,6 +4,7 @@ import {
   DifficultyLevel,
   HandicapMode,
 } from '../types/xiangqi';
+import { normalizeDifficulty } from '../data/rankSystem';
 
 const LIVE_MATCH_DRAFT_KEY = 'xiangqix_live_match_draft_v1';
 const MAX_DRAFT_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -47,7 +48,7 @@ export function loadActiveMatchDraft(): ActiveMatchDraft | null {
       opponentMode: parsed.opponentMode === 'local-pvp' ? 'local-pvp' : 'ai',
       humanCamp: parsed.humanCamp === 'black' ? 'black' : 'red',
       handicap: parsed.handicap || 'none',
-      difficulty: parsed.difficulty || 'casual',
+      difficulty: normalizeDifficulty(parsed.difficulty),
       clockPreset: parsed.clockPreset || 'rapid-10-5',
       escortMode: Boolean(parsed.escortMode),
       isPromotionTrial: Boolean(parsed.isPromotionTrial),

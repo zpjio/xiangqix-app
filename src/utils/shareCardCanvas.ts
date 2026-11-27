@@ -757,7 +757,7 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.fillStyle = '#6C6254';
   ctx.font = '500 18px "JetBrains Mono", monospace';
   ctx.fillText(
-    `${params.rankName} · ${params.elo} ELO · ${params.gamesSampled > 0 ? `基于 ${params.gamesSampled} 局真实对弈` : '情景快测画像'}`,
+    `${params.rankName} · 棋力分 ${params.elo} · ${params.gamesSampled > 0 ? `基于 ${params.gamesSampled} 局真实对弈` : '快测画像'}`,
     128,
     110
   );

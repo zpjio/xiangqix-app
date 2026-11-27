@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, BookMarked, ChevronRight, Film, Flame, ImageDown, Play, Sparkles } from 'lucide-react';
+import { BarChart3, BookMarked, ChevronRight, Flame, ImageDown, Play, Sparkles } from 'lucide-react';
 import { EngineEvaluation, HighlightMoment, MoveQuality, MoveRecord } from '../types/xiangqi';
 import { computePhaseAccuracy } from '../utils/engineClient';
 import { EvalGraph } from './EvalGraph';
@@ -27,6 +27,10 @@ interface AnalysisPanelProps {
   isExportingGif?: boolean;
   gifProgress?: number;
   reviewCostHint?: string;
+  controlledTab?: 'moves' | 'engine' | 'review';
+  hideInternalTabs?: boolean;
+  showMovesInEngine?: boolean;
+  reviewTopSlot?: React.ReactNode;
 }
 
 const QUALITY_TEXT: Record<MoveQuality, { label: string; color: string }> = {
@@ -56,10 +60,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   onCollectSingleMistake,
   onExportReport,
   isExportingReport = false,
-  onExportGif,
-  isExportingGif = false,
-  gifProgress = 0,
   reviewCostHint,
+  controlledTab,
+  hideInternalTabs = false,
+  showMovesInEngine = false,
+  reviewTopSlot,
 }) => {
   const [subTab, setSubTab] = useState<'moves' | 'engine' | 'review'>('moves');
 
@@ -100,11 +105,112 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     return cp >= 0 ? `+${val}` : val;
   };
 
-  const activeSubTab = analysisEnabled ? subTab : 'moves';
+  const activeSubTab = controlledTab ?? (analysisEnabled ? subTab : 'moves');
+
+  const renderMovesTable = (maxHeightClass = 'max-h-60') => (
+    <div className="rounded-xl overflow-hidden xq-elevated">
+      <div
+        className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] text-[11px] font-medium px-2.5 sm:px-3 py-2 border-b xq-text-muted"
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
+        <span>回</span>
+        <span>红方着法</span>
+        <span>黑方着法</span>
+      </div>
+      {pairedMoves.length === 0 ? (
+        <div className="py-6 text-center text-xs xq-text-muted">在棋盘执子走棋，着法将按中文纵线实时记录</div>
+      ) : (
+        <div className={`${maxHeightClass} overflow-y-auto divide-y`} style={{ borderColor: 'var(--xq-border-subtle)' }}>
+          {pairedMoves.map((pair) => (
+            <div
+              key={pair.round}
+              className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] items-center px-2 sm:px-3 py-1 text-sm"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <span className="font-mono-tabular text-xs xq-text-muted">{pair.round}.</span>
+              {pair.red ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectPly(pair.red!.ply)}
+                  className={`min-h-[38px] sm:min-h-[34px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
+                    activePly === pair.red.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
+                  }`}
+                  style={
+                    activePly === pair.red.ply
+                      ? { backgroundColor: 'var(--xq-bg-active)', color: 'var(--xq-eval-red)' }
+                      : undefined
+                  }
+                >
+                  <span className="font-serif-sc whitespace-nowrap truncate">{pair.red.notation}</span>
+                  {analysisEnabled && (
+                    <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
+                      {pair.red.quality && QUALITY_TEXT[pair.red.quality].label && (
+                        <span
+                          style={{
+                            color: QUALITY_TEXT[pair.red.quality].color,
+                            borderColor: QUALITY_TEXT[pair.red.quality].color,
+                          }}
+                          className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                        >
+                          {QUALITY_TEXT[pair.red.quality].label}
+                        </span>
+                      )}
+                      {pair.red.evalAfter !== undefined && (
+                        <span className="xq-text-muted">{formatCp(pair.red.evalAfter)}</span>
+                      )}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <span />
+              )}
+
+              {pair.black ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectPly(pair.black!.ply)}
+                  className={`min-h-[38px] sm:min-h-[34px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
+                    activePly === pair.black.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
+                  }`}
+                  style={
+                    activePly === pair.black.ply
+                      ? { backgroundColor: 'var(--xq-bg-active)', color: 'var(--xq-text-primary)' }
+                      : undefined
+                  }
+                >
+                  <span className="font-serif-sc whitespace-nowrap truncate">{pair.black.notation}</span>
+                  {analysisEnabled && (
+                    <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
+                      {pair.black.quality && QUALITY_TEXT[pair.black.quality].label && (
+                        <span
+                          style={{
+                            color: QUALITY_TEXT[pair.black.quality].color,
+                            borderColor: QUALITY_TEXT[pair.black.quality].color,
+                          }}
+                          className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                        >
+                          {QUALITY_TEXT[pair.black.quality].label}
+                        </span>
+                      )}
+                      {pair.black.evalAfter !== undefined && (
+                        <span className="xq-text-muted">{formatCp(pair.black.evalAfter)}</span>
+                      )}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <span className="px-2 text-xs xq-text-muted">待落子</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-3">
-      {analysisEnabled && (
+      {!hideInternalTabs && analysisEnabled && (
         <SegmentedTabs
           fullWidth
           ariaLabel="棋局分析面板切换"
@@ -118,106 +224,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         />
       )}
 
-      {activeSubTab === 'moves' && (
-        <div className="rounded-xl overflow-hidden xq-elevated">
-          <div
-            className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] text-[11px] font-medium px-2.5 sm:px-3 py-2 border-b xq-text-muted"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          >
-            <span>回</span>
-            <span>红方着法</span>
-            <span>黑方着法</span>
-          </div>
-          {pairedMoves.length === 0 ? (
-            <div className="py-8 text-center text-xs xq-text-muted">请点击棋盘执子走棋，着法将按中文纵线实时记录</div>
-          ) : (
-            <div className="max-h-60 overflow-y-auto divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              {pairedMoves.map((pair) => (
-                <div
-                  key={pair.round}
-                  className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] items-center px-2 sm:px-3 py-1 text-sm"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="font-mono-tabular text-xs xq-text-muted">{pair.round}.</span>
-                  {pair.red ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPly(pair.red!.ply)}
-                      className={`min-h-[40px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
-                        activePly === pair.red.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
-                      }`}
-                      style={
-                        activePly === pair.red.ply
-                          ? { backgroundColor: 'var(--xq-bg-active)', color: 'var(--xq-eval-red)' }
-                          : undefined
-                      }
-                    >
-                      <span className="font-serif-sc whitespace-nowrap truncate">{pair.red.notation}</span>
-                      {analysisEnabled && (
-                        <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
-                          {pair.red.quality && QUALITY_TEXT[pair.red.quality].label && (
-                            <span
-                              style={{
-                                color: QUALITY_TEXT[pair.red.quality].color,
-                                borderColor: QUALITY_TEXT[pair.red.quality].color,
-                              }}
-                              className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
-                            >
-                              {QUALITY_TEXT[pair.red.quality].label}
-                            </span>
-                          )}
-                          {pair.red.evalAfter !== undefined && (
-                            <span className="xq-text-muted">{formatCp(pair.red.evalAfter)}</span>
-                          )}
-                        </span>
-                      )}
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-
-                  {pair.black ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPly(pair.black!.ply)}
-                      className={`min-h-[40px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
-                        activePly === pair.black.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
-                      }`}
-                      style={
-                        activePly === pair.black.ply
-                          ? { backgroundColor: 'var(--xq-bg-active)', color: 'var(--xq-text-primary)' }
-                          : undefined
-                      }
-                    >
-                      <span className="font-serif-sc whitespace-nowrap truncate">{pair.black.notation}</span>
-                      {analysisEnabled && (
-                        <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
-                          {pair.black.quality && QUALITY_TEXT[pair.black.quality].label && (
-                            <span
-                              style={{
-                                color: QUALITY_TEXT[pair.black.quality].color,
-                                borderColor: QUALITY_TEXT[pair.black.quality].color,
-                              }}
-                              className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
-                            >
-                              {QUALITY_TEXT[pair.black.quality].label}
-                            </span>
-                          )}
-                          {pair.black.evalAfter !== undefined && (
-                            <span className="xq-text-muted">{formatCp(pair.black.evalAfter)}</span>
-                          )}
-                        </span>
-                      )}
-                    </button>
-                  ) : (
-                    <span className="px-2 text-xs xq-text-muted">待落子</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {activeSubTab === 'moves' && renderMovesTable('max-h-60')}
 
       {activeSubTab === 'engine' && (
         <div className="flex flex-col gap-2.5">
@@ -297,14 +304,24 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               当前局面已无合法着法
             </div>
           )}
+          {showMovesInEngine && (
+            <div className="pt-1">
+              <div className="flex items-center justify-between px-0.5 mb-1.5 text-[11.5px] xq-text-muted">
+                <span>着法记录</span>
+                <span className="font-mono-tabular">共 {moves.length} 手</span>
+              </div>
+              {renderMovesTable('max-h-52')}
+            </div>
+          )}
         </div>
       )}
 
       {activeSubTab === 'review' && (
         <div className="flex flex-col gap-3">
+          {reviewTopSlot}
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="text-xs xq-text-secondary">
-              {analysisEnabled ? '逐手诊断阶段精准度、高光抓拍与导出' : '已关闭分析，仅保留棋谱与图像导出'}
+              {analysisEnabled ? '全盘复盘与失着诊断' : '当前未开启分析'}
               {analysisEnabled && reviewCostHint && (
                 <span className="ml-1.5 font-mono-tabular text-[11px]" style={{ color: 'var(--xq-accent-gold)' }}>
                   · {reviewCostHint}
@@ -312,17 +329,6 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               )}
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
-              {onExportGif && (
-                <button
-                  type="button"
-                  disabled={moves.length === 0 || isExportingGif}
-                  onClick={onExportGif}
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium xq-btn-secondary whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                >
-                  <Film className="w-3.5 h-3.5" />
-                  <span className="tabular-nums">{isExportingGif ? `GIF ${gifProgress}%` : '动态 GIF'}</span>
-                </button>
-              )}
               {onExportReport && (
                 <button
                   type="button"
@@ -331,7 +337,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <ImageDown className="w-3.5 h-3.5" />
-                  <span>{isExportingReport ? '生成中…' : '战报长图'}</span>
+                  <span>{isExportingReport ? '生成中…' : '分享战报图'}</span>
                 </button>
               )}
               {analysisEnabled && (
