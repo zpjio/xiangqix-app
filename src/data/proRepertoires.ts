@@ -31,7 +31,6 @@ function openingToProRepertoireTree(op: OpeningRepertoire): ProRepertoireTree {
   };
 }
 
-export const CLASSIC_OPENING_IDS = new Set(OPENING_REPERTOIRES.map((o) => o.id));
 export const CLASSIC_REPERTOIRE_TREES: ProRepertoireTree[] = OPENING_REPERTOIRES.map(openingToProRepertoireTree);
 
 export const PRO_REPERTOIRE_TREES: ProRepertoireTree[] = [

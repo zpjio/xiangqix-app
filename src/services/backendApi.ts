@@ -25,13 +25,6 @@ function buildApiUrl(routePath: string): string {
   return API_BASE_URL ? `${API_BASE_URL}${routePath}` : routePath;
 }
 
-export interface BackendConnectionInfo {
-  mode: 'cloud-production' | 'public-beta-sandbox';
-  endpointLabel: string;
-  protocolVersion: string;
-  hasJwtToken: boolean;
-}
-
 export interface SsoExchangeRequest {
   authMethod: AccountAuthMethod;
   credential: string;
@@ -74,15 +67,6 @@ export interface AccountSyncResponse {
   };
 }
 
-export interface ArenaLeaderboardEntry {
-  id: string;
-  nickname: string;
-  sealChar: string;
-  steps: number;
-  elo: number;
-  submittedAt: number;
-}
-
 export interface VisionBoardToFenResult {
   ok: boolean;
   fen?: string;
@@ -115,56 +99,6 @@ export function setStoredAccessToken(token: string | null): void {
 
 export function clearAuthToken(): void {
   setStoredAccessToken(null);
-}
-
-export function getBackendConnectionInfo(): BackendConnectionInfo {
-  const isCloud = Boolean(API_BASE_URL);
-  return {
-    mode: isCloud ? 'cloud-production' : 'public-beta-sandbox',
-    endpointLabel: isCloud ? API_BASE_URL : '同源云书房服务',
-    protocolVersion: 'v2.5',
-    hasJwtToken: Boolean(getStoredAccessToken()),
-  };
-}
-
-/**
- * 发送手机验证码：优先请求同源或远端 /api/v1/auth/send-otp，离线时平滑回退
- */
-export async function requestPhoneOtp(phone: string): Promise<{
-  ok: boolean;
-  sandboxCode?: string;
-  cooldownSec: number;
-  message: string;
-}> {
-  try {
-    const res = await fetch(buildApiUrl('/api/v1/auth/send-otp'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        sandboxCode?: string;
-        cooldownSec?: number;
-        message?: string;
-      };
-      return {
-        ok: true,
-        sandboxCode: data.sandboxCode,
-        cooldownSec: data.cooldownSec ?? 60,
-        message: data.message || '验证码已发送至您的手机，请注意查收',
-      };
-    }
-  } catch {
-    // 离线或单机静态容器时平滑降级
-  }
-
-  return {
-    ok: true,
-    sandboxCode: '8888',
-    cooldownSec: 60,
-    message: '免密直通码 8888 已自动填入',
-  };
 }
 
 /**
@@ -387,58 +321,6 @@ export async function recognizeBoardImageToFen(imageDataUrl: string): Promise<Vi
       ok: false,
       message: '当前处于离线环境，无法连接识谱服务，请检查网络或使用纯摆局手动摆盘',
     };
-  }
-}
-
-/**
- * 拉取同局破关步数擂台榜
- */
-export async function fetchArenaLeaderboard(
-  puzzleKey: string,
-  parSteps = 3
-): Promise<ArenaLeaderboardEntry[]> {
-  try {
-    const qs = new URLSearchParams({
-      puzzleKey,
-      parSteps: String(parSteps),
-    });
-    const res = await fetch(buildApiUrl(`/api/v1/arena/leaderboard?${qs.toString()}`));
-    if (!res.ok) return [];
-    const data = (await res.json()) as { entries?: ArenaLeaderboardEntry[] };
-    return Array.isArray(data.entries) ? data.entries : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * 提交破关步数至同局擂台榜
- */
-export async function submitArenaLeaderboardScore(params: {
-  puzzleKey: string;
-  nickname: string;
-  sealChar: string;
-  steps: number;
-  elo: number;
-  parSteps: number;
-}): Promise<{ userRank: number | null; entries: ArenaLeaderboardEntry[] }> {
-  try {
-    const res = await fetch(buildApiUrl('/api/v1/arena/leaderboard'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    if (!res.ok) return { userRank: null, entries: [] };
-    const data = (await res.json()) as {
-      userRank?: number;
-      entries?: ArenaLeaderboardEntry[];
-    };
-    return {
-      userRank: typeof data.userRank === 'number' ? data.userRank : null,
-      entries: Array.isArray(data.entries) ? data.entries : [],
-    };
-  } catch {
-    return { userRank: null, entries: [] };
   }
 }
 

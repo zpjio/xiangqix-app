@@ -1612,6 +1612,50 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     ]
   );
 
+  const handleDismissSeal = useCallback(() => {
+    setSealDismissed(true);
+  }, []);
+
+  const handleBoardSwipeStep = useCallback(
+    (dir: 'prev' | 'next') => {
+      setSelectedSquare(null);
+      if (sandboxBranch) {
+        if (dir === 'prev' && sandboxBranch.moves.length > 0) {
+          setSandboxBranch((prev) =>
+            prev
+              ? prev.moves.length <= 1
+                ? null
+                : { ...prev, moves: prev.moves.slice(0, -1) }
+              : null
+          );
+        }
+        return;
+      }
+      if (dir === 'prev') {
+        setActivePly((p) => Math.max(0, p - 1));
+      } else {
+        setActivePly((p) => Math.min(moves.length, p + 1));
+      }
+    },
+    [sandboxBranch, moves.length]
+  );
+
+  const canSwipeBoardStep =
+    (endState !== null || sandboxBranch !== null || opponentMode === 'local-pvp') && !guidedActive;
+
+  const memoizedBlockedHintSquare = useMemo(
+    () =>
+      blockedHint
+        ? {
+            row: blockedHint.row,
+            col: blockedHint.col,
+            blockerPos: blockedHint.blockerPos,
+            label: blockedHint.label,
+          }
+        : null,
+    [blockedHint]
+  );
+
   const handleIllegalDrop = useCallback(
     (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
       if (guidedActive || (endState && !isExploringVariation) || isBotThinking) return;
@@ -2805,52 +2849,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 inkEffectsEnabled={prefs.inkEffectsEnabled !== false}
                 inCheckCamp={displayCheckCamp}
                 sandboxActive={sandboxBranch !== null}
-            foulWarningTargets={foulWarningTargets}
-            radarThreatSquares={tacticalOverlay?.threatenedSquares}
-            radarUnsafeTargets={tacticalOverlay?.unsafeDropTargets}
-            radarCaptureTargets={tacticalOverlay?.captureTargets}
-            blockedHintSquare={
-              blockedHint
-                ? {
-                    row: blockedHint.row,
-                    col: blockedHint.col,
-                    blockerPos: blockedHint.blockerPos,
-                    label: blockedHint.label,
-                  }
-                : null
-            }
-            pendingConfirmTarget={pendingTapTarget}
-            sealStamp={sealStamp}
-            onDismissSeal={() => setSealDismissed(true)}
-            canDragPiece={canDragPiece}
-            getLegalTargetsForDrag={getLegalTargetsForDrag}
+                foulWarningTargets={foulWarningTargets}
+                radarThreatSquares={tacticalOverlay?.threatenedSquares}
+                radarUnsafeTargets={tacticalOverlay?.unsafeDropTargets}
+                radarCaptureTargets={tacticalOverlay?.captureTargets}
+                blockedHintSquare={memoizedBlockedHintSquare}
+                pendingConfirmTarget={pendingTapTarget}
+                sealStamp={sealStamp}
+                onDismissSeal={handleDismissSeal}
+                canDragPiece={canDragPiece}
+                getLegalTargetsForDrag={getLegalTargetsForDrag}
                 onDropMove={handleDropMove}
                 onIllegalDrop={handleIllegalDrop}
                 onSquareClick={handleSquareClick}
-                onSwipeStep={
-                  (endState !== null || sandboxBranch !== null || opponentMode === 'local-pvp') && !guidedActive
-                    ? (dir) => {
-                        setSelectedSquare(null);
-                        if (sandboxBranch) {
-                          if (dir === 'prev' && sandboxBranch.moves.length > 0) {
-                            setSandboxBranch((prev) =>
-                              prev
-                                ? prev.moves.length <= 1
-                                  ? null
-                                  : { ...prev, moves: prev.moves.slice(0, -1) }
-                                : null
-                            );
-                          }
-                          return;
-                        }
-                        if (dir === 'prev') {
-                          setActivePly((p) => Math.max(0, p - 1));
-                        } else {
-                          setActivePly((p) => Math.min(moves.length, p + 1));
-                        }
-                      }
-                    : undefined
-                }
+                onSwipeStep={canSwipeBoardStep ? handleBoardSwipeStep : undefined}
               />
             );
           })()}

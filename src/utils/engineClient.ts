@@ -26,11 +26,16 @@ interface WorkerAnalysisRaw {
 
 function classifyGamePhase(fen: string, ply: number): GamePhase {
   if (ply <= 16) return 'opening';
-  const { pieces } = parseFen(fen);
-  const majorAttackers = pieces.filter(
-    (p) => p.type === 'rook' || p.type === 'horse' || p.type === 'cannon'
-  ).length;
-  if (majorAttackers <= 5 || ply >= 56) return 'endgame';
+  if (ply >= 56) return 'endgame';
+  const boardPart = fen.trim().split(/\s+/)[0] || '';
+  let majorAttackers = 0;
+  for (let i = 0; i < boardPart.length; i++) {
+    const ch = boardPart[i];
+    if (ch === 'R' || ch === 'r' || ch === 'N' || ch === 'n' || ch === 'C' || ch === 'c') {
+      majorAttackers++;
+    }
+  }
+  if (majorAttackers <= 5) return 'endgame';
   return 'middlegame';
 }
 

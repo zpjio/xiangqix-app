@@ -47,7 +47,7 @@ import {
 } from '../utils/branchPgn';
 import { engineClient, extractMistakeCandidates } from '../utils/engineClient';
 import { detectGameHighlights } from '../utils/highlights';
-import { shareOrDownloadThreeStepKillPoster, ThreeStepKillFrame } from '../utils/shareCardCanvas';
+import type { ThreeStepKillFrame } from '../utils/shareCardCanvas';
 import { buildDesktopShareUrl } from '../utils/shareProtocol';
 import {
   playGuidedSuccessSound,
@@ -101,6 +101,7 @@ export interface StudyLoadPayload {
 }
 
 interface OpeningWorkspaceProps {
+  isActive?: boolean;
   prefs: UserPreferences;
   progress: UserProgress;
   accountSession?: AccountSessionState;
@@ -215,6 +216,7 @@ interface StudyBranch {
 }
 
 export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
+  isActive = true,
   prefs,
   progress,
   accountSession,
@@ -459,6 +461,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     if (activePly === 0 || moves.length === 0) {
       const material = computeCapturedAndMaterial(initial.board, []);
       const endState = evaluateBoardEndState(initial.board, initial.turn, 0);
+      const inCheckCamp = isCampInCheck(initial.board, initial.turn) ? initial.turn : null;
       return {
         board: initial.board,
         turn: initial.turn,
@@ -466,6 +469,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         lastMove: null,
         material,
         endState,
+        inCheckCamp,
       };
     }
     const targetIdx = Math.min(activePly, moves.length) - 1;
@@ -473,6 +477,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     const parsed = parseFen(targetMove.fenAfter);
     const material = computeCapturedAndMaterial(parsed.board, moves.slice(0, targetIdx + 1));
     const endState = evaluateBoardEndState(parsed.board, parsed.turn, 0);
+    const inCheckCamp = isCampInCheck(parsed.board, parsed.turn) ? parsed.turn : null;
     return {
       board: parsed.board,
       turn: parsed.turn,
@@ -485,11 +490,13 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       },
       material,
       endState,
+      inCheckCamp,
     };
   }, [baseFen, moves, activePly]);
 
-  // 实时触发本地引擎分析当前盘面
+  // 实时触发本地引擎分析当前盘面（带 75ms 步进防抖与后台 Tab 休眠保护，确保快速滑谱零卡顿）
   useEffect(() => {
+    if (!isActive) return;
     if (!analysisEnabled) {
       setEvaluation(null);
       setIsEvaluating(false);
@@ -497,21 +504,24 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     }
     let cancelled = false;
     setIsEvaluating(true);
-    engineClient
-      .analyze(currentPosition.fen, { maxDepth: 4, timeLimitMs: 360, multiPv: 3 })
-      .then((res) => {
-        if (!cancelled) {
-          setEvaluation(res);
-          setIsEvaluating(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setIsEvaluating(false);
-      });
+    const timer = window.setTimeout(() => {
+      engineClient
+        .analyze(currentPosition.fen, { maxDepth: 4, timeLimitMs: 360, multiPv: 3 })
+        .then((res) => {
+          if (!cancelled) {
+            setEvaluation(res);
+            setIsEvaluating(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setIsEvaluating(false);
+        });
+    }, 75);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [analysisEnabled, currentPosition.fen]);
+  }, [isActive, analysisEnabled, currentPosition.fen]);
 
   // 当前已走 ICCS 序列（截至 activePly）
   const activeMovesIccs = useMemo(
@@ -832,6 +842,18 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     [currentPosition.board, currentPosition.turn, selectedSquare, legalTargets, executeMoveIccs]
   );
 
+  const handleBoardSwipeStep = useCallback(
+    (dir: 'prev' | 'next') => {
+      setSelectedSquare(null);
+      if (dir === 'prev') {
+        setActivePly((p) => Math.max(0, p - 1));
+      } else {
+        setActivePly((p) => Math.min(moves.length, p + 1));
+      }
+    },
+    [moves.length]
+  );
+
   const handlePromoteCurrentBranch = useCallback(() => {
     if (activeBranchId === 'main') return;
     setBranches((prev) => {
@@ -967,6 +989,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         blackName,
       });
       const rankName = getRankForElo(progress.rankProfile.elo).current.name;
+      const { shareOrDownloadThreeStepKillPoster } = await import('../utils/shareCardCanvas');
       await shareOrDownloadThreeStepKillPoster({
         title: `${studyTitle} · 三步杀招精解`,
         subtitle: `${redName} vs ${blackName} · 共 ${moves.length} 手`,
@@ -1292,22 +1315,13 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               selectedSquare={selectedSquare}
               legalTargets={legalTargets}
               lastMove={currentPosition.lastMove}
-              inCheckCamp={
-                isCampInCheck(currentPosition.board, currentPosition.turn) ? currentPosition.turn : null
-              }
+              inCheckCamp={currentPosition.inCheckCamp}
               arrows={boardArrows}
               canDragPiece={canDragStudyPiece}
               getLegalTargetsForDrag={getLegalTargetsForStudyDrag}
               onDropMove={handleStudyDropMove}
               onSquareClick={handleBoardSquareClick}
-              onSwipeStep={(dir) => {
-                setSelectedSquare(null);
-                if (dir === 'prev') {
-                  setActivePly((p) => Math.max(0, p - 1));
-                } else {
-                  setActivePly((p) => Math.min(moves.length, p + 1));
-                }
-              }}
+              onSwipeStep={handleBoardSwipeStep}
             />
 
             {/* 多分支变着树切换栏（仅存在分支时出现，紧贴棋盘下方） */}

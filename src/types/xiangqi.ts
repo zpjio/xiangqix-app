@@ -100,16 +100,6 @@ export interface EngineEvaluation {
   mateIn?: number | null;
 }
 
-export interface GameReviewSummary {
-  redAccuracy: number;
-  blackAccuracy: number;
-  brilliantCount: { red: number; black: number };
-  goodCount: { red: number; black: number };
-  mistakeCount: { red: number; black: number };
-  blunderCount: { red: number; black: number };
-  keyTurningPly: number | null;
-}
-
 export interface GameEndState {
   winner: Camp | 'draw';
   reason:
@@ -133,20 +123,6 @@ export interface SandboxBranch {
   baseFen: string;
   moves: MoveRecord[];
   activePly: number;
-}
-
-export interface PuzzleChallenge {
-  id: string;
-  title: string;
-  source: string; // e.g., 《适情雅趣》, 《百局象棋谱》, 基础杀法
-  category: 'ancient' | 'tactics';
-  difficulty: '进阶' | '高难' | '绝杀';
-  stars: 1 | 2 | 3;
-  fen: string;
-  hintIdea: string;
-  expectedSteps: number;
-  solutionIccs: string[];
-  responses?: Record<string, string>;
 }
 
 export interface MistakePuzzleItem {
@@ -349,47 +325,6 @@ export interface ParsedBranchPgnResult {
   error?: string;
 }
 
-export interface ClubAssignmentQuestion {
-  id: string;
-  title: string;
-  kind: 'tactic' | 'endgame' | 'puzzle';
-  fen: string;
-  hintIdea: string;
-  expectedSteps: number;
-  solutionIccs: string[];
-}
-
-export interface ClubAssignmentPack {
-  packId: string;
-  title: string;
-  coachName: string;
-  classLabel?: string;
-  createdAt?: number;
-  items: ClubAssignmentQuestion[];
-}
-
-export interface ClubAssignmentItemResult {
-  questionId: string;
-  title: string;
-  passed: boolean;
-  attempts: number;
-  timeSec: number;
-  wrongMoveNotation?: string;
-}
-
-export interface ClubAssignmentReceipt {
-  packId: string;
-  packTitle: string;
-  coachName: string;
-  studentName: string;
-  completedAt: number;
-  totalTimeSec: number;
-  passedCount: number;
-  totalCount: number;
-  results: ClubAssignmentItemResult[];
-  receiptToken?: string;
-}
-
 export type PointsTransactionType = 'earn' | 'spend' | 'quota';
 
 export type PointsActionId =
@@ -482,34 +417,6 @@ export interface RepertoireMasteryRecord {
   lastDrilledAt: number;
 }
 
-export type WeeklyLeagueTierId = 'bronze' | 'silver' | 'gold' | 'zitan' | 'grandmaster';
-
-export interface NodeMasteryProgress {
-  stars: 1 | 2 | 3;
-  bestAccuracy: number;
-  clearedCount: number;
-  clearedAt: number;
-}
-
-export interface TrainingHabitState {
-  dailyGoalXp: 15 | 30 | 50;
-  dailyXpMap: Record<string, number>;
-  streakDays: number;
-  bestStreakDays: number;
-  lastActiveDate: string | null;
-  streakFreezeCount: number; // 0..2 断签护身符库存
-  lastFreezeSavedDate: string | null;
-  hearts: number; // 0..5 红心体力
-  maxHearts: number;
-  lastHeartUpdatedAt: number;
-  clearedNodes: Record<string, NodeMasteryProgress>;
-  collectedSeals: string[]; // 已解锁章节朱砂方印 ID
-  leagueWeekKey: string;
-  leagueTier: WeeklyLeagueTierId;
-  weeklyXp: number;
-  challengedPeerIds: string[];
-}
-
 export interface UserProgress {
   solvedPuzzles: Record<string, { bestMoves: number; solvedAt: number }>;
   openingDrills: Record<string, { bestAccuracy: number; completedAt: number }>;
@@ -527,7 +434,6 @@ export interface UserProgress {
   dailyChallenge: DailyChallengeState;
   styleProfile: ChessStyleProfile;
   pointsWallet?: PointsWalletState;
-  habitState?: TrainingHabitState;
   firstRunBannerDismissed?: boolean;
   onboardingTriageCompleted?: boolean;
   puzzleStreakBest?: number;

@@ -309,30 +309,6 @@ function playCombatLayer(ctx: AudioContext, type: CombatSoundType, col: number) 
   }
 }
 
-export function playStreakChimeSound(streak: number, enabled = true) {
-  if (!enabled) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
-  const base = scale[Math.min(scale.length - 1, Math.max(0, (streak - 1) % scale.length))];
-
-  [base, base * 1.25].forEach((freq, idx) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const start = now + idx * 0.075;
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, start);
-    gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(0.11, start + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.28);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + 0.3);
-  });
-}
-
 export function playGuidedSuccessSound(enabled = true) {
   if (!enabled) return;
   const ctx = getAudioContext();

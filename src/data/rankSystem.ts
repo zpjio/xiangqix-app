@@ -64,10 +64,6 @@ export const XIANGQI_RANK_TIERS: RankTier[] = [
   { id: 'pro-3', name: '专业3级', shortName: '专3', minElo: 2350, maxElo: 9999, recommendedDifficulty: 'pro-3' },
 ];
 
-export function getMatchedDifficultyForElo(elo: number): DifficultyLevel {
-  return getRankForElo(elo).current.recommendedDifficulty;
-}
-
 export const DEFAULT_RANK_PROFILE: RankProfile = {
   elo: 1000,
   peakElo: 1000,

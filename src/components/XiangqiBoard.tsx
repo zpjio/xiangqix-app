@@ -97,6 +97,8 @@ const FIDUCIAL_POSITIONS: [number, number][] = [
 
 const RED_ROAD_NUMERALS = ['九', '八', '七', '六', '五', '四', '三', '二', '一'];
 const BLACK_ROAD_NUMERALS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+const ROWS_10 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+const COLS_9 = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 
 function colToX(col: number, flipped: boolean): number {
   return OFFSET_X + (flipped ? 8 - col : col) * STEP;
@@ -269,7 +271,7 @@ const BoardStaticSvgLayer: React.FC<{
   uid: string;
 }> = React.memo(({ boardTheme, flipped, showCoordinates, useTraditionalChar, offsetY, viewH, uid }) => {
   const surfaceGradId = `xq-surface-${uid}`;
-  const paperFilterId = `xq-paper-${uid}`;
+  const paperGrainId = `xq-grain-${uid}`;
   const riverWaveId = `xq-river-${uid}`;
 
   const topCoords = flipped ? [...RED_ROAD_NUMERALS].reverse() : BLACK_ROAD_NUMERALS;
@@ -309,22 +311,14 @@ const BoardStaticSvgLayer: React.FC<{
           <stop offset="65%" stopColor={boardTheme.surfaceMid} />
           <stop offset="100%" stopColor={boardTheme.surfaceEnd} />
         </radialGradient>
-        <filter id={paperFilterId} x="0%" y="0%" width="100%" height="100%">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.04"
-            numOctaves="4"
-            seed="12"
-            result="noise"
+        <pattern id={paperGrainId} x="0" y="0" width="48" height="24" patternUnits="userSpaceOnUse">
+          <path
+            d="M 0 6 H 48 M 0 18 H 48"
+            stroke="#5C4028"
+            strokeWidth="0.6"
+            strokeOpacity="0.035"
           />
-          <feColorMatrix
-            type="matrix"
-            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.045 0"
-            in="noise"
-            result="tintedNoise"
-          />
-          <feComposite operator="in" in2="SourceGraphic" />
-        </filter>
+        </pattern>
         <pattern id={riverWaveId} x="0" y="0" width="60" height="30" patternUnits="userSpaceOnUse">
           <path
             d="M 0 15 Q 15 5, 30 15 T 60 15"
@@ -337,11 +331,11 @@ const BoardStaticSvgLayer: React.FC<{
       </defs>
 
       <rect width={VIEW_W} height={viewH} fill={`url(#${surfaceGradId})`} />
-      <rect width={VIEW_W} height={viewH} fill="#5C4028" filter={`url(#${paperFilterId})`} opacity="0.38" />
+      <rect width={VIEW_W} height={viewH} fill={`url(#${paperGrainId})`} />
 
       {/* 顶部与底部九路坐标 */}
       {showCoordinates &&
-        Array.from({ length: 9 }).map((_, col) => {
+        COLS_9.map((col) => {
           const x = OFFSET_X + col * STEP;
           return (
             <g key={`coord-${col}`}>
@@ -400,7 +394,7 @@ const BoardStaticSvgLayer: React.FC<{
       />
 
       {/* 十条横线 */}
-      {Array.from({ length: 10 }).map((_, row) => {
+      {ROWS_10.map((row) => {
         const y = offsetY + row * STEP;
         return (
           <line
@@ -417,7 +411,7 @@ const BoardStaticSvgLayer: React.FC<{
       })}
 
       {/* 九条纵线（中七路在河界断开） */}
-      {Array.from({ length: 9 }).map((_, col) => {
+      {COLS_9.map((col) => {
         const x = OFFSET_X + col * STEP;
         if (col === 0 || col === 8) {
           return (
@@ -1171,8 +1165,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
 
           {/* 第二层：90 个经纬交点触控热区、合法落点与辅助提示 */}
           <div className="absolute inset-0">
-            {Array.from({ length: 10 }, (_, r) =>
-              Array.from({ length: 9 }, (_, c) => {
+            {ROWS_10.map((r) =>
+              COLS_9.map((c) => {
                 const xPct = (colToX(c, flipped) / VIEW_W) * 100;
                 const yPct = (rowToY(r, flipped, offsetY) / viewH) * 100;
                 const isLegal = legalSet.has(`${r},${c}`);

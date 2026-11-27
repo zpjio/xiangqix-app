@@ -84,34 +84,22 @@ export function createEmptyBoard(): BoardMatrix {
   return Array.from({ length: 10 }, () => Array<Piece | null>(9).fill(null));
 }
 
-export function piecesToBoard(pieces: Piece[]): BoardMatrix {
-  const board = createEmptyBoard();
-  for (const p of pieces) {
-    if (p.row >= 0 && p.row < 10 && p.col >= 0 && p.col < 9) {
-      board[p.row][p.col] = { ...p };
-    }
-  }
-  return board;
-}
-
-export function boardToPieces(board: BoardMatrix): Piece[] {
-  const res: Piece[] = [];
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 9; c++) {
-      const p = board[r][c];
-      if (p) res.push({ ...p, row: r, col: c });
-    }
-  }
-  return res;
-}
-
 export function cloneBoard(board: BoardMatrix): BoardMatrix {
-  return board.map((row) => row.map((cell) => (cell ? { ...cell } : null)));
+  const next: BoardMatrix = new Array(10);
+  for (let r = 0; r < 10; r++) {
+    const srcRow = board[r];
+    const dstRow = new Array<Piece | null>(9);
+    for (let c = 0; c < 9; c++) {
+      const cell = srcRow[c];
+      dstRow[c] = cell ? { ...cell } : null;
+    }
+    next[r] = dstRow;
+  }
+  return next;
 }
 
 interface CachedFenResult {
   board: BoardMatrix;
-  pieces: Piece[];
   turn: Camp;
   halfmove: number;
   fullmove: number;
@@ -122,7 +110,6 @@ const MAX_FEN_CACHE_SIZE = 256;
 
 export function parseFen(fen: string): {
   board: BoardMatrix;
-  pieces: Piece[];
   turn: Camp;
   halfmove: number;
   fullmove: number;
@@ -131,14 +118,8 @@ export function parseFen(fen: string): {
   const trimmed = fen.trim();
   const cached = FEN_PARSE_CACHE.get(trimmed);
   if (cached) {
-    const pieces = cached.pieces.map((p) => ({ ...p }));
-    const board = createEmptyBoard();
-    for (const p of pieces) {
-      board[p.row][p.col] = p;
-    }
     return {
-      board,
-      pieces,
+      board: cloneBoard(cached.board),
       turn: cached.turn,
       halfmove: cached.halfmove,
       fullmove: cached.fullmove,
@@ -147,13 +128,12 @@ export function parseFen(fen: string): {
 
   const parts = trimmed.split(/\s+/);
   if (parts.length === 0 || !parts[0]) {
-    return { board: createEmptyBoard(), pieces: [], turn: 'red', halfmove: 0, fullmove: 1, error: 'FEN 字符串为空' };
+    return { board: createEmptyBoard(), turn: 'red', halfmove: 0, fullmove: 1, error: 'FEN 字符串为空' };
   }
   const rows = parts[0].split('/');
   if (rows.length !== 10) {
     return {
       board: createEmptyBoard(),
-      pieces: [],
       turn: 'red',
       halfmove: 0,
       fullmove: 1,
@@ -162,7 +142,6 @@ export function parseFen(fen: string): {
   }
 
   const board = createEmptyBoard();
-  const pieces: Piece[] = [];
   let idSeq = 1;
 
   for (let r = 0; r < 10; r++) {
@@ -175,7 +154,6 @@ export function parseFen(fen: string): {
         if (!info) {
           return {
             board: createEmptyBoard(),
-            pieces: [],
             turn: 'red',
             halfmove: 0,
             fullmove: 1,
@@ -185,29 +163,25 @@ export function parseFen(fen: string): {
         if (c >= 9) {
           return {
             board: createEmptyBoard(),
-            pieces: [],
             turn: 'red',
             halfmove: 0,
             fullmove: 1,
             error: `FEN 第 ${r + 1} 行列数超过 9 列`,
           };
         }
-        const piece: Piece = {
+        board[r][c] = {
           id: `${info.camp[0]}${info.type[0]}${idSeq++}`,
           camp: info.camp,
           type: info.type,
           row: r,
           col: c,
         };
-        board[r][c] = piece;
-        pieces.push(piece);
         c++;
       }
     }
     if (c !== 9) {
       return {
         board: createEmptyBoard(),
-        pieces: [],
         turn: 'red',
         halfmove: 0,
         fullmove: 1,
@@ -227,20 +201,14 @@ export function parseFen(fen: string): {
       FEN_PARSE_CACHE.delete(oldestKey);
     }
   }
-  const snapPieces = pieces.map((p) => ({ ...p }));
-  const snapBoard = createEmptyBoard();
-  for (const p of snapPieces) {
-    snapBoard[p.row][p.col] = p;
-  }
   FEN_PARSE_CACHE.set(trimmed, {
-    board: snapBoard,
-    pieces: snapPieces,
+    board: cloneBoard(board),
     turn,
     halfmove,
     fullmove,
   });
 
-  return { board, pieces, turn, halfmove, fullmove };
+  return { board, turn, halfmove, fullmove };
 }
 
 export function serializeFen(board: BoardMatrix, turn: Camp, halfmove = 0, fullmove = 1): string {

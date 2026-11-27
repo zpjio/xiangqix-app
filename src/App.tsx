@@ -1073,6 +1073,53 @@ export default function App() {
     return null;
   }, [activeTab, handleTriggerTopDesktopHandoff]);
 
+  const handleOpenSettings = useCallback(() => setSettingsOpen(true), []);
+  const handleOpenAccountCard = useCallback(() => handleOpenAccount('card'), [handleOpenAccount]);
+  const handleOpenLoginModal = useCallback(() => setLoginModalOpen(true), []);
+  const handleGoToPlayTab = useCallback(() => setActiveTab('play'), []);
+  const handleOpenRepertoireShortcut = useCallback(
+    () => handleOpenChallengeShortcut('repertoire'),
+    [handleOpenChallengeShortcut]
+  );
+  const handleChallengeSendToAnalysis = useCallback(
+    (p: { baseFen: string; movesIccs: string[]; title?: string }) =>
+      handleTransferToStudy({
+        ...p,
+        title: p.title || '专项特训拆解',
+        autoRunReview: false,
+      }),
+    [handleTransferToStudy]
+  );
+  const handlePlaySaveGame = useCallback(
+    (p: Parameters<typeof handleSaveGame>[0]) => handleSaveGame({ ...p, source: 'play' }),
+    [handleSaveGame]
+  );
+  const handleOpeningSaveGame = useCallback(
+    (p: Parameters<typeof handleSaveGame>[0]) => handleSaveGame({ ...p, source: p.source || 'study' }),
+    [handleSaveGame]
+  );
+  const handleOpeningSendToPlay = useCallback(
+    (p: {
+      baseFen: string;
+      movesIccs: string[];
+      redName: string;
+      blackName: string;
+      opponentMode?: 'ai' | 'local-pvp';
+      enableAnalysis?: boolean;
+    }) =>
+      handleRouteToPlay({
+        opponentMode: 'local-pvp',
+        ...p,
+      }),
+    [handleRouteToPlay]
+  );
+  const handleSyncStudyHandoff = useCallback((getter: () => DesktopHandoffPayload) => {
+    studyHandoffGetterRef.current = getter;
+  }, []);
+  const handleSyncStudioHandoff = useCallback((getter: () => DesktopHandoffPayload) => {
+    studioHandoffGetterRef.current = getter;
+  }, []);
+
   return (
     <NavigationShell
       activeTab={activeTab}
@@ -1091,8 +1138,8 @@ export default function App() {
       topActionSlot={topActionSlot}
       onChangeTab={setActiveTab}
       onPrefetchTab={handlePrefetchTab}
-      onOpenSettings={() => setSettingsOpen(true)}
-      onOpenAccount={() => handleOpenAccount('card')}
+      onOpenSettings={handleOpenSettings}
+      onOpenAccount={handleOpenAccountCard}
     >
       <Suspense
         fallback={
@@ -1115,14 +1162,8 @@ export default function App() {
               onClearAntiTrap={handleClearAntiTrap}
               onClearBlindfold={handleClearBlindfold}
               onCompleteOnboarding={handleCompleteOnboarding}
-              onSendToAnalysis={(p) =>
-                handleTransferToStudy({
-                  ...p,
-                  title: p.title || '专项特训拆解',
-                  autoRunReview: false,
-                })
-              }
-              onGoToPlay={() => setActiveTab('play')}
+              onSendToAnalysis={handleChallengeSendToAnalysis}
+              onGoToPlay={handleGoToPlayTab}
               onStartRatedExam={handleStartRatedExam}
               onApplyQuickAssessment={handleApplyQuickAssessment}
             />
@@ -1153,7 +1194,7 @@ export default function App() {
               onDismissFirstRunBanner={handleDismissFirstRunBanner}
               onOpenOnboarding={handleOpenOnboarding}
               onStartEscortMatch={handleStartEscortMatch}
-              onSaveGame={(p) => handleSaveGame({ ...p, source: 'play' })}
+              onSaveGame={handlePlaySaveGame}
               onTransferToStudy={handleTransferToStudy}
             />
           </TabActivityBoundary>
@@ -1162,6 +1203,7 @@ export default function App() {
         {(visitedTabs.opening || activeTab === 'opening') && (
           <TabActivityBoundary isActive={activeTab === 'opening'}>
             <OpeningWorkspace
+              isActive={activeTab === 'opening'}
               prefs={effectivePrefs}
               progress={progress}
               accountSession={accountSession}
@@ -1169,9 +1211,9 @@ export default function App() {
               studyLoad={studyLoad}
               onConsumeStudyLoad={handleConsumeStudyLoad}
               onJumpToRepertoire={handleJumpToRepertoire}
-              onOpenRepertoireLibrary={() => handleOpenChallengeShortcut('repertoire')}
+              onOpenRepertoireLibrary={handleOpenRepertoireShortcut}
               onAddMistakes={handleAddMistakes}
-              onSaveGame={(p) => handleSaveGame({ ...p, source: p.source || 'study' })}
+              onSaveGame={handleOpeningSaveGame}
               onToggleStarSavedGame={handleToggleStarSavedGame}
               onRenameSavedGame={handleRenameSavedGame}
               onDeleteSavedGame={handleDeleteSavedGame}
@@ -1179,17 +1221,10 @@ export default function App() {
               onDeleteFolder={handleDeleteArchiveFolder}
               onAssignGameFolder={handleAssignGameFolder}
               onTriggerSync={handleTriggerSync}
-              onOpenLogin={() => setLoginModalOpen(true)}
-              onSendToPlay={(p) =>
-                handleRouteToPlay({
-                  opponentMode: 'local-pvp',
-                  ...p,
-                })
-              }
+              onOpenLogin={handleOpenLoginModal}
+              onSendToPlay={handleOpeningSendToPlay}
               onOpenDesktopHandoff={setHandoffPayload}
-              onSyncHandoffProvider={(getter) => {
-                studyHandoffGetterRef.current = getter;
-              }}
+              onSyncHandoffProvider={handleSyncStudyHandoff}
             />
           </TabActivityBoundary>
         )}
@@ -1204,9 +1239,9 @@ export default function App() {
               quickShortcut={studioShortcut}
               onConsumeQuickShortcut={handleConsumeStudioShortcut}
               onAddMistakes={handleAddMistakes}
-              onSendToPlay={(p) => handleRouteToPlay(p)}
+              onSendToPlay={handleRouteToPlay}
               onTransferToStudy={handleTransferToStudy}
-              onSaveToArchive={(p) => handleSaveGame(p)}
+              onSaveToArchive={handleSaveGame}
               onSaveToRepertoire={handleSaveCustomRepertoire}
               onToggleStarSavedGame={handleToggleStarSavedGame}
               onRenameSavedGame={handleRenameSavedGame}
@@ -1215,11 +1250,9 @@ export default function App() {
               onDeleteFolder={handleDeleteArchiveFolder}
               onAssignGameFolder={handleAssignGameFolder}
               onTriggerSync={handleTriggerSync}
-              onOpenLogin={() => setLoginModalOpen(true)}
+              onOpenLogin={handleOpenLoginModal}
               onOpenDesktopHandoff={setHandoffPayload}
-              onSyncHandoffProvider={(getter) => {
-                studioHandoffGetterRef.current = getter;
-              }}
+              onSyncHandoffProvider={handleSyncStudioHandoff}
             />
           </TabActivityBoundary>
         )}

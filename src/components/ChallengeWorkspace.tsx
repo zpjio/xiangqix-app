@@ -128,7 +128,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     [progress.mistakeBook]
   );
 
-  const nowTs = Date.now();
+  const nowTs = useMemo(() => Date.now(), [progress.mistakeBook]);
   const sortedMistakes = useMemo(() => {
     return [...progress.mistakeBook].sort((a, b) => {
       const aDue = !a.solved || (a.nextReviewAt ?? 0) <= nowTs ? 0 : 1;
