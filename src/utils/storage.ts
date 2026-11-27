@@ -19,7 +19,7 @@ export const DEFAULT_STYLE_PROFILE: ChessStyleProfile = {
 };
 
 export const DEFAULT_PREFS: UserPreferences = {
-  theme: 'eyecare',
+  theme: 'dark',
   pieceCraft: 'boxwood-ebony',
   boardMaterial: 'xuanpaper',
   soundEnabled: true,
@@ -33,8 +33,8 @@ export const DEFAULT_PREFS: UserPreferences = {
   radarEnabled: false,
   blunderGuardEnabled: false,
   zenModeEnabled: false,
-  aiBanterEnabled: true,
-  coachPersona: 'sharp',
+  aiBanterEnabled: false,
+  coachPersona: 'off',
   difficulty: 'casual',
   clockPreset: 'rapid-10-5',
 };

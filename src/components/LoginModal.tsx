@@ -104,7 +104,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setErrorText(null);
     const cleaned = phone.replace(/\D/g, '');
     if (!/^1[3-9]\d{9}$/.test(cleaned)) {
-      setErrorText('请输入有效的 11 位中国大陆手机号，或点击右上方「公测体验号」');
+      setErrorText('请输入有效的 11 位中国大陆手机号，或点击右上方「体验账号」');
       return;
     }
     setPhone(cleaned);
@@ -126,7 +126,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setPhone('13800138888');
     setOtp('8888');
     setOtpSent(true);
-    setOtpMessage('公测免密体验验证码已就绪：8888');
+    setOtpMessage('体验账号验证码已自动填入');
     setCountdown(60);
   };
 
@@ -171,7 +171,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         return;
       }
       if (!/^\d{4,6}$/.test(otp.trim())) {
-        setErrorText('请输入 4~6 位短信验证码（公测沙盒体验码为 8888）');
+        setErrorText('请输入 4~6 位短信验证码');
         return;
       }
       completeLogin('phone', cleaned, nickname, { otpCode: otp.trim() });
@@ -202,7 +202,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="登录象棋X 云书房"
+      title="登录象棋X"
+      subtitle="手机与桌面端棋谱、段位与错题自动互通"
       closeLabel="关闭登录窗口"
       maxWidthClass="sm:max-w-[440px]"
     >
@@ -266,10 +267,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 <button
                   type="button"
                   onClick={handleFillPhoneDemo}
-                  className="text-[11px] font-medium cursor-pointer hover:underline"
+                  className="text-[11.5px] font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--xq-accent-gold)' }}
                 >
-                  公测体验号
+                  体验账号
                 </button>
               </div>
               <input
@@ -363,10 +364,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 <button
                   type="button"
                   onClick={handleFillEmailDemo}
-                  className="text-[11px] font-medium cursor-pointer hover:underline"
+                  className="text-[11.5px] font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--xq-accent-gold)' }}
                 >
-                  公测体验邮箱
+                  体验邮箱
                 </button>
               </div>
               <input
@@ -479,10 +480,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         )}
 
-        <div className="text-[11px] xq-text-muted text-center leading-relaxed pt-1 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <div
+          className="text-[11px] xq-text-muted text-center leading-relaxed pt-2 border-t"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
           {connInfo.mode === 'cloud-production'
-            ? `已连接象棋X 云同步网关 (${connInfo.endpointLabel}) · 支持 Web 与桌面客户端实时互通`
-            : '公测免密直通模式 · 本机进度与云同步协议 v1 已就绪（配置 VITE_API_BASE_URL 自动切换正式云网关）'}
+            ? '已连接云端同步服务 · 支持手机与桌面端实时互通'
+            : '登录即自动合并本机棋谱与评测进度，离线记录安全保留'}
         </div>
       </div>
     </BottomSheetModal>

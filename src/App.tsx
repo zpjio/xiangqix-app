@@ -4,16 +4,17 @@
  */
 
 import { lazy, memo, ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, Minimize2, Monitor } from 'lucide-react';
+import { DesktopHandoffModal, DesktopHandoffPayload } from './components/DesktopHandoffModal';
 import { NavigationShell } from './components/NavigationShell';
-import { NewcomerTriageChoice, NewcomerTriageModal } from './components/NewcomerTriageModal';
 import type { StudyLoadPayload } from './components/OpeningWorkspace';
 import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
 import type { ExternalLoadPayload } from './components/PlayWorkspace';
-import { PointsFeedbackToast, PointsToastPayload } from './components/PointsFeedbackToast';
 import { PosterPreviewModal } from './components/ui/PosterPreviewModal';
+import type { QuickAssessmentOutcome } from './data/assessmentPack';
 import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from './data/puzzles';
-import { applyRankedMatchOutcome } from './data/rankSystem';
+import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo } from './data/rankSystem';
 import { grantHabitXp, normalizeHabitState } from './data/skillPath';
 
 const loadChallengeWorkspace = () =>
@@ -62,14 +63,12 @@ import {
   UserProgress,
 } from './types/xiangqi';
 import {
-  buildLoginSession,
   createSimulatedDesktopDevice,
   detectCurrentDevice,
   generateMockSyncConflict,
   loadAccountSession,
   saveAccountSession,
 } from './utils/accountSession';
-import { sanitizeUnlockedPreferences } from './utils/craftWorkshop';
 import {
   grantIdempotentReward,
   normalizePointsWallet,
@@ -172,11 +171,9 @@ export default function App() {
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
   const [studyLoad, setStudyLoad] = useState<StudyLoadPayload | null>(null);
   const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
-  const [triageSuppressedForDuel] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? Boolean(extractDuelFromTextOrUrl(window.location.href))
-      : false
-  );
+  const [handoffPayload, setHandoffPayload] = useState<DesktopHandoffPayload | null>(null);
+  const studyHandoffGetterRef = useRef<(() => DesktopHandoffPayload) | null>(null);
+  const studioHandoffGetterRef = useRef<(() => DesktopHandoffPayload) | null>(null);
   const isOnline = useOnlineStatus();
   const [dayKey, setDayKey] = useState(() => getLocalDateKey());
   const [challengeShortcut, setChallengeShortcut] = useState<{
@@ -193,15 +190,9 @@ export default function App() {
     branchIndex: number;
     cursorPly: number;
   } | null>(null);
-  const [pointsToast, setPointsToast] = useState<PointsToastPayload | null>(null);
-  const pointsToastTimerRef = useRef<number | null>(null);
-  const lastEarnToastRef = useRef<{ at: number; title: string; amount: number } | null>(null);
 
   const activeWallet = normalizePointsWallet(progress.pointsWallet, false, dayKey);
-  const effectivePrefs = useMemo(
-    () => sanitizeUnlockedPreferences(prefs, activeWallet),
-    [prefs, activeWallet]
-  );
+  const effectivePrefs = prefs;
 
   // 跨夜切日或后台唤醒时自动刷新当日免费额度与签到状态
   useEffect(() => {
@@ -287,66 +278,8 @@ export default function App() {
       if (syncTimerRef.current) {
         window.clearTimeout(syncTimerRef.current);
       }
-      if (pointsToastTimerRef.current) {
-        window.clearTimeout(pointsToastTimerRef.current);
-      }
     };
   }, []);
-
-  const pushPointsToast = useCallback((payload: Omit<PointsToastPayload, 'id'>, earnAmount = 0) => {
-    if (pointsToastTimerRef.current) {
-      window.clearTimeout(pointsToastTimerRef.current);
-    }
-    const now = Date.now();
-    let finalPayload = payload;
-    if (payload.kind === 'earn' && earnAmount > 0) {
-      const prev = lastEarnToastRef.current;
-      if (prev && now - prev.at <= 500) {
-        const combinedAmount = prev.amount + earnAmount;
-        const combinedTitle = `${prev.title} + ${payload.title}`;
-        finalPayload = {
-          kind: 'earn',
-          title: combinedTitle,
-          deltaText: `+${combinedAmount} 积分`,
-        };
-        lastEarnToastRef.current = { at: now, title: combinedTitle, amount: combinedAmount };
-      } else {
-        lastEarnToastRef.current = { at: now, title: payload.title, amount: earnAmount };
-      }
-    } else {
-      lastEarnToastRef.current = null;
-    }
-
-    setPointsToast({ ...finalPayload, id: now + Math.floor(Math.random() * 100) });
-    pointsToastTimerRef.current = window.setTimeout(() => {
-      setPointsToast(null);
-      lastEarnToastRef.current = null;
-      pointsToastTimerRef.current = null;
-    }, 2600);
-  }, []);
-
-  // 首次获赠迎新礼包（或老棋友升级补发）时展示一次轻量到账浮窗
-  const welcomeToastShownRef = useRef(false);
-  useEffect(() => {
-    if (welcomeToastShownRef.current) return;
-    welcomeToastShownRef.current = true;
-    const w = normalizePointsWallet(progressRef.current.pointsWallet);
-    const firstTx = w.ledger[0];
-    if (
-      w.ledger.length === 1 &&
-      firstTx?.action === 'welcome_bonus' &&
-      Date.now() - firstTx.createdAt < 6000
-    ) {
-      pushPointsToast(
-        {
-          kind: 'earn',
-          title: firstTx.title,
-          deltaText: `+${firstTx.amount} 积分`,
-        },
-        firstTx.amount
-      );
-    }
-  }, [pushPointsToast]);
 
   const awardPoints = useCallback(
     (params: {
@@ -366,17 +299,9 @@ export default function App() {
       };
       progressRef.current = nextProgress;
       setProgress(nextProgress);
-      pushPointsToast(
-        {
-          kind: 'earn',
-          title: params.title,
-          deltaText: `+${res.amount} 积分`,
-        },
-        res.amount
-      );
       return true;
     },
-    [pushPointsToast]
+    []
   );
 
   const handleCheckIn = useCallback(() => {
@@ -396,20 +321,12 @@ export default function App() {
     };
     progressRef.current = nextProgress;
     setProgress(nextProgress);
-    pushPointsToast(
-      {
-        kind: 'earn',
-        title: res.transaction?.title || `每日签到（连续第 ${res.consecutiveDays} 天）`,
-        deltaText: `+${res.awarded} 积分`,
-      },
-      res.awarded
-    );
     return {
       awarded: res.awarded,
       consecutiveDays: res.consecutiveDays,
       alreadyCheckedIn: false,
     };
-  }, [pushPointsToast]);
+  }, []);
 
   const handleConsumePointsFeature = useCallback(
     (_params: {
@@ -474,10 +391,7 @@ export default function App() {
   }, []);
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
-    setPrefs((prev) => {
-      const curWallet = normalizePointsWallet(progressRef.current.pointsWallet);
-      return sanitizeUnlockedPreferences({ ...prev, ...patch }, curWallet);
-    });
+    setPrefs((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const handleCycleTheme = useCallback(() => {
@@ -805,14 +719,9 @@ export default function App() {
       };
       progressRef.current = nextProgress;
       setProgress(nextProgress);
-      pushPointsToast({
-        kind: 'spend',
-        title,
-        deltaText: `-${cost} 积分`,
-      });
       return true;
     },
-    [pushPointsToast]
+    []
   );
 
   const handleAwardHabitMilestonePoints = useCallback(
@@ -982,43 +891,46 @@ export default function App() {
     });
   }, [handleRouteToPlay]);
 
-  const handleDismissTriage = useCallback(() => {
-    setProgress((prev) => ({
-      ...prev,
-      onboardingTriageCompleted: true,
-    }));
-  }, []);
+  const handleStartRatedExam = useCallback(() => {
+    const curRank = getRankForElo(progressRef.current.rankProfile.elo);
+    const isPromotion = Boolean(progressRef.current.rankProfile.promotionReadyTierId);
+    const difficulty = (isPromotion && curRank.next ? curRank.next : curRank.current).recommendedDifficulty;
+    const aiName = AI_PROFILE_MAP[difficulty]?.name || '市井棋友';
+    handleRouteToPlay({
+      baseFen: STANDARD_FEN,
+      movesIccs: [],
+      opponentMode: 'ai',
+      handicap: 'none',
+      difficulty,
+      humanCamp: 'red',
+      isRatedExam: true,
+      isPromotionTrial: isPromotion,
+      enableAnalysis: false,
+      redName: accountSession.profile?.nickname || '我方（红）',
+      blackName: isPromotion ? `晋级守关 · ${aiName}` : `考官 · ${aiName}`,
+    });
+  }, [accountSession.profile?.nickname, handleRouteToPlay]);
 
-  const handleTriageChoice = useCallback(
-    (choice: NewcomerTriageChoice) => {
-      if (choice === 'zero-base') {
-        setProgress((prev) => ({
+  const handleApplyQuickAssessment = useCallback(
+    (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => {
+      setProgress((prev) => {
+        const prevElo = prev.rankProfile.elo;
+        const delta = outcome.calibratedElo - prevElo;
+        const existingIds = new Set(prev.mistakeBook.map((x) => x.id));
+        const freshMistakes = missedMistakes.filter((m) => !existingIds.has(m.id));
+        return {
           ...prev,
-          onboardingTriageCompleted: true,
-        }));
-        handleOpenOnboarding();
-        return;
-      }
-
-      if (choice === 'escort-play') {
-        setProgress((prev) => ({
-          ...prev,
-          onboardingTriageCompleted: true,
-          firstRunBannerDismissed: true,
-        }));
-        handleStartEscortMatch();
-        return;
-      }
-
-      // 老棋手：静默跳过新手引导，直接停留在标准自由对弈
-      setProgress((prev) => ({
-        ...prev,
-        onboardingTriageCompleted: true,
-        firstRunBannerDismissed: true,
-      }));
-      setActiveTab('play');
+          rankProfile: {
+            ...prev.rankProfile,
+            elo: outcome.calibratedElo,
+            peakElo: Math.max(prev.rankProfile.peakElo, outcome.calibratedElo),
+            lastDelta: delta,
+          },
+          mistakeBook: [...freshMistakes, ...prev.mistakeBook].slice(0, 80),
+        };
+      });
     },
-    [handleOpenOnboarding, handleStartEscortMatch]
+    []
   );
 
   const handleOpenAccount = useCallback((section: PersonalCenterSection = 'card') => {
@@ -1196,6 +1108,70 @@ export default function App() {
     [progress, activeWallet]
   );
 
+  const topContextLabel = useMemo(() => {
+    if (activeTab === 'challenge') return '棋力评测';
+    if (activeTab === 'play') return '实战对弈';
+    if (activeTab === 'opening') return '拆棋复盘';
+    return '局面编辑';
+  }, [activeTab]);
+
+  const handleTriggerTopDesktopHandoff = useCallback(() => {
+    if (activeTab === 'opening' && studyHandoffGetterRef.current) {
+      setHandoffPayload(studyHandoffGetterRef.current());
+      return;
+    }
+    if (activeTab === 'studio' && studioHandoffGetterRef.current) {
+      setHandoffPayload(studioHandoffGetterRef.current());
+      return;
+    }
+    setHandoffPayload({
+      title: '象棋X 当前棋局',
+      baseFen: STANDARD_FEN,
+      currentFen: STANDARD_FEN,
+      movesIccs: [],
+      currentPly: 0,
+      flipped: false,
+      redName: '红方',
+      blackName: '黑方',
+      branchCount: 1,
+      annotationCount: 0,
+      pgnText: '',
+    });
+  }, [activeTab]);
+
+  const topActionSlot = useMemo(() => {
+    if (activeTab === 'opening' || activeTab === 'studio') {
+      return (
+        <button
+          type="button"
+          onClick={handleTriggerTopDesktopHandoff}
+          title="将当前分支棋谱、批注与局面无缝同步至电脑桌面端"
+          className="min-h-[36px] px-2.5 rounded-xl xq-btn-primary text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Monitor className="w-3.5 h-3.5 shrink-0" />
+          <span>传桌面</span>
+        </button>
+      );
+    }
+    if (activeTab === 'play') {
+      const zen = Boolean(effectivePrefs.zenModeEnabled);
+      return (
+        <button
+          type="button"
+          onClick={() => handleUpdatePrefs({ zenModeEnabled: !zen })}
+          title={zen ? '退出静心对弈模式' : '隐藏辅助提示，专注棋盘'}
+          className={`lg:hidden min-h-[36px] px-2.5 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+            zen ? 'xq-btn-primary' : 'xq-btn-secondary'
+          }`}
+        >
+          {zen ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
+          <span>{zen ? '退出静心' : '静心'}</span>
+        </button>
+      );
+    }
+    return null;
+  }, [activeTab, effectivePrefs.zenModeEnabled, handleTriggerTopDesktopHandoff, handleUpdatePrefs]);
+
   return (
     <NavigationShell
       activeTab={activeTab}
@@ -1205,7 +1181,8 @@ export default function App() {
       nickname={accountSession.profile?.nickname}
       sealChar={accountSession.profile?.sealChar}
       syncStatus={accountSession.sync.status}
-      pointsBalance={activeWallet.balance}
+      topContextLabel={topContextLabel}
+      topActionSlot={topActionSlot}
       onChangeTab={setActiveTab}
       onPrefetchTab={handlePrefetchTab}
       onCycleTheme={handleCycleTheme}
@@ -1263,6 +1240,8 @@ export default function App() {
               }
               onGoToPlay={() => setActiveTab('play')}
               onStartGraduationMatch={handleStartEscortMatch}
+              onStartRatedExam={handleStartRatedExam}
+              onApplyQuickAssessment={handleApplyQuickAssessment}
             />
           </TabActivityBoundary>
         )}
@@ -1314,6 +1293,10 @@ export default function App() {
                   ...p,
                 })
               }
+              onOpenDesktopHandoff={setHandoffPayload}
+              onSyncHandoffProvider={(getter) => {
+                studyHandoffGetterRef.current = getter;
+              }}
             />
           </TabActivityBoundary>
         )}
@@ -1332,6 +1315,10 @@ export default function App() {
               onSaveToRepertoire={handleSaveCustomRepertoire}
               onRenameSavedGame={handleRenameSavedGame}
               onDeleteSavedGame={handleDeleteSavedGame}
+              onOpenDesktopHandoff={setHandoffPayload}
+              onSyncHandoffProvider={(getter) => {
+                studioHandoffGetterRef.current = getter;
+              }}
             />
           </TabActivityBoundary>
         )}
@@ -1391,15 +1378,13 @@ export default function App() {
         )}
       </Suspense>
 
-      <NewcomerTriageModal
-        open={!progress.onboardingTriageCompleted && !triageSuppressedForDuel}
-        onSelect={handleTriageChoice}
-        onClose={handleDismissTriage}
+      <DesktopHandoffModal
+        open={Boolean(handoffPayload)}
+        payload={handoffPayload}
+        onClose={() => setHandoffPayload(null)}
       />
 
       <PosterPreviewModal />
-
-      <PointsFeedbackToast toast={pointsToast} />
     </NavigationShell>
   );
 }

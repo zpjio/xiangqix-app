@@ -16,6 +16,7 @@ import {
   GitBranch,
   GraduationCap,
   Loader2,
+  Monitor,
   Pencil,
   Play,
   QrCode,
@@ -58,6 +59,7 @@ import {
   STANDARD_FEN,
   validateSetupPosition,
 } from '../utils/xiangqiRules';
+import { DesktopHandoffPayload } from './DesktopHandoffModal';
 import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { XiangqiBoard } from './XiangqiBoard';
@@ -104,6 +106,8 @@ interface StudioWorkspaceProps {
   onSaveToRepertoire?: (tree: ProRepertoireTree) => void;
   onRenameSavedGame: (id: string, title: string) => void;
   onDeleteSavedGame: (id: string) => void;
+  onOpenDesktopHandoff?: (payload: DesktopHandoffPayload) => void;
+  onSyncHandoffProvider?: (getter: () => DesktopHandoffPayload) => void;
 }
 
 type StudioSubTab = 'setup' | 'import' | 'archive';
@@ -183,6 +187,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   onSaveToRepertoire,
   onRenameSavedGame,
   onDeleteSavedGame,
+  onOpenDesktopHandoff,
+  onSyncHandoffProvider,
 }) => {
   const [subTab, setSubTab] = useState<StudioSubTab>('setup');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -278,6 +284,34 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     }
     return set;
   }, [selectedTool]);
+
+  const buildStudioHandoffPayload = useCallback((): DesktopHandoffPayload => {
+    const title = importTitle.trim() || `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`;
+    const pgnText = exportPgnText({
+      title,
+      redName: '红方',
+      blackName: '黑方',
+      baseFen: setupFen,
+      moves: [],
+    });
+    return {
+      title,
+      baseFen: setupFen,
+      currentFen: setupFen,
+      movesIccs: [],
+      currentPly: 0,
+      flipped,
+      redName: '红方',
+      blackName: '黑方',
+      branchCount: 1,
+      annotationCount: 0,
+      pgnText,
+    };
+  }, [importTitle, setupTurn, setupFen, flipped]);
+
+  useEffect(() => {
+    onSyncHandoffProvider?.(buildStudioHandoffPayload);
+  }, [onSyncHandoffProvider, buildStudioHandoffPayload]);
 
   const handleSetupSquareClick = useCallback(
     (row: number, col: number) => {
@@ -702,35 +736,151 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     </div>
   );
 
-  return (
-    <div className="w-full min-w-0 flex flex-col gap-4 max-w-6xl mx-auto">
-      {/* 顶部子导航（对齐桌面版「局面编辑」工作台，移动端单行紧凑） */}
-      <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
-        <div className="min-w-0">
-          <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary">局面编辑</h1>
-          <p className="hidden sm:block text-xs xq-text-secondary mt-0.5">
-            纯摆局编辑器 · 跨端 #share= 与 PGN 导入导出 · 我的珍藏
-          </p>
-        </div>
+  const renderCompactMobileTray = (camp: Camp, extraAction: 'eraser' | 'turn') => (
+    <div className="lg:hidden xq-board-stage grid grid-cols-8 gap-1">
+      {PIECE_ORDER.map((type) => {
+        const count = pieceCounts[camp][type];
+        const limit = PIECE_LIMITS[type];
+        const remaining = Math.max(0, limit - count);
+        const active = selectedTool !== 'eraser' && selectedTool.camp === camp && selectedTool.type === type;
+        const isRed = camp === 'red';
+        const exhausted = remaining === 0 && type !== 'general';
+        return (
+          <button
+            key={`m-${camp}-${type}`}
+            type="button"
+            onClick={() => setSelectedTool({ camp, type })}
+            className={`min-h-[44px] px-0.5 rounded-lg border flex flex-col items-center justify-center cursor-pointer transition-colors ${
+              active ? 'xq-btn-primary' : 'xq-elevated'
+            } ${exhausted && !active ? 'opacity-40' : ''}`}
+            style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
+          >
+            <span
+              className="font-serif-sc font-bold text-[15px] leading-none"
+              style={{
+                color: active
+                  ? 'var(--xq-text-on-accent)'
+                  : isRed
+                  ? 'var(--xq-eval-red)'
+                  : 'var(--xq-text-primary)',
+              }}
+            >
+              {PIECE_LABELS[camp][type]}
+            </span>
+            <span className={`text-[9.5px] font-mono-tabular mt-0.5 leading-none ${active ? 'opacity-90' : 'xq-text-muted'}`}>
+              {remaining}
+            </span>
+          </button>
+        );
+      })}
+      {extraAction === 'eraser' ? (
+        <button
+          type="button"
+          onClick={() => setSelectedTool('eraser')}
+          aria-label="移除棋子"
+          title="移除棋子"
+          className={`min-h-[44px] rounded-lg border flex flex-col items-center justify-center cursor-pointer ${
+            selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
+          }`}
+          style={selectedTool !== 'eraser' ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
+        >
+          <Eraser className="w-3.5 h-3.5" />
+          <span className="text-[9.5px] mt-0.5 leading-none">删</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
+          aria-label="切换先走方"
+          title="切换红先/黑先"
+          className="min-h-[44px] rounded-lg border xq-btn-secondary flex flex-col items-center justify-center cursor-pointer"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <span
+            className="text-[11px] font-bold leading-none"
+            style={{ color: setupTurn === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}
+          >
+            {setupTurn === 'red' ? '红先' : '黑先'}
+          </span>
+          <span className="text-[9.5px] xq-text-muted mt-0.5 leading-none">⇄</span>
+        </button>
+      )}
+    </div>
+  );
 
-        <div className="w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar max-w-full">
+  return (
+    <div className="w-full min-w-0 flex flex-col gap-2.5 sm:gap-3.5 max-w-6xl mx-auto">
+      <input
+        ref={visionInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={handleVisionFileChange}
+        className="hidden"
+      />
+
+      {/* 顶部单行子导航 + 外显「拍照识谱」入口 */}
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">
           <SegmentedTabs
             ariaLabel="局面编辑标签切换"
+            size="sm"
             value={subTab}
             onChange={setSubTab}
             items={[
-              { id: 'setup', label: '纯摆局编辑' },
-              { id: 'import', label: '导入导出' },
-              { id: 'archive', label: `我的珍藏 (${progress.savedGames.length})` },
+              { id: 'setup', label: '摆局' },
+              { id: 'import', label: '导入' },
+              { id: 'archive', label: `珍藏(${progress.savedGames.length})` },
             ]}
           />
         </div>
+
+        <button
+          type="button"
+          disabled={isRecognizingImage}
+          onClick={() => {
+            setSubTab('setup');
+            visionInputRef.current?.click();
+          }}
+          className="min-h-[38px] px-2.5 rounded-xl xq-btn-secondary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55"
+        >
+          {isRecognizingImage ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+          ) : (
+            <Camera className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          )}
+          <span>{isRecognizingImage ? '识谱中…' : '拍照识谱'}</span>
+        </button>
       </div>
 
-      {/* 子标签 1：自由摆盘 */}
+      {/* 子标签 1：自由摆盘（移动端零滚动上下贴盘棋子托盘，桌面端双栏专业工作台） */}
       {subTab === 'setup' && (
-        <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-3 lg:gap-4 items-start">
+        <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-2 lg:gap-4 items-start">
           <div className="w-full min-w-0 lg:col-span-7 flex flex-col gap-1.5">
+            {/* 拍照识谱结果提示条 */}
+            {visionStatus && (
+              <div
+                className="xq-board-stage px-3 py-1.5 rounded-xl border xq-elevated text-xs flex items-center justify-between gap-2"
+                style={{
+                  borderColor: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                  color: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                }}
+              >
+                <span className="truncate font-medium">
+                  {visionStatus.title} · {visionStatus.detail}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVisionStatus(null)}
+                  className="text-[11px] xq-text-muted shrink-0 cursor-pointer"
+                >
+                  收起
+                </button>
+              </div>
+            )}
+
+            {/* 移动端上盘托盘（黑方 7 子 + 橡皮擦） */}
+            {renderCompactMobileTray(flipped ? 'red' : 'black', 'eraser')}
+
             <XiangqiBoard
               board={setupBoard}
               flipped={flipped}
@@ -744,98 +894,154 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               setupAllowedTargets={setupAllowedTargets}
               onSquareClick={handleSetupSquareClick}
             />
-            <div className="hidden sm:block text-[11px] xq-text-muted text-center">
-              提示：选择下方棋子后点击棋盘高亮位置放置；点击棋盘上已有棋子可直接移除。
+
+            {/* 移动端下盘托盘（红方 7 子 + 红/黑先走切换） */}
+            {renderCompactMobileTray(flipped ? 'black' : 'red', 'turn')}
+
+            {/* 移动端单行合法性状态 + 快捷副操作（续战AI / 珍藏 / FEN） */}
+            <div className="lg:hidden xq-board-stage flex items-center justify-between gap-2 px-1 text-[11.5px]">
+              <span
+                className="truncate font-medium"
+                style={{
+                  color: setupValidation.valid ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                }}
+              >
+                {setupHint
+                  ? setupHint
+                  : setupValidation.valid
+                  ? `局面合法（${setupTurn === 'red' ? '红先' : '黑先'}）`
+                  : setupValidation.errors[0]}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={!setupValidation.valid}
+                  onClick={() =>
+                    onSendToPlay({
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      redName: '我方',
+                      blackName: '象棋X 引擎',
+                      enableAnalysis: false,
+                      opponentMode: 'ai',
+                    })
+                  }
+                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  续战AI
+                </button>
+                <button
+                  type="button"
+                  disabled={!setupValidation.valid}
+                  onClick={() => {
+                    onSaveToArchive({
+                      title: `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`,
+                      source: 'studio',
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      redName: '自摆·红',
+                      blackName: '自摆·黑',
+                    });
+                    setSetupHint('已存入珍藏谱库');
+                  }}
+                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  珍藏
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyText('setup-fen', setupFen)}
+                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                >
+                  {copiedKey === 'setup-fen' ? '已复制' : 'FEN'}
+                </button>
+              </div>
+            </div>
+
+            {/* 移动端底部 4 键主操作栏（仅留将帅 · 还原初始 · 左右镜像 · 去拆棋复盘） */}
+            <div className="lg:hidden xq-board-stage grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupBoard(createKingsOnlyBoard());
+                  setSetupHint('已仅留将帅');
+                }}
+                className="min-h-[44px] px-1 rounded-xl text-[12px] font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+              >
+                仅留将帅
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupBoard(parseFen(STANDARD_FEN).board);
+                  setSetupTurn('red');
+                  setSetupHint('已还原初始开局');
+                }}
+                className="min-h-[44px] px-1 rounded-xl text-[12px] font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+              >
+                还原初始
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupBoard((prev) =>
+                    prev.map((row, rIdx) =>
+                      [...row].reverse().map((cell, cIdx) =>
+                        cell ? { ...cell, row: rIdx, col: cIdx } : null
+                      )
+                    )
+                  );
+                  setSetupHint('已左右镜像');
+                }}
+                className="min-h-[44px] px-1 rounded-xl text-[12px] font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+              >
+                左右镜像
+              </button>
+              <button
+                type="button"
+                disabled={!setupValidation.valid}
+                onClick={() => {
+                  if (onTransferToStudy) {
+                    onTransferToStudy({
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      flipped,
+                      title: '自摆局面拆解',
+                      redName: '自摆局面·红',
+                      blackName: '自摆局面·黑',
+                      autoRunReview: false,
+                    });
+                  } else {
+                    onSendToPlay({
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      redName: '自摆局面·红',
+                      blackName: '自摆局面·黑',
+                      enableAnalysis: true,
+                      opponentMode: 'local-pvp',
+                    });
+                  }
+                }}
+                className="min-h-[44px] px-1.5 rounded-xl text-[12px] font-bold xq-btn-primary whitespace-nowrap disabled:opacity-40 cursor-pointer"
+              >
+                去拆棋 ▶
+              </button>
+            </div>
+
+            <div className="hidden lg:block text-[11px] xq-text-muted text-center">
+              提示：选择右侧棋子后点击棋盘高亮位置放置；点击棋盘上已有棋子可直接移除；按 Ctrl+V 可直接粘贴截图识谱。
             </div>
           </div>
 
-          <aside className="w-full min-w-0 lg:col-span-5 flex flex-col gap-2.5 sm:gap-3">
-            <input
-              ref={visionInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleVisionFileChange}
-              className="hidden"
-            />
-
-            {/* 智能识谱 · 截图/拍照自动摆局卡 */}
-            <div
-              className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2"
-              style={{ borderColor: 'var(--xq-accent-gold)' }}
-            >
+          {/* 桌面端右侧完整子力盘与导出面板 */}
+          <aside className="hidden lg:flex w-full min-w-0 lg:col-span-5 flex-col gap-3">
+            <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-serif-sc font-bold xq-text-primary flex items-center gap-1.5">
-                    <Camera className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>截图 / 拍照智能识谱</span>
-                  </div>
-                  <div className="text-[11px] xq-text-secondary mt-0.5">
-                    上传古书残局图、视频截图或直接按 Ctrl+V 粘贴图片自动摆盘
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={isRecognizingImage}
-                  onClick={() => visionInputRef.current?.click()}
-                  className="min-h-[42px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55"
-                >
-                  {isRecognizingImage ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      <span>识谱中…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="w-3.5 h-3.5 shrink-0" />
-                      <span>传图摆局</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {visionStatus && (
-                <div
-                  className="px-3 py-2 rounded-xl xq-elevated text-xs flex items-center justify-between gap-2"
-                  style={{
-                    color: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
-                  }}
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">{visionStatus.title}</div>
-                    <div className="text-[11px] xq-text-secondary mt-0.5">{visionStatus.detail}</div>
-                  </div>
-                  {visionStatus.tone === 'ok' && visionStatus.fen && onTransferToStudy && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onTransferToStudy({
-                          baseFen: visionStatus.fen!,
-                          movesIccs: [],
-                          flipped,
-                          title: importTitle.trim() || '识谱局面拆解',
-                          redName: '红方',
-                          blackName: '黑方',
-                          autoRunReview: false,
-                        })
-                      }
-                      className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      去拆棋
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold xq-text-secondary">
-                  子力拾取盘 <span className="font-normal xq-text-muted sm:hidden">（点选后点棋盘放置/移除）</span>
-                </span>
+                <span className="text-xs font-semibold xq-text-secondary">子力拾取盘</span>
                 <button
                   type="button"
                   onClick={() => setSelectedTool('eraser')}
-                  className={`min-h-[36px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                     selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
                   }`}
                 >
@@ -862,15 +1068,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* 快捷操作与先手切换（移动端 5 列单行紧凑排布） */}
-              <div className="grid grid-cols-5 gap-1 sm:gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="grid grid-cols-5 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                 <button
                   type="button"
                   onClick={() => {
                     setSetupBoard(createKingsOnlyBoard());
                     setSetupHint('已清空为仅留将帅');
                   }}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   仅留将帅
                 </button>
@@ -881,10 +1086,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setSetupTurn('red');
                     setSetupHint('已恢复标准开局');
                   }}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <RotateCcw className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
-                  <span>恢复初始</span>
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>还原</span>
                 </button>
                 <button
                   type="button"
@@ -898,60 +1103,48 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     );
                     setSetupHint('已执行「左右镜像」对称转换');
                   }}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
-                  左右镜像
+                  镜像
                 </button>
                 <button
                   type="button"
                   onClick={() => setFlipped((f) => !f)}
-                  title="上下翻转棋盘（红黑视角互换）"
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <ArrowUpDown className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
+                  <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
                   <span>翻转</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   {setupTurn === 'red' ? '红先走' : '黑先走'}
                 </button>
               </div>
             </div>
 
-            {/* 合法性校验 & FEN & 启动入口 */}
-            <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <div className="flex items-center justify-between gap-2">
-                {setupValidation.valid ? (
-                  <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
-                    局面合法 · 可直接推演或挑战 AI
-                  </div>
-                ) : (
-                  <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
-                    {setupValidation.errors.map((err, i) => (
-                      <div key={i}>• {err}</div>
-                    ))}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => copyText('setup-fen', setupFen)}
-                  className="sm:hidden min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  {copiedKey === 'setup-fen' ? <Check className="w-3 h-3" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedKey === 'setup-fen' ? '已复制' : '复制 FEN'}</span>
-                </button>
-              </div>
+            <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              {setupValidation.valid ? (
+                <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
+                  局面合法 · 可直接推演、续战或传桌面深拆
+                </div>
+              ) : (
+                <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
+                  {setupValidation.errors.map((err, i) => (
+                    <div key={i}>• {err}</div>
+                  ))}
+                </div>
+              )}
 
-              <div className="hidden sm:flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
+              <div className="flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
                 <code className="flex-1 text-[11px] font-mono-tech xq-text-secondary break-all select-all">{setupFen}</code>
                 <button
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
                   aria-label="复制 FEN"
-                  className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   {copiedKey === 'setup-fen' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
@@ -983,7 +1176,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       });
                     }
                   }}
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <Activity className="w-4 h-4 shrink-0" />
                   <span>转入拆棋复盘</span>
@@ -1001,31 +1194,36 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'ai',
                     })
                   }
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <Swords className="w-4 h-4 shrink-0" />
                   <span>转入实战对弈</span>
                 </button>
               </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={!setupValidation.valid}
-                  onClick={() =>
-                    setShareTarget({
-                      title: '研社自摆局面',
-                      subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
-                      fen: setupFen,
-                      movesIccs: [],
-                      redName: '红方',
-                      blackName: '黑方',
-                      board: setupBoard,
-                    })
-                  }
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  onClick={() => {
+                    if (onOpenDesktopHandoff) {
+                      onOpenDesktopHandoff(buildStudioHandoffPayload());
+                    } else {
+                      setShareTarget({
+                        title: '自摆局面',
+                        subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
+                        fen: setupFen,
+                        movesIccs: [],
+                        redName: '红方',
+                        blackName: '黑方',
+                        board: setupBoard,
+                      });
+                    }
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
-                  <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <span>局面二维码</span>
+                  <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>传桌面深拆</span>
                 </button>
                 <button
                   type="button"
@@ -1039,9 +1237,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       redName: '自摆·红',
                       blackName: '自摆·黑',
                     });
-                    setSetupHint('已存入「我的珍藏」，支持跨端同步与随时调阅');
+                    setSetupHint('已存入「珍藏谱库」');
                   }}
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
                   <span>存入珍藏</span>
