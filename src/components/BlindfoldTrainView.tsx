@@ -162,7 +162,6 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
         isCapture: !!captured,
         isCheck: inChk,
         capturedPiece: captured,
-        calloutText: isMate ? '绝杀' : inChk ? '將軍' : captured ? '吃' : undefined,
       });
 
       playWoodClackSound(toRow, toCol, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });

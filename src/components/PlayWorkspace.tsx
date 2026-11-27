@@ -1100,7 +1100,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           ];
       const nextEnd = enteringSandbox ? null : evaluateBoardEndState(nextBoard, nextTurn, nextHalfmove, nextRepTags);
       const isMate = nextEnd?.reason === 'checkmate';
-      const calloutText = isMate ? '绝杀' : inChk ? '將軍' : captured ? '吃' : undefined;
 
       setSelectedSquare(null);
       setPendingTapTarget(null);
@@ -1112,7 +1111,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         isCapture: !!captured,
         isCheck: inChk,
         capturedPiece: captured,
-        calloutText,
       });
       playWoodClackSound(toRow, toCol, {
         isCapture: !!captured,
@@ -1389,7 +1387,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           isCapture: !!captured,
           isCheck: inChk,
           capturedPiece: captured,
-          calloutText: '精妙',
         });
         playWoodClackSound(toRow, toCol, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });
         playGuidedSuccessSound(prefs.soundEnabled);
@@ -2498,36 +2495,18 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       return { text: '超时', tone: endState.winner === 'draw' ? 'draw' : endState.winner };
     }
     if (endState.reason === 'checkmate') {
-      const loserCamp: Camp | null = endState.winner === 'red' ? 'black' : endState.winner === 'black' ? 'red' : null;
-      let defeatedKingPos: { row: number; col: number } | null = null;
-      if (loserCamp) {
-        for (let r = 0; r < 10; r++) {
-          for (let c = 0; c < 9; c++) {
-            const piece = currentPosition.board[r][c];
-            if (piece && piece.type === 'general' && piece.camp === loserCamp) {
-              defeatedKingPos = { row: r, col: c };
-              break;
-            }
-          }
-          if (defeatedKingPos) break;
-        }
-      }
       return {
         text: '绝杀',
         tone: endState.winner === 'draw' ? 'draw' : endState.winner,
         variant: 'mate',
         subtitle: endState.detail,
-        defeatedKingPos,
-        lethalMovePos: currentPosition.lastMove
-          ? { row: currentPosition.lastMove.toRow, col: currentPosition.lastMove.toCol }
-          : null,
       };
     }
     return {
       text: '困毙',
       tone: endState.winner === 'draw' ? 'draw' : endState.winner,
     };
-  }, [endState, sealDismissed, sandboxBranch, activePly, moves.length, currentPosition.board, currentPosition.lastMove]);
+  }, [endState, sealDismissed, sandboxBranch, activePly, moves.length]);
 
   const topCamp: Camp = flipped ? 'red' : 'black';
   const bottomCamp: Camp = flipped ? 'black' : 'red';

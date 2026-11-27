@@ -17,8 +17,6 @@ interface XiangqiPieceProps {
   isLastMove?: boolean;
   isChecked?: boolean;
   isHinted?: boolean;
-  /** 保留兼容旧调用签名 */
-  useSharedSymbol?: boolean;
 }
 
 const FONT_CLASS_MAP: Record<XiangqiFontScheme, string> = {
@@ -28,9 +26,6 @@ const FONT_CLASS_MAP: Record<XiangqiFontScheme, string> = {
 };
 
 const BLACK_OCTAGON_POINTS = '50,12 77,23 88,50 77,77 50,88 23,77 12,50 23,23';
-
-/** 保留导出以兼容历史引用 */
-export const XiangqiPieceSharedDefs: React.FC = React.memo(() => null);
 
 export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
   ({

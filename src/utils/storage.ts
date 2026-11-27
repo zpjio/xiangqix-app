@@ -1,5 +1,5 @@
 import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, NodeMasteryProgress, UserPreferences, UserProgress } from '../types/xiangqi';
-import { DEFAULT_RANK_PROFILE, getRankForElo, normalizeDifficulty } from '../data/rankSystem';
+import { DEFAULT_RANK_PROFILE, normalizeDifficulty } from '../data/rankSystem';
 import { createDefaultHabitState, normalizeHabitState } from '../data/skillPath';
 import { resolveFontScheme, resolveXiangqiThemeId, themeIdToLegacyCraft } from '../data/xiangqiThemes';
 import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
@@ -236,72 +236,6 @@ export function saveProgress(progress: UserProgress) {
   } catch {
     // ignore
   }
-}
-
-export interface BackupSummary {
-  exportedAt: number;
-  elo: number;
-  rankName: string;
-  rankedGames: number;
-  savedGamesCount: number;
-  solvedPuzzlesCount: number;
-  onboardingCount: number;
-  mistakeCount: number;
-  puzzleStreakBest: number;
-  pointsBalance: number;
-}
-
-export interface ParsedBackupPackage {
-  prefs: UserPreferences;
-  progress: UserProgress;
-  summary: BackupSummary;
-}
-
-export function exportBackupPayload(prefs: UserPreferences, progress: UserProgress): string {
-  return JSON.stringify(
-    {
-      app: 'xiangqix',
-      version: 1,
-      exportedAt: Date.now(),
-      prefs,
-      progress,
-    },
-    null,
-    2
-  );
-}
-
-export function parseBackupPayload(rawText: string): ParsedBackupPackage {
-  const obj = JSON.parse(rawText);
-  if (!obj || obj.app !== 'xiangqix' || !obj.progress || typeof obj.progress !== 'object') {
-    throw new Error('无效的象棋X 备份文件（格式不匹配或已损坏）');
-  }
-
-  const nextPrefs: UserPreferences = {
-    ...DEFAULT_PREFS,
-    ...(obj.prefs && typeof obj.prefs === 'object' ? obj.prefs : {}),
-    difficulty: migrateDifficulty(obj.prefs?.difficulty),
-  };
-
-  const nextProgress = normalizeProgressObject(obj.progress);
-  const rankName = getRankForElo(nextProgress.rankProfile.elo).current.name;
-
-  return {
-    prefs: nextPrefs,
-    progress: nextProgress,
-    summary: {
-      exportedAt: typeof obj.exportedAt === 'number' ? obj.exportedAt : Date.now(),
-      elo: nextProgress.rankProfile.elo,
-      rankName,
-      rankedGames: nextProgress.rankProfile.rankedGames,
-      savedGamesCount: nextProgress.savedGames.length,
-      solvedPuzzlesCount: Object.keys(nextProgress.solvedPuzzles).length,
-      onboardingCount: Object.keys(nextProgress.onboardingCompleted).length,
-      mistakeCount: nextProgress.mistakeBook.length,
-      puzzleStreakBest: nextProgress.puzzleStreakBest || 0,
-      pointsBalance: nextProgress.pointsWallet?.balance ?? 0,
-    },
-  };
 }
 
 export function mergeProgressBackup(current: UserProgress, incoming: UserProgress): UserProgress {

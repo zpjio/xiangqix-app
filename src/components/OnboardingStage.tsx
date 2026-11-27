@@ -188,12 +188,6 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           isCapture: !!captured,
           isCheck: chk,
           capturedPiece: captured,
-          calloutText:
-            lesson.objective.type === 'checkmate'
-              ? '绝杀'
-              : lesson.objective.type === 'save-piece'
-              ? '脱险'
-              : '漂亮',
         });
         playWoodClackSound(toRow, toCol, {
           isCapture: !!captured,

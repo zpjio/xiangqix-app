@@ -10,7 +10,7 @@
  *   2. 多分支 PGN 树解析与无损往返序列化（主变 + 分支变着 + 单手中文批注）
  *   3. 战术雷达（受攻险地检测、蹩马腿/塞象眼可视化阻挡诊断）
  *   4. 多端云存档无损深度合并（mergeProgressBackup）与积分账本幂等性
- *   5. 东方器物工坊（荣誉积分解锁校验与偏好安全回退）
+ *   5. 雅集盘子套系与字体方案解析（旧版材质偏好兼容映射）
  */
 
 import assert from 'node:assert/strict';
@@ -30,13 +30,13 @@ import {
   serializeStudyBranchesToPgn,
 } from '../../src/utils/branchPgn';
 import { analyzeBoardTactics, diagnoseBlockedMove } from '../../src/utils/tacticalRadar';
-import { DEFAULT_PREFS, DEFAULT_PROGRESS, mergeProgressBackup } from '../../src/utils/storage';
+import { DEFAULT_PROGRESS, mergeProgressBackup } from '../../src/utils/storage';
 import { createDefaultPointsWallet, grantIdempotentReward } from '../../src/utils/pointsLedger';
 import {
-  isBoardMaterialUnlocked,
-  isPieceCraftUnlocked,
-  sanitizeUnlockedPreferences,
-} from '../../src/utils/craftWorkshop';
+  getXiangqiTheme,
+  resolveFontScheme,
+  resolveXiangqiThemeId,
+} from '../../src/data/xiangqiThemes';
 
 function runCoreHandoffVerification() {
   // 1. 标准起始局面与纵线记谱校验
@@ -146,26 +146,22 @@ function runCoreHandoffVerification() {
     '相同 idempotencyKey 的积分奖励在多端合并时严禁重复累加'
   );
 
-  // 6. 战术雷达与器物荣誉解锁校验
+  // 6. 战术雷达与雅集盘子套系解析校验
   const radar = analyzeBoardTactics(start.board, 'red', { row: 7, col: 7 }, redRightCannonMoves);
   assert.ok(radar.captureTargets.size > 0, '起始局面红炮应识别出中卒吃子目标');
 
-  const starterWalletWithWelcome = createDefaultPointsWallet(true); // 含迎新礼包 100 荣誉积分
   assert.equal(
-    isBoardMaterialUnlocked('nanmu', starterWalletWithWelcome),
-    true,
-    '累计获得 100 荣誉积分应解锁金丝楠木棋盘'
+    resolveXiangqiThemeId(undefined, 'nanmu', 'boxwood-ebony'),
+    'imperial-lacquer',
+    '旧版金丝楠木材质应兼容映射至宫廷大漆套系'
   );
   assert.equal(
-    isPieceCraftUnlocked('jade-white', starterWalletWithWelcome),
-    false,
-    '未达 180 荣誉积分时羊脂白玉应保持锁定'
+    resolveXiangqiThemeId(undefined, 'celadon', 'jade-white'),
+    'song-celadon',
+    '旧版汝窑青瓷材质应兼容映射至宋韵汝窑套系'
   );
-  const sanitized = sanitizeUnlockedPreferences(
-    { ...DEFAULT_PREFS, pieceCraft: 'jade-white' },
-    starterWalletWithWelcome
-  );
-  assert.equal(sanitized.pieceCraft, 'boxwood-ebony', '未解锁器物应安全回退至默认黄杨木雕');
+  assert.equal(getXiangqiTheme('xuan-rosewood').id, 'xuan-rosewood');
+  assert.equal(resolveFontScheme('unknown-font'), 'kaiti-serif', '非法字体标识应安全回退至默认颜楷宋骨');
 
   console.log('CORE_HANDOFF_VERIFICATION_PASSED: 6/6 suites OK (0 DOM dependencies)');
 }

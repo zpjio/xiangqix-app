@@ -20,4 +20,4 @@ export {
   type BoardMoveEffect,
   type SealStampInfo,
 } from './XiangqiBoard';
-export { XiangqiPiece, XiangqiPieceSharedDefs } from './XiangqiPiece';
+export { XiangqiPiece } from './XiangqiPiece';

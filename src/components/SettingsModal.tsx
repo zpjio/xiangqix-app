@@ -18,22 +18,18 @@ import {
   AppTheme,
   Piece,
   UserPreferences,
-  UserProgress,
   XiangqiFontScheme,
   XiangqiThemeId,
 } from '../types/xiangqi';
 import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '../utils/soundEffects';
-import { DEFAULT_PREFS, ParsedBackupPackage } from '../utils/storage';
+import { DEFAULT_PREFS } from '../utils/storage';
 import { BottomSheetModal, SwitchRow } from './ui';
 import { XiangqiPiece } from './XiangqiPiece';
 
 interface SettingsModalProps {
   open: boolean;
   prefs: UserPreferences;
-  progress?: UserProgress;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
-  onImportBackup?: (mode: 'merge' | 'overwrite', pkg: ParsedBackupPackage) => void;
-  onOpenWorkshop?: () => void;
   onClose: () => void;
 }
 

@@ -20,7 +20,7 @@ function getAudioContext(): AudioContext | null {
 }
 
 type WoodSoundVariant = 'zitan-dense' | 'boxwood-warm' | 'huali-crisp' | 'ebony-deep';
-export type CombatSoundType = 'capture' | 'check' | 'checkmate';
+type CombatSoundType = 'capture' | 'check' | 'checkmate';
 
 const WOOD_VARIANTS: {
   id: WoodSoundVariant;
@@ -306,29 +306,6 @@ function playCombatLayer(ctx: AudioContext, type: CombatSoundType, col: number) 
     washFilter.connect(washGain);
     washGain.connect(outputNode);
     washSrc.start(now + 0.03);
-  }
-}
-
-export function playCombatSound(
-  type: CombatSoundType,
-  opts: { row?: number; col?: number; enabled?: boolean } = {}
-) {
-  if (opts.enabled === false) return;
-  const row = opts.row ?? 4.5;
-  const col = opts.col ?? 4;
-  playWoodClackSound(row, col, {
-    isCapture: type === 'capture' || type === 'checkmate',
-    isCheck: false,
-    enabled: true,
-  });
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  try {
-    if (type !== 'capture') {
-      playCombatLayer(ctx, type, col);
-    }
-  } catch {
-    // Ignore
   }
 }
 

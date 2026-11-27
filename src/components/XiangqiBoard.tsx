@@ -25,13 +25,6 @@ export interface BoardArrow {
   dashed?: boolean;
 }
 
-interface DustBurst {
-  id: number;
-  row: number;
-  col: number;
-  isCapture: boolean;
-}
-
 export interface BoardMoveEffect {
   id: number;
   row: number;
@@ -39,7 +32,6 @@ export interface BoardMoveEffect {
   isCapture: boolean;
   isCheck: boolean;
   capturedPiece?: Piece | null;
-  calloutText?: string;
   camp?: Camp;
 }
 
@@ -48,8 +40,6 @@ export interface SealStampInfo {
   tone: 'red' | 'black' | 'draw';
   variant?: 'standard' | 'mate';
   subtitle?: string;
-  defeatedKingPos?: { row: number; col: number } | null;
-  lethalMovePos?: { row: number; col: number } | null;
 }
 
 interface XiangqiBoardProps {
@@ -69,7 +59,6 @@ interface XiangqiBoardProps {
   lastMove: { fromRow: number; fromCol: number; toRow: number; toCol: number } | null;
   hintSquare?: { row: number; col: number } | null;
   arrows?: BoardArrow[];
-  dustBurst?: DustBurst | null;
   moveEffect?: BoardMoveEffect | null;
   inkEffectsEnabled?: boolean;
   inCheckCamp?: 'red' | 'black' | null;
@@ -588,7 +577,6 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
     lastMove,
     hintSquare,
     arrows = [],
-    dustBurst,
     moveEffect,
     inkEffectsEnabled = true,
     inCheckCamp,
@@ -672,10 +660,10 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
           row: lastMove.toRow,
           col: lastMove.toCol,
           camp: moveEffect?.camp ?? landedPiece?.camp ?? 'red',
-          isCapture: Boolean(moveEffect?.isCapture || dustBurst?.isCapture),
+          isCapture: Boolean(moveEffect?.isCapture),
         });
       }
-    }, [lastMove, board, moveEffect?.id, moveEffect?.isCapture, moveEffect?.camp, dustBurst?.isCapture]);
+    }, [lastMove, board, moveEffect?.id, moveEffect?.isCapture, moveEffect?.camp]);
 
     // 将军 / 绝杀盘面微震（仅在完整战局特效模式触发，自动复位）
     useEffect(() => {
@@ -924,29 +912,16 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
 
     // 统一落点尘粒事件源
     const activeImpact = useMemo(() => {
-      if (!isFullEffects) return null;
-      if (moveEffect) {
-        const landedPiece = board[moveEffect.row]?.[moveEffect.col];
-        return {
-          id: moveEffect.id,
-          row: moveEffect.row,
-          col: moveEffect.col,
-          camp: moveEffect.camp ?? landedPiece?.camp ?? 'red',
-          isCapture: moveEffect.isCapture,
-        };
-      }
-      if (dustBurst) {
-        const landedPiece = board[dustBurst.row]?.[dustBurst.col];
-        return {
-          id: dustBurst.id,
-          row: dustBurst.row,
-          col: dustBurst.col,
-          camp: landedPiece?.camp ?? 'red',
-          isCapture: dustBurst.isCapture,
-        };
-      }
-      return null;
-    }, [isFullEffects, moveEffect, dustBurst, board]);
+      if (!isFullEffects || !moveEffect) return null;
+      const landedPiece = board[moveEffect.row]?.[moveEffect.col];
+      return {
+        id: moveEffect.id,
+        row: moveEffect.row,
+        col: moveEffect.col,
+        camp: moveEffect.camp ?? landedPiece?.camp ?? 'red',
+        isCapture: moveEffect.isCapture,
+      };
+    }, [isFullEffects, moveEffect, board]);
 
     // 吃子 / 将军水墨朱印弹字（避免与绝杀大印重叠）
     const activeCombatOverlay = useMemo(() => {

@@ -83,8 +83,6 @@ import { extractDuelFromTextOrUrl } from './utils/shareProtocol';
 import {
   loadPreferences,
   loadProgress,
-  mergeProgressBackup,
-  ParsedBackupPackage,
   savePreferences,
   saveProgress,
 } from './utils/storage';
@@ -593,15 +591,6 @@ export default function App() {
     },
     [awardPoints]
   );
-
-  const handleImportBackup = useCallback((mode: 'merge' | 'overwrite', pkg: ParsedBackupPackage) => {
-    if (mode === 'overwrite') {
-      setPrefs(pkg.prefs);
-      setProgress(pkg.progress);
-      return;
-    }
-    setProgress((prev) => mergeProgressBackup(prev, pkg.progress));
-  }, []);
 
   const handleDeleteMistake = useCallback((id: string) => {
     setProgress((prev) => ({
@@ -1241,13 +1230,7 @@ export default function App() {
           <SettingsModal
             open={settingsOpen}
             prefs={effectivePrefs}
-            progress={walletProgress}
             onUpdatePrefs={handleUpdatePrefs}
-            onImportBackup={handleImportBackup}
-            onOpenWorkshop={() => {
-              setSettingsOpen(false);
-              handleOpenAccount('wallet');
-            }}
             onClose={() => setSettingsOpen(false)}
           />
         )}
