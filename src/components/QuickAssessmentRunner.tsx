@@ -1,10 +1,11 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, XCircle } from 'lucide-react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, ShieldCheck, XCircle } from 'lucide-react';
 import {
   calibrateQuickAssessmentResult,
   QUICK_ASSESSMENT_QUESTIONS,
   QuickAssessmentOutcome,
 } from '../data/assessmentPack';
+import { getRankForElo } from '../data/rankSystem';
 import { MistakePuzzleItem, UserPreferences } from '../types/xiangqi';
 import {
   applyMoveOnBoard,
@@ -20,6 +21,9 @@ import { BoardArrow, XiangqiBoard } from './XiangqiBoard';
 
 interface QuickAssessmentRunnerProps {
   prefs: UserPreferences;
+  currentElo?: number;
+  hasRankedGames?: boolean;
+  hasCompletedQuickTest?: boolean;
   onExit: () => void;
   onApplyResult: (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => void;
   onStartRatedExam: () => void;
@@ -34,10 +38,23 @@ interface AnswerRecord {
 
 export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   prefs,
+  currentElo = 1000,
+  hasRankedGames = false,
+  hasCompletedQuickTest = false,
   onExit,
   onApplyResult,
   onStartRatedExam,
 }) => {
+  // 冻结进入快测前的定级快照，避免 onApplyResult 写回状态后回执页文案跳变
+  const initialSnapshotRef = useRef({
+    currentElo,
+    hasRankedGames,
+    hasCompletedQuickTest,
+  });
+  const isRetestMode =
+    initialSnapshotRef.current.hasCompletedQuickTest ||
+    initialSnapshotRef.current.hasRankedGames;
+
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<{ row: number; col: number } | null>(null);
   const [showHint, setShowHint] = useState(false);
@@ -219,6 +236,13 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   }, [currentFeedback, question.bestMoveIccs, showHint]);
 
   if (outcome) {
+    const snap = initialSnapshotRef.current;
+    const isFirstCalibration = !snap.hasCompletedQuickTest && !snap.hasRankedGames;
+    const isUpwardCalibration =
+      !snap.hasCompletedQuickTest && snap.hasRankedGames && outcome.calibratedElo > snap.currentElo;
+    const preservedHigherRank = !isFirstCalibration && !isUpwardCalibration;
+    const preservedRankName = getRankForElo(snap.currentElo).current.name;
+
     return (
       <div className="w-full max-w-xl mx-auto py-4">
         <div
@@ -228,17 +252,47 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[11.5px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                3 分钟快测 · 初始定级回执
+                {isFirstCalibration
+                  ? '3 分钟快测 · 初始定级回执'
+                  : isUpwardCalibration
+                  ? '3 分钟快测 · 段位向上校准'
+                  : '3 分钟快测 · 棋力复测回执'}
               </div>
-              <h2 className="text-[22px] font-bold xq-text-primary mt-1 font-serif-sc">{outcome.rankName}</h2>
+              <h2 className="text-[22px] font-bold xq-text-primary mt-1 font-serif-sc">
+                {preservedHigherRank ? preservedRankName : outcome.rankName}
+              </h2>
             </div>
             <div className="text-right font-mono-tabular">
-              <div className="text-[11px] xq-text-muted">校准等级分</div>
-              <div className="text-[24px] font-extrabold" style={{ color: 'var(--xq-accent-crimson)' }}>
+              <div className="text-[11px] xq-text-muted">
+                {preservedHigherRank ? '本次复测评估' : '校准等级分'}
+              </div>
+              <div
+                className="text-[24px] font-extrabold"
+                style={{
+                  color: preservedHigherRank ? 'var(--xq-accent-gold)' : 'var(--xq-accent-crimson)',
+                }}
+              >
                 {outcome.calibratedElo}
               </div>
             </div>
           </div>
+
+          {preservedHigherRank && (
+            <div
+              className="border-t pt-3 flex items-start gap-2 text-[12.5px] leading-relaxed xq-text-secondary"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <ShieldCheck
+                className="w-4 h-4 shrink-0 mt-0.5"
+                style={{ color: 'var(--xq-accent-jade)' }}
+              />
+              <span>
+                已保留您当前段位分{' '}
+                <strong className="font-mono-tabular xq-text-primary">{snap.currentElo}</strong>
+                （{preservedRankName}），复测不会拉低或覆盖现有实战段位，仅更新薄弱项与错题档案。
+              </span>
+            </div>
+          )}
 
           <div
             className="border-y py-3 flex items-center justify-between text-[13px] xq-text-secondary font-mono-tabular"
@@ -285,7 +339,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             className="min-h-[40px] px-2.5 -ml-1 rounded-xl text-[13px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            退出快测
+            {isRetestMode ? '退出复测' : '退出快测'}
           </button>
           <div className="min-w-0 text-center flex-1">
             <div className="text-[13.5px] font-bold xq-text-primary truncate">{question.title}</div>
@@ -431,11 +485,15 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
         <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-          3 分钟 5 题快测
+          {isRetestMode ? '3 分钟 5 题棋力复测' : '3 分钟 5 题快测'}
         </div>
-        <h3 className="text-[16px] font-bold xq-text-primary">快速定级</h3>
+        <h3 className="text-[16px] font-bold xq-text-primary">
+          {isRetestMode ? '复测诊断（保护现有段位）' : '快速定级'}
+        </h3>
         <p className="text-[12.5px] leading-relaxed xq-text-secondary">
-          涵盖杀法、配合、防飞刀、中局反击与残局 5 题，完成后校准棋力分并自动归类错题。
+          {isRetestMode
+            ? '涵盖杀法、配合、防飞刀、中局反击与残局 5 题，复测不会覆盖更高的实战分，答错题将自动归入错题档案。'
+            : '涵盖杀法、配合、防飞刀、中局反击与残局 5 题，完成后校准棋力分并自动归类错题。'}
         </p>
         {showHint && !currentFeedback && (
           <div

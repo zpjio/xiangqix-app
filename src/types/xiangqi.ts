@@ -212,6 +212,9 @@ export interface RankProfile {
   promotionReadyTierId: string | null;
   lastDelta: number | null;
   promotedHistory: { rankName: string; achievedAt: number }[];
+  quickAssessmentCompletedAt?: number | null;
+  quickAssessmentBestScore?: number;
+  quickAssessmentLastElo?: number;
 }
 
 export interface DailyChallengeRecord {

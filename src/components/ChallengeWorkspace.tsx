@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
@@ -10,7 +9,6 @@ import {
   Flame,
   GraduationCap,
   Play,
-  ShieldAlert,
   Swords,
   Trash2,
 } from 'lucide-react';
@@ -77,12 +75,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onStartRatedExam,
   onApplyQuickAssessment,
 }) => {
-  const [topicTab, setTopicTab] = useState<TopicTab>('mistakes');
+  const [topicTab, setTopicTab] = useState<TopicTab>(() =>
+    progress.mistakeBook.length > 0 ? 'mistakes' : 'antitrap'
+  );
   const [topicFilter, setTopicFilter] = useState<string>('all');
   const [subView, setSubView] = useState<SubView>('hub');
   const [activeQueue, setActiveQueue] = useState<MicroPracticeTask[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
+  const topicsSectionRef = useRef<HTMLElement | null>(null);
 
   const handleSelectTopicTab = (nextTab: TopicTab) => {
     setTopicTab(nextTab);
@@ -108,6 +109,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   }, [quickShortcut, onConsumeQuickShortcut]);
 
   const rankProfile = progress.rankProfile;
+  const isCalibrated =
+    rankProfile.rankedGames > 0 || Boolean(rankProfile.quickAssessmentCompletedAt);
   const rankInfo = useMemo(() => getRankForElo(rankProfile.elo), [rankProfile.elo]);
   const promotionTarget = useMemo(() => {
     if (!rankProfile.promotionReadyTierId) return null;
@@ -243,11 +246,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     }
   };
 
-  // 子视图：3 分钟 5 题快测
+  // 子视图：3 分钟 5 题快测 / 棋力复测
   if (subView === 'quick-test') {
     return (
       <QuickAssessmentRunner
         prefs={prefs}
+        currentElo={rankProfile.elo}
+        hasRankedGames={rankProfile.rankedGames > 0}
+        hasCompletedQuickTest={Boolean(rankProfile.quickAssessmentCompletedAt)}
         onExit={() => setSubView('hub')}
         onApplyResult={(outcome, missed) => {
           onApplyQuickAssessment?.(outcome, missed);
@@ -325,28 +331,112 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     endgame: '残局',
   };
 
+  const handleJumpToDiagnosisMistakes = () => {
+    setTopicTab('mistakes');
+    if (dueMistakes.length > 0) {
+      setTopicFilter('due');
+    } else if (weakness && weakness.totalMistakes > 0) {
+      setTopicFilter(weakness.weakestPhase);
+    } else {
+      setTopicFilter('all');
+    }
+    topicsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  // 已定级态动态计算唯一主推荐动作与低饱和次动作，避免移动端双主按钮争抢视觉焦点
+  const primaryAction = promotionTarget
+    ? {
+        label: '开启晋级守关赛',
+        icon: Play,
+        onClick: handleStartExam,
+      }
+    : dueMistakes.length > 0
+    ? {
+        label: `今日微实战（${dueMistakes.length}）`,
+        icon: Swords,
+        onClick: handleLaunchTodayRecommended,
+      }
+    : {
+        label: '开启实战评测局',
+        icon: Play,
+        onClick: handleStartExam,
+      };
+
+  const secondaryAction = promotionTarget
+    ? {
+        label: dueMistakes.length > 0 ? `修补漏着(${dueMistakes.length})` : '练防飞刀',
+        onClick: handleLaunchTodayRecommended,
+      }
+    : dueMistakes.length > 0
+    ? {
+        label: '实战评测局',
+        onClick: handleStartExam,
+      }
+    : {
+        label: '防飞刀微练',
+        onClick: handleLaunchTodayRecommended,
+      };
+
+  const PrimaryActionIcon = primaryAction.icon;
+
   return (
-    <div className="w-full max-w-5xl mx-auto flex flex-col gap-4 pb-4">
-      {/* 顶部双列响应（桌面端左评测+右诊断，移动端纵排优先） */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        {/* 1. 我的棋力段位卡 */}
+    <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-4">
+      {/* 1. 棋力中枢单卡（新老分态 + 段位与诊断合并 + 唯一焦点主按钮，释放移动端首屏空间给实用专题） */}
+      {!isCalibrated ? (
         <section
-          className="rounded-2xl border xq-elevated p-4 sm:p-5 flex flex-col justify-between gap-4"
+          className="rounded-2xl border xq-elevated p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 lg:gap-6"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11.5px] font-semibold xq-text-muted flex items-center gap-1.5">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center justify-between lg:justify-start gap-2.5 text-[11.5px] font-semibold xq-text-muted">
+              <span className="inline-flex items-center gap-1.5">
                 <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>当前棋力段位</span>
-              </div>
-              <div className="flex items-baseline gap-2.5 mt-1">
-                <h1 className="text-[24px] sm:text-[26px] font-bold font-serif-sc xq-text-primary leading-tight">
+                <span>棋力定级中枢</span>
+              </span>
+              <span className="font-mono-tabular">5 题 · 约 3 分钟</span>
+            </div>
+            <h1 className="text-[22px] sm:text-[24px] font-bold font-serif-sc xq-text-primary leading-tight">
+              棋力待定级
+            </h1>
+            <p className="text-[12.5px] sm:text-[13px] xq-text-secondary leading-relaxed">
+              先用 5 道阶梯实战题校准初始段位，自动生成开中残薄弱诊断；完成后快测将自动收拢至底部。
+            </p>
+          </div>
+
+          <div className="grid grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
+            <button
+              type="button"
+              onClick={() => setSubView('quick-test')}
+              className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Compass className="w-4 h-4 shrink-0" />
+              <span>开始 3 分钟快测</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleStartExam}
+              className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 shrink-0" />
+              <span>实战定级</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section
+          className="rounded-2xl border xq-elevated p-4 sm:p-5 flex flex-col lg:grid lg:grid-cols-[1.15fr_1fr] lg:items-center gap-3 lg:gap-6"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          {/* 左/上：段位坐标 + 进度条 + 无边框单行战绩 */}
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="flex items-baseline gap-2 min-w-0">
+                <h1 className="text-[22px] sm:text-[25px] font-bold font-serif-sc xq-text-primary leading-tight truncate">
                   {rankInfo.current.name}
                 </h1>
                 {rankProfile.lastDelta !== null && rankProfile.lastDelta !== 0 && (
                   <span
-                    className="text-[12px] font-bold font-mono-tabular"
+                    className="text-[12px] font-bold font-mono-tabular shrink-0"
                     style={{
                       color:
                         rankProfile.lastDelta > 0
@@ -358,167 +448,142 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   </span>
                 )}
               </div>
-            </div>
-            <div className="text-right font-mono-tabular shrink-0">
-              <div className="text-[11px] xq-text-muted">棋力分</div>
-              <div
-                className="text-[24px] sm:text-[26px] font-extrabold leading-tight mt-0.5"
-                style={{ color: 'var(--xq-accent-gold)' }}
-              >
-                {rankProfile.elo}
-              </div>
-            </div>
-          </div>
-
-          {/* 细微段位进度条 + 距下一级 */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[12px] xq-text-secondary font-mono-tabular">
-              <span>
-                {promotionTarget ? (
-                  <span className="font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                    已解锁「{promotionTarget.name}」晋级守关赛
-                  </span>
-                ) : rankInfo.next ? (
-                  `距 ${rankInfo.next.name} 还差 ${rankInfo.pointsToNext} 分`
-                ) : (
-                  '已达最高棋力段位'
-                )}
-              </span>
-              <span>考官：{examOpponent.name}</span>
-            </div>
-            <div
-              className="w-full h-1.5 rounded-full overflow-hidden"
-              style={{ backgroundColor: 'var(--xq-border-subtle)' }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${promotionTarget ? 100 : rankInfo.progressPct}%`,
-                  backgroundColor: 'var(--xq-accent-gold)',
-                }}
-              />
-            </div>
-            {/* 无边框清爽数据行 */}
-            <div className="pt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] xq-text-muted font-mono-tabular">
-              <span>评测 {rankProfile.rankedGames} 局</span>
-              <span className="opacity-45">·</span>
-              <span>胜率 {winRatePct}%</span>
-              <span className="opacity-45">·</span>
-              <span>连胜 {rankProfile.winStreak}</span>
-              <span className="opacity-45">·</span>
-              <span>峰值 {rankProfile.peakElo}</span>
-            </div>
-          </div>
-
-          {/* 两大主操作按钮 */}
-          <div className="grid grid-cols-[1.35fr_1fr] gap-2.5 pt-0.5">
-            <button
-              type="button"
-              onClick={handleStartExam}
-              className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current shrink-0" />
-              <span>{promotionTarget ? '开启晋级守关赛' : '开启实战评测局'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubView('quick-test')}
-              className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Compass className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>3分钟快测</span>
-            </button>
-          </div>
-        </section>
-
-        {/* 2. 棋力问题诊断 & 今日 3 分钟微实战卡 */}
-        <section
-          className="rounded-2xl border xq-elevated p-4 sm:p-5 flex flex-col justify-between gap-4"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-[11.5px] font-semibold xq-text-muted flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-crimson)' }} />
-                <span>棋力问题诊断 · 今日微实战</span>
-              </div>
-              {dueMistakes.length > 0 && (
+              <div className="flex items-baseline gap-1 font-mono-tabular shrink-0">
                 <span
-                  className="text-[11.5px] font-semibold font-mono-tabular"
-                  style={{ color: 'var(--xq-accent-crimson)' }}
+                  className="text-[22px] sm:text-[25px] font-extrabold leading-none"
+                  style={{ color: 'var(--xq-accent-gold)' }}
                 >
-                  待修补 {dueMistakes.length} 处
+                  {rankProfile.elo}
                 </span>
-              )}
+                <span className="text-[11px] xq-text-muted">分</span>
+              </div>
             </div>
 
-            {weakness && weakness.totalMistakes > 0 ? (
-              <div className="mt-2.5 space-y-2.5">
-                {/* 开 / 中 / 残 失着统计（清晰文本行） */}
-                <div className="grid grid-cols-3 gap-2 font-mono-tabular">
-                  {(['opening', 'middlegame', 'endgame'] as const).map((phase) => {
-                    const count = weakness.phaseCounts[phase];
-                    const isWeakest = weakness.weakestPhase === phase && count > 0;
-                    return (
-                      <div
-                        key={phase}
-                        className="rounded-xl xq-surface px-3 py-2 border"
-                        style={{
-                          borderColor: isWeakest
-                            ? 'var(--xq-accent-crimson)'
-                            : 'var(--xq-border-subtle)',
-                        }}
-                      >
-                        <div className="text-[11px] xq-text-muted">{phaseLabels[phase]}</div>
-                        <div
-                          className="text-[15px] font-bold mt-0.5"
-                          style={{
-                            color: isWeakest ? 'var(--xq-accent-crimson)' : 'var(--xq-text-primary)',
-                          }}
-                        >
-                          {count} 处漏着
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="text-[12.5px] xq-text-secondary leading-relaxed">
-                  薄弱环节：
-                  <span className="font-semibold xq-text-primary mx-1">
-                    {phaseLabels[weakness.weakestPhase]}
-                  </span>
-                  （均损{' '}
-                  <span className="font-mono-tabular font-bold" style={{ color: 'var(--xq-accent-crimson)' }}>
-                    {weakness.avgLossPawns} 兵
-                  </span>
-                  ）
-                </p>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11.5px] sm:text-[12px] xq-text-secondary font-mono-tabular">
+                <span className="truncate">
+                  {promotionTarget ? (
+                    <span className="font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                      已解锁「{promotionTarget.name}」晋级守关赛
+                    </span>
+                  ) : rankInfo.next ? (
+                    `距 ${rankInfo.next.name} 差 ${rankInfo.pointsToNext} 分`
+                  ) : (
+                    '已达最高棋力段位'
+                  )}
+                </span>
+                <span className="shrink-0">考官：{examOpponent.name}</span>
               </div>
-            ) : (
-              <div className="mt-2.5 space-y-1.5">
-                <div className="text-[15px] font-bold xq-text-primary">
-                  暂无失着记录
+              <div
+                className="w-full h-1.5 rounded-full overflow-hidden"
+                style={{ backgroundColor: 'var(--xq-border-subtle)' }}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${promotionTarget ? 100 : rankInfo.progressPct}%`,
+                    backgroundColor: 'var(--xq-accent-gold)',
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] sm:text-[12px] xq-text-muted font-mono-tabular">
+                {rankProfile.rankedGames > 0 ? (
+                  <>
+                    <span>评测 {rankProfile.rankedGames} 局</span>
+                    <span className="opacity-45">·</span>
+                    <span>胜率 {winRatePct}%</span>
+                    <span className="opacity-45">·</span>
+                    <span>连胜 {rankProfile.winStreak}</span>
+                    <span className="opacity-45">·</span>
+                    <span>峰值 {rankProfile.peakElo}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>快测已定级</span>
+                    <span className="opacity-45">·</span>
+                    <span>峰值 {rankProfile.peakElo}</span>
+                    <span className="opacity-45">·</span>
+                    <span>待实战评测校验</span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 右/下：1px 细分割线承接紧凑诊断条 + 动态唯一主推荐动作 */}
+          <div
+            className="border-t pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 flex flex-col gap-3"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            {weakness && weakness.totalMistakes > 0 ? (
+              <button
+                type="button"
+                onClick={handleJumpToDiagnosisMistakes}
+                className="w-full min-h-[44px] -mx-1.5 px-1.5 py-1 rounded-xl text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-[12.5px]">
+                    <span className="font-semibold xq-text-primary truncate">
+                      薄弱：{phaseLabels[weakness.weakestPhase]}
+                    </span>
+                    <span
+                      className="font-mono-tabular font-semibold shrink-0"
+                      style={{ color: 'var(--xq-accent-crimson)' }}
+                    >
+                      均损 {weakness.avgLossPawns} 兵
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] xq-text-muted font-mono-tabular truncate">
+                    开 {weakness.phaseCounts.opening} / 中 {weakness.phaseCounts.middlegame} / 残{' '}
+                    {weakness.phaseCounts.endgame}
+                  </div>
                 </div>
-                <p className="text-[12.5px] xq-text-secondary leading-relaxed">
-                  完成快测或评测局后，自动按开中残统计薄弱环节。
-                </p>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span
+                    className="text-[11.5px] font-semibold font-mono-tabular whitespace-nowrap"
+                    style={{
+                      color:
+                        dueMistakes.length > 0
+                          ? 'var(--xq-accent-crimson)'
+                          : 'var(--xq-accent-jade)',
+                    }}
+                  >
+                    {dueMistakes.length > 0 ? `待修补 ${dueMistakes.length}` : '已全部修补'}
+                  </span>
+                  <ChevronRight className="w-4 h-4 xq-text-muted" />
+                </div>
+              </button>
+            ) : (
+              <div className="py-0.5 space-y-0.5">
+                <div className="text-[12.5px] font-semibold xq-text-primary">
+                  开中残暂无失着记录
+                </div>
+                <div className="text-[11.5px] xq-text-muted">
+                  实战评测或微实战中的漏着会自动归档至此
+                </div>
               </div>
             )}
-          </div>
 
-          <button
-            type="button"
-            onClick={handleLaunchTodayRecommended}
-            className="w-full min-h-[46px] px-4 rounded-xl xq-btn-engine-on text-[13.5px] font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-          >
-            <Swords className="w-4 h-4 shrink-0" />
-            <span>
-              {dueMistakes.length > 0 ? '开始微实战' : '练习防飞刀'}
-            </span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
+            <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
+              <button
+                type="button"
+                onClick={primaryAction.onClick}
+                className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <PrimaryActionIcon className="w-4 h-4 shrink-0" />
+                <span>{primaryAction.label}</span>
+              </button>
+              <button
+                type="button"
+                onClick={secondaryAction.onClick}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
+              >
+                <span>{secondaryAction.label}</span>
+              </button>
+            </div>
+          </div>
         </section>
-      </div>
+      )}
 
       {/* 3. 实用专题：进度摘要 + 分类筛选 + 响应式双列紧凑卡片 */}
       {(() => {
@@ -621,9 +686,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               };
 
         return (
-          <section className="space-y-3">
+          <section ref={topicsSectionRef} className="space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <h2 className="text-[15.5px] font-bold xq-text-primary">实用专题</h2>
+              <div className="flex items-center justify-between sm:justify-start gap-2.5">
+                <h2 className="text-[15px] font-bold xq-text-primary">实用专题</h2>
+                <span className="sm:hidden text-[11.5px] font-medium xq-text-muted font-mono-tabular whitespace-nowrap">
+                  {progressSummary.label}
+                </span>
+              </div>
               <SegmentedTabs<TopicTab>
                 value={topicTab}
                 onChange={handleSelectTopicTab}
@@ -642,12 +712,12 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               />
             </div>
 
-            {/* 进度摘要 + 语义分类筛选条 */}
+            {/* 紧凑进度摘要 + 语义分类筛选条 */}
             <div
-              className="rounded-xl border xq-surface px-3.5 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5"
+              className="rounded-xl border xq-surface px-3 py-2 flex flex-col md:flex-row md:items-center md:justify-between gap-2"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="hidden sm:flex items-center gap-3 min-w-0">
                 <span className="text-xs font-semibold xq-text-primary font-mono-tabular whitespace-nowrap">
                   {progressSummary.label}
                 </span>
@@ -705,15 +775,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     <div className="flex items-center justify-center gap-2.5 pt-1">
                       <button
                         type="button"
-                        onClick={() => setSubView('quick-test')}
-                        className="min-h-[42px] px-4 rounded-xl xq-btn-primary text-xs font-bold cursor-pointer"
+                        onClick={isCalibrated ? handleStartExam : () => setSubView('quick-test')}
+                        className="min-h-[44px] px-4 rounded-xl xq-btn-primary text-xs font-bold whitespace-nowrap cursor-pointer"
                       >
-                        做 3 分钟快测采集
+                        {isCalibrated ? '打一盘实战评测' : '做 3 分钟快测采集'}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSelectTopicTab('antitrap')}
-                        className="min-h-[42px] px-4 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+                        className="min-h-[44px] px-4 rounded-xl xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
                       >
                         先练防飞刀专题
                       </button>
@@ -974,13 +1044,23 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         );
       })()}
 
-      {/* 次级安静入口：盲棋心算 / 入门基础走法（不抢占首屏视觉权重） */}
+      {/* 次级安静入口：定级完成后收拢的「棋力快测复测」 / 盲棋心算 / 入门走法 */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] xq-text-muted">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {isCalibrated && (
+            <button
+              type="button"
+              onClick={() => setSubView('quick-test')}
+              className="min-h-[44px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Compass className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span>棋力快测复测</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setSubView('blindfold')}
-            className="min-h-[38px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
           >
             <EyeOff className="w-3.5 h-3.5" />
             <span>盲棋心算训练</span>
@@ -988,7 +1068,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setSubView('onboarding')}
-            className="min-h-[38px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
           >
             <GraduationCap className="w-3.5 h-3.5" />
             <span>零基础走法入门</span>

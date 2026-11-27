@@ -119,7 +119,22 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
   const rawMistakes: MistakePuzzleItem[] = Array.isArray(parsed.mistakeBook) ? parsed.mistakeBook : [];
   const mistakeBook = rawMistakes.map(normalizeMistakeItem);
   const rankProfile = parsed.rankProfile
-    ? { ...DEFAULT_RANK_PROFILE, ...parsed.rankProfile }
+    ? {
+        ...DEFAULT_RANK_PROFILE,
+        ...parsed.rankProfile,
+        quickAssessmentCompletedAt:
+          typeof parsed.rankProfile.quickAssessmentCompletedAt === 'number'
+            ? parsed.rankProfile.quickAssessmentCompletedAt
+            : null,
+        quickAssessmentBestScore:
+          typeof parsed.rankProfile.quickAssessmentBestScore === 'number'
+            ? parsed.rankProfile.quickAssessmentBestScore
+            : 0,
+        quickAssessmentLastElo:
+          typeof parsed.rankProfile.quickAssessmentLastElo === 'number'
+            ? parsed.rankProfile.quickAssessmentLastElo
+            : undefined,
+      }
     : DEFAULT_RANK_PROFILE;
   const hasLegacyActivity =
     rankProfile.rankedGames > 0 ||
@@ -316,6 +331,23 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
   };
 
   const useIncomingRank = incoming.rankProfile.rankedGames > current.rankProfile.rankedGames;
+  const baseRankProfile = useIncomingRank ? incoming.rankProfile : current.rankProfile;
+  const curQaAt = current.rankProfile.quickAssessmentCompletedAt ?? null;
+  const incQaAt = incoming.rankProfile.quickAssessmentCompletedAt ?? null;
+  const mergedQaAt =
+    curQaAt && incQaAt ? Math.max(curQaAt, incQaAt) : curQaAt ?? incQaAt;
+  const mergedRankProfile = {
+    ...baseRankProfile,
+    quickAssessmentCompletedAt: mergedQaAt,
+    quickAssessmentBestScore: Math.max(
+      current.rankProfile.quickAssessmentBestScore || 0,
+      incoming.rankProfile.quickAssessmentBestScore || 0
+    ),
+    quickAssessmentLastElo:
+      mergedQaAt === incQaAt && incQaAt !== null
+        ? incoming.rankProfile.quickAssessmentLastElo ?? current.rankProfile.quickAssessmentLastElo
+        : current.rankProfile.quickAssessmentLastElo ?? incoming.rankProfile.quickAssessmentLastElo,
+  };
 
   const repertoireMastery = { ...(current.repertoireMastery || {}) };
   for (const [k, v] of Object.entries(incoming.repertoireMastery || {})) {
@@ -375,7 +407,7 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     customRepertoires: Array.from(customRepMap.values()).slice(0, 40),
     savedGames: mergedGames.slice(0, 80),
     mistakeBook: Array.from(mistakeMap.values()).slice(0, 80),
-    rankProfile: useIncomingRank ? incoming.rankProfile : current.rankProfile,
+    rankProfile: mergedRankProfile,
     dailyChallenge: {
       solvedDates: mergedDailyDates,
       currentStreak: Math.max(current.dailyChallenge.currentStreak, incoming.dailyChallenge.currentStreak),

@@ -754,18 +754,39 @@ export default function App() {
 
   const handleApplyQuickAssessment = useCallback(
     (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => {
+      const completedAt = Date.now();
       setProgress((prev) => {
-        const prevElo = prev.rankProfile.elo;
-        const delta = outcome.calibratedElo - prevElo;
+        const prevRank = prev.rankProfile;
+        const prevElo = prevRank.elo;
+        const hasCompletedBefore = Boolean(prevRank.quickAssessmentCompletedAt);
+        const hasRankedGames = prevRank.rankedGames > 0;
+
+        // 首次定级直接写入校准分；已打过实战局但首次快测仅允许向上校准；复测绝不覆盖现有段位分
+        let nextElo = prevElo;
+        let nextDelta = prevRank.lastDelta;
+        if (!hasCompletedBefore && !hasRankedGames) {
+          nextElo = outcome.calibratedElo;
+          nextDelta = nextElo - prevElo;
+        } else if (!hasCompletedBefore && hasRankedGames && outcome.calibratedElo > prevElo) {
+          nextElo = outcome.calibratedElo;
+          nextDelta = nextElo - prevElo;
+        }
+
         const existingIds = new Set(prev.mistakeBook.map((x) => x.id));
         const freshMistakes = missedMistakes.filter((m) => !existingIds.has(m.id));
         return {
           ...prev,
           rankProfile: {
-            ...prev.rankProfile,
-            elo: outcome.calibratedElo,
-            peakElo: Math.max(prev.rankProfile.peakElo, outcome.calibratedElo),
-            lastDelta: delta,
+            ...prevRank,
+            elo: nextElo,
+            peakElo: Math.max(prevRank.peakElo, nextElo),
+            lastDelta: nextDelta,
+            quickAssessmentCompletedAt: completedAt,
+            quickAssessmentBestScore: Math.max(
+              prevRank.quickAssessmentBestScore || 0,
+              outcome.correctCount
+            ),
+            quickAssessmentLastElo: outcome.calibratedElo,
           },
           mistakeBook: [...freshMistakes, ...prev.mistakeBook].slice(0, 80),
         };
@@ -1005,7 +1026,11 @@ export default function App() {
       isLoggedIn={accountSession.isLoggedIn}
       nickname={accountSession.profile?.nickname}
       sealChar={accountSession.profile?.sealChar}
-      rankShortName={getRankForElo(progress.rankProfile.elo).current.shortName}
+      rankShortName={
+        progress.rankProfile.rankedGames > 0 || Boolean(progress.rankProfile.quickAssessmentCompletedAt)
+          ? getRankForElo(progress.rankProfile.elo).current.shortName
+          : '待定级'
+      }
       syncStatus={accountSession.sync.status}
       topContextLabel={topContextLabel}
       topActionSlot={topActionSlot}

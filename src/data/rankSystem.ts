@@ -79,6 +79,8 @@ export const DEFAULT_RANK_PROFILE: RankProfile = {
   promotionReadyTierId: null,
   lastDelta: null,
   promotedHistory: [],
+  quickAssessmentCompletedAt: null,
+  quickAssessmentBestScore: 0,
 };
 
 export function getRankForElo(elo: number): {
@@ -176,6 +178,9 @@ export function applyRankedMatchOutcome(
     promotionReadyTierId,
     lastDelta: delta,
     promotedHistory: promotedHistory.slice(0, 20),
+    quickAssessmentCompletedAt: profile.quickAssessmentCompletedAt ?? null,
+    quickAssessmentBestScore: profile.quickAssessmentBestScore ?? 0,
+    quickAssessmentLastElo: profile.quickAssessmentLastElo,
   };
 
   return { nextProfile, delta, promotedTo };
