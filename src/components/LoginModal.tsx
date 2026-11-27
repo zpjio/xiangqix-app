@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, KeyRound, Laptop, Mail, ShieldCheck, Smartphone } from 'lucide-react';
-import { getBackendConnectionInfo, requestPhoneOtp } from '../services/backendApi';
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  Lock,
+  Mail,
+  ShieldCheck,
+} from 'lucide-react';
 import { AccountAuthMethod, UserProgress } from '../types/xiangqi';
 import { buildLocalArchiveDigest } from '../utils/accountSession';
 import { BottomSheetModal } from './ui';
@@ -18,69 +24,41 @@ interface LoginModalProps {
   }) => void;
 }
 
-const QR_MATRIX: number[][] = [
-  [1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1],
-  [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1],
-  [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1],
-  [1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1],
-  [1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1],
-  [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1],
-  [1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1],
-  [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  [1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0],
-  [0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1],
-  [1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0],
-  [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1],
-  [1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0],
-  [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1],
-  [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1],
-  [1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0],
-  [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 0, 0, 1],
-  [1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1],
-  [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0],
-  [1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1],
-  [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1],
-];
-
 export const LoginModal: React.FC<LoginModalProps> = ({
   open,
   progress,
   onClose,
   onLoginSuccess,
 }) => {
-  const [method, setMethod] = useState<AccountAuthMethod>('phone');
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpMessage, setOtpMessage] = useState<string | null>(null);
-  const [countdown, setCountdown] = useState(0);
+  const [mode, setMode] = useState<'wechat' | 'email-recovery'>('wechat');
+  const [agreed, setAgreed] = useState(false);
+  const [agreeShake, setAgreeShake] = useState(false);
+  const [policyDoc, setPolicyDoc] = useState<'terms' | 'privacy' | null>(null);
 
+  // 邮箱找回登录（次级按需展开，不干扰默认极简主界面）
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [nickname, setNickname] = useState('');
-
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const submitTimerRef = useRef<number | null>(null);
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
-  const connInfo = useMemo(() => getBackendConnectionInfo(), []);
+  const isCalibrated =
+    progress.rankProfile.rankedGames > 0 ||
+    Boolean(progress.rankProfile.quickAssessmentCompletedAt);
 
   useEffect(() => {
     if (!open) {
+      setMode('wechat');
       setErrorText(null);
       setIsSubmitting(false);
-      setOtp('');
-      setOtpSent(false);
-      setOtpMessage(null);
-      setCountdown(0);
+      setAgreeShake(false);
+      setPolicyDoc(null);
       setPassword('');
-      setNickname('');
       if (submitTimerRef.current) {
         window.clearTimeout(submitTimerRef.current);
         submitTimerRef.current = null;
       }
-      return;
     }
   }, [open]);
 
@@ -92,55 +70,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     };
   }, []);
 
-  useEffect(() => {
-    if (countdown <= 0) return;
-    const timer = window.setInterval(() => {
-      setCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [countdown]);
-
-  const handleSendOtp = async () => {
-    setErrorText(null);
-    const cleaned = phone.replace(/\D/g, '');
-    if (!/^1[3-9]\d{9}$/.test(cleaned)) {
-      setErrorText('请输入有效的 11 位中国大陆手机号，或点击右上方「体验账号」');
-      return;
-    }
-    setPhone(cleaned);
-    const res = await requestPhoneOtp(cleaned);
-    if (!res.ok) {
-      setErrorText(res.message);
-      return;
-    }
-    setOtpSent(true);
-    setOtpMessage(res.message);
-    setCountdown(60);
-    if (res.sandboxCode && !otp) {
-      setOtp(res.sandboxCode);
-    }
-  };
-
-  const handleFillPhoneDemo = () => {
-    setErrorText(null);
-    setPhone('13800138888');
-    setOtp('8888');
-    setOtpSent(true);
-    setOtpMessage('体验账号验证码已自动填入');
-    setCountdown(60);
-  };
-
-  const handleFillEmailDemo = () => {
-    setErrorText(null);
-    setEmail('chess@xiangqix.app');
-    setPassword('xiangqix2026');
-  };
-
-  const completeLogin = (
+  const triggerLogin = (
     authMethod: AccountAuthMethod,
     rawIdentifier: string,
-    customNickname?: string,
-    extra?: { otpCode?: string; password?: string }
+    extra?: { password?: string }
   ) => {
     setErrorText(null);
     setIsSubmitting(true);
@@ -152,341 +85,282 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       onLoginSuccess({
         authMethod,
         rawIdentifier,
-        nickname: customNickname?.trim() || undefined,
-        otpCode: extra?.otpCode,
         password: extra?.password,
       });
-    }, 240);
+    }, 220);
   };
 
-  const handleSubmitForm = (e: React.FormEvent) => {
+  const ensureAgreed = (): boolean => {
+    if (agreed) return true;
+    setErrorText('请先阅读并勾选同意《用户协议》与《隐私政策》');
+    setAgreeShake(true);
+    window.setTimeout(() => setAgreeShake(false), 600);
+    return false;
+  };
+
+  const handleWechatLogin = () => {
+    if (isSubmitting) return;
+    if (!ensureAgreed()) return;
+    triggerLogin('wechat', 'wx_mobile_quick_auth');
+  };
+
+  const handleEmailRecoverySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
-    setErrorText(null);
+    if (!ensureAgreed()) return;
 
-    if (method === 'phone') {
-      const cleaned = phone.replace(/\D/g, '');
-      if (!/^1[3-9]\d{9}$/.test(cleaned)) {
-        setErrorText('请输入 11 位有效手机号');
-        return;
-      }
-      if (!/^\d{4,6}$/.test(otp.trim())) {
-        setErrorText('请输入 4~6 位短信验证码');
-        return;
-      }
-      completeLogin('phone', cleaned, nickname, { otpCode: otp.trim() });
+    const trimmedEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorText('请输入格式正确的已绑定邮箱地址');
       return;
     }
-
-    if (method === 'email') {
-      const trimmedEmail = email.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-        setErrorText('请输入格式正确的电子邮箱地址');
-        return;
-      }
-      if (password.trim().length < 6) {
-        setErrorText('密码长度至少为 6 位');
-        return;
-      }
-      completeLogin('email', trimmedEmail, nickname, { password: password.trim() });
+    if (password.trim().length < 6) {
+      setErrorText('请输入至少 6 位登录密码或验证码');
+      return;
     }
+    triggerLogin('email', trimmedEmail, { password: password.trim() });
   };
-
-  const tabs: { id: AccountAuthMethod; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'phone', label: '手机验证码', icon: Smartphone },
-    { id: 'email', label: '邮箱密码', icon: Mail },
-    { id: 'desktop-qr', label: '桌面扫码配对', icon: Laptop },
-  ];
 
   return (
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="登录象棋X"
-      subtitle="手机与桌面端棋谱、段位与错题自动互通"
+      title="登录象棋X 云端账号"
       closeLabel="关闭登录窗口"
-      maxWidthClass="sm:max-w-[440px]"
+      maxWidthClass="sm:max-w-[420px]"
     >
-      <div className="flex flex-col gap-4">
-        {/* 游客档案护航摘要 */}
+      <div className="flex flex-col gap-4 pt-0.5">
+        {/* 本机档案保障摘要卡（严格对齐移动端极简双行结构） */}
         <div
-          className="p-3 rounded-xl xq-surface border flex items-start gap-2.5"
+          className="rounded-2xl border px-3.5 py-3 xq-surface flex items-start gap-2.5"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-jade)' }} />
-          <div className="min-w-0">
-            <div className="text-xs font-semibold xq-text-primary">本机学习档案自动合并，与桌面版实时互通</div>
-            <div className="text-[11px] xq-text-secondary font-mono-tabular mt-0.5">
-              自测 {digest.rankName} ({digest.elo} 分) · 收藏 {digest.savedGamesCount} 局 · 破关 {digest.solvedPuzzlesCount} 题
+          <ShieldCheck
+            className="w-5 h-5 shrink-0 mt-0.5"
+            style={{ color: 'var(--xq-accent-jade)' }}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-semibold xq-text-primary leading-snug">
+              本地功能永久离线免费 · 登录后可跨电脑与手机增量同步
+            </div>
+            <div className="text-xs xq-text-secondary font-mono-tabular mt-1 leading-relaxed">
+              本机档案：
+              {isCalibrated ? `${digest.rankName}（${digest.elo} 分）` : '待定级'}
+              {' · '}收藏 {digest.savedGamesCount} 局{' · '}错题 {digest.mistakeCount} 道
             </div>
           </div>
         </div>
 
-        {/* 登录方式分段切换 */}
-        <div
-          className="grid grid-cols-3 gap-1 p-1 rounded-xl xq-surface border"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-          role="tablist"
-          aria-label="选择登录方式"
-        >
-          {tabs.map((t) => {
-            const Icon = t.icon;
-            const active = method === t.id;
-            const shortLabel =
-              t.id === 'desktop-qr' ? '扫码配对' : t.id === 'phone' ? '手机登录' : t.label;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  setMethod(t.id);
-                  setErrorText(null);
-                }}
-                className={`min-h-[44px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="min-[390px]:hidden">{shortLabel}</span>
-                <span className="hidden min-[390px]:inline">{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 方式一：手机号 + 验证码 */}
-        {method === 'phone' && (
-          <form onSubmit={handleSubmitForm} className="flex flex-col gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="xqx-login-phone" className="text-xs font-medium xq-text-secondary">
-                  手机号码
-                </label>
-                <button
-                  type="button"
-                  onClick={handleFillPhoneDemo}
-                  className="text-[11.5px] font-medium cursor-pointer hover:underline"
-                  style={{ color: 'var(--xq-accent-gold)' }}
-                >
-                  体验账号
-                </button>
-              </div>
-              <input
-                id="xqx-login-phone"
-                type="tel"
-                inputMode="numeric"
-                maxLength={11}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="输入 11 位手机号（新号自动建档）"
-                className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="xqx-login-otp" className="text-xs font-medium xq-text-secondary block mb-1.5">
-                短信验证码
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  id="xqx-login-otp"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  placeholder="输入 4~6 位验证码"
-                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                  style={{ borderColor: 'var(--xq-border-strong)' }}
-                />
-                <button
-                  type="button"
-                  disabled={countdown > 0}
-                  onClick={() => void handleSendOtp()}
-                  className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {countdown > 0 ? `${countdown}s 后重发` : '获取验证码'}
-                </button>
-              </div>
-              {otpSent && (
-                <div className="mt-1.5 text-[11px] flex items-center gap-1" style={{ color: 'var(--xq-accent-jade)' }}>
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{otpMessage || '验证码已发送，请查收并完成登录'}</span>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="xqx-login-nick-phone" className="text-xs font-medium xq-text-secondary block mb-1.5">
-                棋友雅号（选填，可在名片中随时修改）
-              </label>
-              <input
-                id="xqx-login-nick-phone"
-                type="text"
-                maxLength={14}
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="例如：松风棋士、金陵夜弈"
-                className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-            </div>
-
-            {errorText && (
-              <div className="text-xs flex items-center gap-1.5" style={{ color: 'var(--xq-accent-crimson)' }}>
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>{errorText}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full min-h-[46px] mt-1 rounded-xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
-            >
-              <KeyRound className="w-4 h-4 shrink-0" />
-              <span>{isSubmitting ? '正在验证并合并本地档案...' : '登录并合并本地档案'}</span>
-            </button>
-          </form>
-        )}
-
-        {/* 方式二：邮箱 + 密码 */}
-        {method === 'email' && (
-          <form onSubmit={handleSubmitForm} className="flex flex-col gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="xqx-login-email" className="text-xs font-medium xq-text-secondary">
-                  电子邮箱
-                </label>
-                <button
-                  type="button"
-                  onClick={handleFillEmailDemo}
-                  className="text-[11.5px] font-medium cursor-pointer hover:underline"
-                  style={{ color: 'var(--xq-accent-gold)' }}
-                >
-                  体验邮箱
-                </button>
-              </div>
-              <input
-                id="xqx-login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="xqx-login-pwd" className="text-xs font-medium xq-text-secondary block mb-1.5">
-                登录密码
-              </label>
-              <input
-                id="xqx-login-pwd"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="至少 6 位字符"
-                className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="xqx-login-nick-email" className="text-xs font-medium xq-text-secondary block mb-1.5">
-                棋友雅号（选填）
-              </label>
-              <input
-                id="xqx-login-nick-email"
-                type="text"
-                maxLength={14}
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="未填则默认取邮箱前缀"
-                className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-            </div>
-
-            {errorText && (
-              <div className="text-xs flex items-center gap-1.5" style={{ color: 'var(--xq-accent-crimson)' }}>
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>{errorText}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full min-h-[46px] mt-1 rounded-xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
-            >
-              <Mail className="w-4 h-4 shrink-0" />
-              <span>{isSubmitting ? '正在登录并同步...' : '邮箱登录并保留档案'}</span>
-            </button>
-          </form>
-        )}
-
-        {/* 方式三：桌面客户端扫码直连 */}
-        {method === 'desktop-qr' && (
-          <div className="flex flex-col items-center text-center gap-3 py-1">
-            <div
-              className="p-3 rounded-2xl border bg-[#FAF6EE] shadow-xs"
-              style={{ borderColor: 'var(--xq-border-strong)' }}
-              aria-label="桌面版配对二维码"
-            >
-              <svg width="148" height="148" viewBox="0 0 21 21" className="block" role="img" aria-label="象棋X 桌面配对二维码">
-                {QR_MATRIX.map((row, r) =>
-                  row.map((cell, c) =>
-                    cell === 1 ? (
-                      <rect key={`${r}-${c}`} x={c} y={r} width={0.96} height={0.96} fill="#2D2821" rx={0.14} />
-                    ) : null
-                  )
-                )}
-                <rect x="8.2" y="8.2" width="4.6" height="4.6" rx="0.8" fill="#A62E28" stroke="#FAF6EE" strokeWidth="0.45" />
-                <text
-                  x="10.5"
-                  y="11.35"
-                  textAnchor="middle"
-                  fill="#FAF6EE"
-                  fontSize="2.7"
-                  fontWeight="bold"
-                  fontFamily="Noto Serif SC, serif"
-                >
-                  象
-                </text>
-              </svg>
-            </div>
-
-            <div className="max-w-xs">
-              <div className="text-xs font-semibold xq-text-primary">象棋X 桌面版扫码互联</div>
-              <div className="text-[11px] xq-text-secondary mt-1 leading-relaxed">
-                在 macOS / Windows 桌面客户端打开「个人中心 · 扫码授权」，即可与当前 Web 端共享全部棋谱、段位与错题复习进度。
-              </div>
-            </div>
-
+        {mode === 'wechat' ? (
+          <>
+            {/* 核心唯一主按钮：微信一键登录 */}
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={() => completeLogin('desktop-qr', 'desktop-studio', nickname || '书房棋友')}
-              className="w-full min-h-[46px] rounded-xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+              onClick={handleWechatLogin}
+              className="w-full min-h-[50px] px-4 rounded-2xl text-[15px] font-semibold text-white flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-70 shadow-sm"
+              style={{
+                backgroundColor: '#1F9D6B',
+              }}
             >
-              <Laptop className="w-4 h-4 shrink-0" />
-              <span>{isSubmitting ? '正在配对桌面端并合并...' : '已扫码 · 确认配对桌面端'}</span>
+              <ShieldCheck className="w-5 h-5 shrink-0" />
+              <span>{isSubmitting ? '正在授权并合并本机档案…' : '微信一键登录'}</span>
             </button>
-          </div>
+
+            {/* 换机与邮箱找回说明 */}
+            <p className="text-xs xq-text-secondary leading-relaxed">
+              登录后可在「个人中心 → 统一账号与备份」绑定常用邮箱，换设备或微信变动时可用邮箱验证码找回云端棋谱。
+            </p>
+          </>
+        ) : (
+          /* 按需展开：已绑定邮箱找回登录 */
+          <form onSubmit={handleEmailRecoverySubmit} className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('wechat');
+                  setErrorText(null);
+                }}
+                className="min-h-[32px] text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>返回微信一键登录</span>
+              </button>
+              <span className="text-[11px] xq-text-muted">已绑定邮箱找回</span>
+            </div>
+
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorText) setErrorText(null);
+              }}
+              placeholder="输入已绑定的常用邮箱"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border text-sm xq-elevated xq-text-primary placeholder:text-[var(--xq-text-muted)] focus:outline-none focus:border-[var(--xq-accent-gold)]"
+              style={{ borderColor: 'var(--xq-border-strong)' }}
+            />
+
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errorText) setErrorText(null);
+              }}
+              placeholder="输入邮箱验证码或密码（至少 6 位）"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border text-sm xq-elevated xq-text-primary placeholder:text-[var(--xq-text-muted)] focus:outline-none focus:border-[var(--xq-accent-gold)]"
+              style={{ borderColor: 'var(--xq-border-strong)' }}
+            />
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[48px] rounded-2xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+            >
+              <Mail className="w-4 h-4 shrink-0" />
+              <span>{isSubmitting ? '正在验证并同步档案…' : '邮箱登录并找回棋谱'}</span>
+            </button>
+          </form>
         )}
 
+        {/* 自定义主题适配协议勾选行（消除暗色下刺眼原生白方块） */}
+        <div className="flex flex-col gap-2">
+          <div
+            className="flex items-start gap-2.5 rounded-xl px-1 py-0.5 transition-colors"
+            style={
+              agreeShake
+                ? { outline: '1px solid var(--xq-accent-crimson)', outlineOffset: '4px' }
+                : undefined
+            }
+          >
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={agreed}
+              aria-label="同意用户协议与隐私政策"
+              onClick={() => {
+                setAgreed((v) => !v);
+                if (errorText) setErrorText(null);
+              }}
+              className="w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              style={
+                agreed
+                  ? {
+                      backgroundColor: '#1F9D6B',
+                      borderColor: '#1F9D6B',
+                      color: '#FFFFFF',
+                    }
+                  : {
+                      backgroundColor: 'var(--xq-bg-elevated)',
+                      borderColor: 'var(--xq-border-strong)',
+                    }
+              }
+            >
+              {agreed && <Check className="w-3.5 h-3.5 stroke-[2.8]" />}
+            </button>
+
+            <div className="text-xs xq-text-secondary leading-relaxed select-none">
+              <span
+                onClick={() => {
+                  setAgreed((v) => !v);
+                  if (errorText) setErrorText(null);
+                }}
+                className="cursor-pointer"
+              >
+                我已阅读并同意
+              </span>
+              <button
+                type="button"
+                onClick={() => setPolicyDoc((d) => (d === 'terms' ? null : 'terms'))}
+                className="font-medium underline-offset-2 hover:underline cursor-pointer mx-0.5"
+                style={{ color: 'var(--xq-text-primary)' }}
+              >
+                《用户协议》
+              </button>
+              <span>与</span>
+              <button
+                type="button"
+                onClick={() => setPolicyDoc((d) => (d === 'privacy' ? null : 'privacy'))}
+                className="font-medium underline-offset-2 hover:underline cursor-pointer mx-0.5"
+                style={{ color: 'var(--xq-text-primary)' }}
+              >
+                《隐私政策》
+              </button>
+              <span
+                onClick={() => {
+                  setAgreed((v) => !v);
+                  if (errorText) setErrorText(null);
+                }}
+                className="cursor-pointer"
+              >
+                （版本 2026-11），仅同步我主动保存的棋谱与学习进度。
+              </span>
+            </div>
+          </div>
+
+          {policyDoc && (
+            <div
+              className="rounded-xl border px-3 py-2.5 xq-elevated text-[11.5px] xq-text-secondary leading-relaxed"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              {policyDoc === 'terms' ? (
+                <>
+                  <div className="font-semibold xq-text-primary mb-1">用户协议摘要（2026-11）</div>
+                  象棋X 本地对弈、拆棋与离线学习功能永久免费。登录云端账号仅用于跨设备保存您的棋谱档案、段位与错题复习进度，您可随时导出或注销账号。
+                </>
+              ) : (
+                <>
+                  <div className="font-semibold xq-text-primary mb-1">隐私政策摘要（2026-11）</div>
+                  我们严格遵循最小必要原则，仅在您主动登录后加密同步您保存的棋谱、收藏与训练记录，不采集通讯录、位置或与象棋学习无关的隐私数据。
+                </>
+              )}
+            </div>
+          )}
+
+          {errorText && (
+            <div
+              className="text-xs flex items-center gap-1.5 px-1"
+              style={{ color: 'var(--xq-accent-crimson)' }}
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errorText}</span>
+            </div>
+          )}
+        </div>
+
+        {/* 次级操作行：暂不登录 + 低调邮箱找回入口 */}
+        <div className="flex flex-col items-center gap-1 pt-0.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[42px] px-4 rounded-xl text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] cursor-pointer transition-colors"
+          >
+            暂不登录，继续离线使用
+          </button>
+
+          {mode === 'wechat' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('email-recovery');
+                setErrorText(null);
+              }}
+              className="min-h-[32px] px-3 text-[11.5px] xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer transition-colors"
+            >
+              换设备？使用已绑定邮箱找回登录
+            </button>
+          )}
+        </div>
+
+        {/* 底部安全同步说明（替代冰冷的网关地址） */}
         <div
-          className="text-[11px] xq-text-muted text-center leading-relaxed pt-2 border-t"
+          className="pt-3 border-t flex items-center justify-center gap-1.5 text-[11px] xq-text-muted"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          {connInfo.mode === 'cloud-production'
-            ? '已连接云端同步服务 · 支持手机与桌面端实时互通'
-            : '登录即自动合并本机棋谱与评测进度，离线记录安全保留'}
+          <Lock className="w-3 h-3 shrink-0" />
+          <span>云端加密增量同步 · 电脑与手机同账号互通</span>
         </div>
       </div>
     </BottomSheetModal>

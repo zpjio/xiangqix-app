@@ -118,6 +118,9 @@ export function saveAccountSession(session: AccountSessionState): void {
 
 export function maskIdentifier(method: AccountAuthMethod, raw: string): string {
   const clean = raw.trim();
+  if (method === 'wechat') {
+    return '微信一键登录';
+  }
   if (method === 'phone') {
     if (clean.length >= 7) {
       return `${clean.slice(0, 3)}****${clean.slice(-4)}`;
@@ -153,7 +156,9 @@ export function buildLoginSession(
   const now = Date.now();
   const currentDevice = detectCurrentDevice();
   const fallbackName =
-    params.authMethod === 'phone'
+    params.authMethod === 'wechat'
+      ? '微信棋友'
+      : params.authMethod === 'phone'
       ? `棋友${params.rawIdentifier.slice(-4) || '8888'}`
       : params.authMethod === 'email'
       ? params.rawIdentifier.split('@')[0]?.slice(0, 8) || '松风棋士'

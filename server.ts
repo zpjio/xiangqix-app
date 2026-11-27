@@ -95,6 +95,9 @@ function verifyBearerUid(req: Request): string | null {
 
 function maskIdentifier(method: string, raw: string): string {
   const clean = raw.trim();
+  if (method === 'wechat') {
+    return '微信一键登录';
+  }
   if (method === 'phone' && /^\d{7,15}$/.test(clean)) {
     return `${clean.slice(0, 3)}****${clean.slice(-4)}`;
   }
