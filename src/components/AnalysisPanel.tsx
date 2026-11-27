@@ -3,7 +3,7 @@ import { BarChart3, BookMarked, ChevronRight, Flame, ImageDown, Play, Sparkles }
 import { EngineEvaluation, HighlightMoment, MoveQuality, MoveRecord } from '../types/xiangqi';
 import { computePhaseAccuracy } from '../utils/engineClient';
 import { EvalGraph } from './EvalGraph';
-import { SegmentedTabs } from './ui/SegmentedTabs';
+import { SegmentedTabs } from './ui';
 
 interface AnalysisPanelProps {
   moves: MoveRecord[];
@@ -23,9 +23,6 @@ interface AnalysisPanelProps {
   onCollectSingleMistake?: (move: MoveRecord) => void;
   onExportReport?: () => void;
   isExportingReport?: boolean;
-  onExportGif?: () => void;
-  isExportingGif?: boolean;
-  gifProgress?: number;
   reviewCostHint?: string;
   controlledTab?: 'moves' | 'engine' | 'review';
   hideInternalTabs?: boolean;
@@ -42,7 +39,7 @@ const QUALITY_TEXT: Record<MoveQuality, { label: string; color: string }> = {
   blunder: { label: '漏', color: 'var(--xq-badge-blunder)' },
 };
 
-export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
+export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
   moves,
   activePly,
   evaluation,
@@ -534,4 +531,4 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       )}
     </div>
   );
-};
+});

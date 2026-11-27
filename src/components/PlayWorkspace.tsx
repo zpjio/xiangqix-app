@@ -106,7 +106,7 @@ import {
 import { CapturedPiecesBar } from './CapturedPiecesBar';
 import { ChessStyleModal } from './ChessStyleModal';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
-import { BottomSheetModal } from './ui/BottomSheetModal';
+import { BottomSheetModal } from './ui';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
 export interface ExternalLoadPayload {

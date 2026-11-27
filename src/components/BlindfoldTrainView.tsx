@@ -29,8 +29,7 @@ import {
   parseFen,
   serializeFen,
 } from '../utils/xiangqiRules';
-import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
-import { SegmentedTabs } from './ui/SegmentedTabs';
+import { BoardActionDock, BoardStageHeader, SegmentedTabs } from './ui';
 import { BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
 interface BlindfoldTrainViewProps {

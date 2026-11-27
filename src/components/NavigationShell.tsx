@@ -40,7 +40,7 @@ const TABS: {
   { id: 'studio', label: '局面编辑', icon: PenTool },
 ];
 
-export const NavigationShell: React.FC<NavigationShellProps> = ({
+export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   activeTab,
   isOnline,
   isLoggedIn,
@@ -216,4 +216,4 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
       </nav>
     </div>
   );
-};
+});

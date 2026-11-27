@@ -9,7 +9,7 @@ interface EvalBarProps {
   flipped?: boolean;
 }
 
-export const EvalBar: React.FC<EvalBarProps> = ({
+export const EvalBar: React.FC<EvalBarProps> = React.memo(({
   winRateRed,
   scoreCp,
   mateIn,
@@ -80,4 +80,4 @@ export const EvalBar: React.FC<EvalBarProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -9,8 +9,7 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { AppTheme, BoardMaterial, Piece, PieceCraftStyle, UserPreferences, UserProgress } from '../types/xiangqi';
 import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '../utils/soundEffects';
 import { DEFAULT_PREFS, ParsedBackupPackage } from '../utils/storage';
-import { BottomSheetModal } from './ui/BottomSheetModal';
-import { SwitchRow } from './ui/ToggleSwitch';
+import { BottomSheetModal, SwitchRow } from './ui';
 import { XiangqiPiece } from './XiangqiPiece';
 
 interface SettingsModalProps {

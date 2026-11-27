@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { MoveRecord } from '../types/xiangqi';
 
 interface EvalGraphProps {
@@ -7,20 +7,45 @@ interface EvalGraphProps {
   onSelectPly: (ply: number) => void;
 }
 
-export const EvalGraph: React.FC<EvalGraphProps> = ({ moves, activePly, onSelectPly }) => {
+const W = 360;
+const H = 96;
+const padX = 8;
+const padY = 10;
+const innerW = W - padX * 2;
+const innerH = H - padY * 2;
+const midY = padY + innerH * 0.5;
+
+export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePly, onSelectPly }) => {
   const draggingRef = useRef(false);
 
-  const points = [
-    { ply: 0, winRateRed: 50 },
-    ...moves.map((m) => ({
-      ply: m.ply,
-      winRateRed:
-        m.winRateRed ??
-        (m.evalAfter !== undefined
-          ? Math.max(2, Math.min(98, Math.round(100 / (1 + Math.exp(-m.evalAfter / 330)))))
-          : 50),
-    })),
-  ];
+  const points = useMemo(
+    () => [
+      { ply: 0, winRateRed: 50 },
+      ...moves.map((m) => ({
+        ply: m.ply,
+        winRateRed:
+          m.winRateRed ??
+          (m.evalAfter !== undefined
+            ? Math.max(2, Math.min(98, Math.round(100 / (1 + Math.exp(-m.evalAfter / 330)))))
+            : 50),
+      })),
+    ],
+    [moves]
+  );
+
+  const getX = useCallback(
+    (idx: number) => padX + (points.length <= 1 ? innerW / 2 : (idx / (points.length - 1)) * innerW),
+    [points.length]
+  );
+  const getY = useCallback((wr: number) => padY + ((100 - wr) / 100) * innerH, []);
+
+  const { linePath, areaPath } = useMemo(() => {
+    const lp = points
+      .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(pt.winRateRed).toFixed(1)}`)
+      .join(' ');
+    const ap = `${lp} L ${getX(points.length - 1).toFixed(1)} ${midY.toFixed(1)} L ${getX(0).toFixed(1)} ${midY.toFixed(1)} Z`;
+    return { linePath: lp, areaPath: ap };
+  }, [points, getX, getY]);
 
   const scrubFromEvent = useCallback(
     (svgEl: SVGSVGElement, clientX: number) => {
@@ -44,23 +69,6 @@ export const EvalGraph: React.FC<EvalGraphProps> = ({ moves, activePly, onSelect
       </div>
     );
   }
-
-  const W = 360;
-  const H = 96;
-  const padX = 8;
-  const padY = 10;
-  const innerW = W - padX * 2;
-  const innerH = H - padY * 2;
-
-  const getX = (idx: number) => padX + (points.length === 1 ? innerW / 2 : (idx / (points.length - 1)) * innerW);
-  const getY = (wr: number) => padY + ((100 - wr) / 100) * innerH;
-
-  const linePath = points
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(pt.winRateRed).toFixed(1)}`)
-    .join(' ');
-
-  const midY = padY + innerH * 0.5;
-  const areaPath = `${linePath} L ${getX(points.length - 1).toFixed(1)} ${midY.toFixed(1)} L ${getX(0).toFixed(1)} ${midY.toFixed(1)} Z`;
 
   const activeIdx = Math.min(Math.max(0, activePly), points.length - 1);
   const activePt = points[activeIdx];
@@ -138,4 +146,4 @@ export const EvalGraph: React.FC<EvalGraphProps> = ({ moves, activePly, onSelect
       </svg>
     </div>
   );
-};
+});

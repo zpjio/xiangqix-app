@@ -60,8 +60,7 @@ import {
   validateSetupPosition,
 } from '../utils/xiangqiRules';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
-import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
-import { SegmentedTabs } from './ui/SegmentedTabs';
+import { BoardActionDock, BoardStageHeader, SegmentedTabs } from './ui';
 import { XiangqiBoard } from './XiangqiBoard';
 
 const loadShareChallengeModal = () =>

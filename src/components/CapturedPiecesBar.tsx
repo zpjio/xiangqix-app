@@ -11,7 +11,7 @@ interface CapturedPiecesBarProps {
   analysisEnabled?: boolean;
 }
 
-export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
+export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = React.memo(({
   capturedByTop,
   capturedByBottom,
   topCamp,
@@ -106,4 +106,4 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
       </div>
     </div>
   );
-};
+});

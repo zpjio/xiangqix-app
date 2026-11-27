@@ -9,7 +9,7 @@ import {
 import { getRankForElo } from '../data/rankSystem';
 import { ChessStyleProfile, RankProfile } from '../types/xiangqi';
 import { shareOrDownloadMbtiCard } from '../utils/shareCardCanvas';
-import { BottomSheetModal } from './ui/BottomSheetModal';
+import { BottomSheetModal } from './ui';
 
 interface ChessStyleModalProps {
   open: boolean;

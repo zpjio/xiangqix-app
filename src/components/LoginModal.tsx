@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, KeyRound, Laptop, Mail, ShieldCheck, Smart
 import { getBackendConnectionInfo, requestPhoneOtp } from '../services/backendApi';
 import { AccountAuthMethod, UserProgress } from '../types/xiangqi';
 import { buildLocalArchiveDigest } from '../utils/accountSession';
-import { BottomSheetModal } from './ui/BottomSheetModal';
+import { BottomSheetModal } from './ui';
 
 interface LoginModalProps {
   open: boolean;

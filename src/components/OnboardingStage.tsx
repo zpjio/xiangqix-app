@@ -20,7 +20,7 @@ import {
   isCampInCheck,
   parseFen,
 } from '../utils/xiangqiRules';
-import { BoardStageHeader } from './ui/BoardStagePrimitives';
+import { BoardStageHeader } from './ui';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from './XiangqiBoard';
 
 interface OnboardingStageProps {

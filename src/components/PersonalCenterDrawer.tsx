@@ -43,7 +43,7 @@ import {
   normalizePointsWallet,
 } from '../utils/pointsLedger';
 import { analyzeMistakeWeaknessProfile } from '../utils/tacticalMotifs';
-import { ToggleSwitch } from './ui/ToggleSwitch';
+import { ToggleSwitch } from './ui';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 

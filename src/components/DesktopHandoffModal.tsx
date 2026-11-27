@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, FileText, Link2, Monitor, Share2 } from 'lucide-react';
 import { buildDesktopShareUrl, DuelSharePayload } from '../utils/shareProtocol';
-import { BottomSheetModal } from './ui/BottomSheetModal';
+import { BottomSheetModal } from './ui';
 
 export interface DesktopHandoffPayload {
   title: string;

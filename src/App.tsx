@@ -5,17 +5,18 @@
 
 import { lazy, memo, ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Monitor } from 'lucide-react';
-import { DesktopHandoffModal, DesktopHandoffPayload } from './components/DesktopHandoffModal';
-import { NavigationShell } from './components/NavigationShell';
+import {
+  DesktopHandoffModal,
+  DesktopHandoffPayload,
+  NavigationShell,
+  PosterPreviewModal,
+} from './components';
 import type { StudyLoadPayload } from './components/OpeningWorkspace';
 import type { PersonalCenterSection } from './components/PersonalCenterDrawer';
 import type { ExternalLoadPayload } from './components/PlayWorkspace';
-import { PosterPreviewModal } from './components/ui/PosterPreviewModal';
 import type { QuickAssessmentOutcome } from './data/assessmentPack';
-import { getLocalDateKey, recordDailyPuzzleSolve } from './data/dailyPuzzles';
-import { PUZZLE_CHALLENGES } from './data/puzzles';
+import { getLocalDateKey } from './data/dailyPuzzles';
 import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo } from './data/rankSystem';
-import { grantHabitXp, normalizeHabitState } from './data/skillPath';
 
 const loadChallengeWorkspace = () =>
   import('./components/ChallengeWorkspace').then((m) => ({ default: m.ChallengeWorkspace }));
@@ -56,9 +57,7 @@ import {
   PointsActionId,
   ProRepertoireTree,
   RankTier,
-  RepertoireMasteryRecord,
   SavedGameItem,
-  TrainingHabitState,
   UserPreferences,
   UserProgress,
 } from './types/xiangqi';
@@ -75,13 +74,12 @@ import {
   performDailyCheckIn,
   POINTS_CONFIG,
   QuotaFeatureId,
-  spendPointsDirect,
 } from './utils/pointsLedger';
 import {
   applyPlatformShellAttributes,
   syncShareStateToContainer,
 } from './utils/platformBridge';
-import { DuelSharePayload, extractDuelFromTextOrUrl } from './utils/shareProtocol';
+import { extractDuelFromTextOrUrl } from './utils/shareProtocol';
 import {
   loadPreferences,
   loadProgress,
@@ -169,7 +167,6 @@ export default function App() {
   const hasMountedProgressRef = useRef(false);
   const [externalLoad, setExternalLoad] = useState<ExternalLoadPayload | null>(null);
   const [studyLoad, setStudyLoad] = useState<StudyLoadPayload | null>(null);
-  const [mysteryChallenge, setMysteryChallenge] = useState<DuelSharePayload | null>(null);
   const [handoffPayload, setHandoffPayload] = useState<DesktopHandoffPayload | null>(null);
   const studyHandoffGetterRef = useRef<(() => DesktopHandoffPayload) | null>(null);
   const studioHandoffGetterRef = useRef<(() => DesktopHandoffPayload) | null>(null);
@@ -182,12 +179,6 @@ export default function App() {
   const [studioShortcut, setStudioShortcut] = useState<{
     id: number;
     target: 'archive';
-  } | null>(null);
-  const [openingQuickJump, setOpeningQuickJump] = useState<{
-    id: number;
-    repertoireId: string;
-    branchIndex: number;
-    cursorPly: number;
   } | null>(null);
 
   const activeWallet = normalizePointsWallet(progress.pointsWallet, false, dayKey);
@@ -378,16 +369,12 @@ export default function App() {
   }, []);
 
   const handleJumpToRepertoire = useCallback(
-    (payload: { repertoireId: string; branchIndex: number; cursorPly: number }) => {
-      setOpeningQuickJump({ id: Date.now(), ...payload });
+    (_payload: { repertoireId: string; branchIndex: number; cursorPly: number }) => {
+      setChallengeShortcut({ id: Date.now(), target: 'repertoire' });
       setActiveTab('challenge');
     },
     []
   );
-
-  const handleConsumeOpeningQuickJump = useCallback(() => {
-    setOpeningQuickJump(null);
-  }, []);
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setPrefs((prev) => ({ ...prev, ...patch }));
@@ -415,21 +402,16 @@ export default function App() {
       const href = window.location.href;
       const duel = extractDuelFromTextOrUrl(href);
       if (!duel) return;
-      if (duel.mode === 'mystery') {
-        setMysteryChallenge(duel);
-        setActiveTab('challenge');
-      } else {
-        handleTransferToStudy({
-          baseFen: duel.fen,
-          movesIccs: duel.movesIccs,
-          currentPly: duel.currentPly,
-          flipped: duel.flipped,
-          title: duel.title || (duel.fromDesktopShare ? '桌面端 #share= 棋谱' : '分享棋谱拆解'),
-          redName: duel.redName || '红方',
-          blackName: duel.blackName || '黑方',
-          autoRunReview: duel.movesIccs.length >= 2,
-        });
-      }
+      handleTransferToStudy({
+        baseFen: duel.fen,
+        movesIccs: duel.movesIccs,
+        currentPly: duel.currentPly,
+        flipped: duel.flipped,
+        title: duel.title || (duel.fromDesktopShare ? '桌面端 #share= 棋谱' : '分享棋谱拆解'),
+        redName: duel.redName || '红方',
+        blackName: duel.blackName || '黑方',
+        autoRunReview: duel.movesIccs.length >= 2,
+      });
       try {
         window.history.replaceState({}, '', window.location.pathname);
       } catch {
@@ -484,39 +466,6 @@ export default function App() {
       savedGames: prev.savedGames.map((g) => (g.id === id ? { ...g, title } : g)),
     }));
   }, []);
-
-  const handleMarkPuzzleSolved = useCallback(
-    (puzzleId: string, steps: number) => {
-      const cur = progressRef.current;
-      const existing = cur.solvedPuzzles[puzzleId];
-      const bestMoves = existing ? Math.min(existing.bestMoves, steps) : steps;
-      const nextProgress: UserProgress = {
-        ...cur,
-        solvedPuzzles: {
-          ...cur.solvedPuzzles,
-          [puzzleId]: { bestMoves, solvedAt: Date.now() },
-        },
-      };
-      progressRef.current = nextProgress;
-      setProgress(nextProgress);
-
-      const puzzle = PUZZLE_CHALLENGES.find((p) => p.id === puzzleId);
-      const stars = puzzle?.stars ?? 1;
-      const amount =
-        stars >= 3
-          ? POINTS_CONFIG.MILESTONE_REWARDS.puzzle_star_3
-          : stars === 2
-          ? POINTS_CONFIG.MILESTONE_REWARDS.puzzle_star_2
-          : POINTS_CONFIG.MILESTONE_REWARDS.puzzle_star_1;
-      awardPoints({
-        action: 'puzzle_first',
-        title: `首破古谱「${puzzle?.title || puzzleId}」`,
-        amount,
-        idempotencyKey: `puzzle_first:${puzzleId}`,
-      });
-    },
-    [awardPoints]
-  );
 
   const handleAddMistakes = useCallback((items: MistakePuzzleItem[]) => {
     if (items.length === 0) return;
@@ -578,14 +527,6 @@ export default function App() {
     },
     [awardPoints]
   );
-
-  const handleRecordStreakResult = useCallback((score: number) => {
-    setProgress((prev) => ({
-      ...prev,
-      lastStreakScore: score,
-      puzzleStreakBest: Math.max(prev.puzzleStreakBest || 0, score),
-    }));
-  }, []);
 
   const handleImportBackup = useCallback((mode: 'merge' | 'overwrite', pkg: ParsedBackupPackage) => {
     if (mode === 'overwrite') {
@@ -710,98 +651,6 @@ export default function App() {
     [awardPoints]
   );
 
-  const handleUpdateHabitState = useCallback(
-    (updater: (prev: TrainingHabitState) => TrainingHabitState) => {
-      const cur = progressRef.current;
-      const prevHabit = normalizeHabitState(cur.habitState, cur);
-      const nextHabit = updater(prevHabit);
-      const nextProgress: UserProgress = {
-        ...cur,
-        habitState: nextHabit,
-      };
-      progressRef.current = nextProgress;
-      setProgress(nextProgress);
-    },
-    []
-  );
-
-  const handleSpendPointsForHabit = useCallback(
-    (action: 'buy_streak_freeze' | 'buy_heart_refill', cost: number, title: string): boolean => {
-      const cur = progressRef.current;
-      const res = spendPointsDirect(cur.pointsWallet, { action, title, cost });
-      if (!res.ok) return false;
-      const nextProgress: UserProgress = {
-        ...cur,
-        pointsWallet: res.nextWallet,
-      };
-      progressRef.current = nextProgress;
-      setProgress(nextProgress);
-      return true;
-    },
-    []
-  );
-
-  const handleAwardHabitMilestonePoints = useCallback(
-    (
-      action: 'micro_lesson_clear' | 'chapter_seal_unlock',
-      idempotencySuffix: string,
-      title: string
-    ) => {
-      const amount = action === 'chapter_seal_unlock' ? 35 : 10;
-      awardPoints({
-        action,
-        title,
-        amount,
-        idempotencyKey: `${action}:${idempotencySuffix}`,
-      });
-    },
-    [awardPoints]
-  );
-
-  const handleUpdateRepertoireMastery = useCallback(
-    (repertoireId: string, record: RepertoireMasteryRecord) => {
-      const cur = progressRef.current;
-      const prevClearedCount = cur.repertoireMastery?.[repertoireId]?.clearedBranchKeys.length || 0;
-      const gainedNewBranch = record.clearedBranchKeys.length > prevClearedCount;
-      const existingDrill = cur.openingDrills[repertoireId];
-      const nextOpeningDrills =
-        record.clearedBranchKeys.length > 0
-          ? {
-              ...cur.openingDrills,
-              [repertoireId]: {
-                bestAccuracy: existingDrill
-                  ? Math.max(existingDrill.bestAccuracy, record.bestAccuracy)
-                  : record.bestAccuracy,
-                completedAt: record.lastDrilledAt || Date.now(),
-              },
-            }
-          : cur.openingDrills;
-      const nextHabit = gainedNewBranch
-        ? grantHabitXp(normalizeHabitState(cur.habitState, cur), 10, getLocalDateKey()).nextHabit
-        : cur.habitState;
-      const nextProgress: UserProgress = {
-        ...cur,
-        habitState: nextHabit,
-        openingDrills: nextOpeningDrills,
-        repertoireMastery: {
-          ...(cur.repertoireMastery || {}),
-          [repertoireId]: record,
-        },
-      };
-      progressRef.current = nextProgress;
-      setProgress(nextProgress);
-      if (record.clearedBranchKeys.length > 0) {
-        awardPoints({
-          action: 'opening_first',
-          title: '通关开局背谱路线',
-          amount: POINTS_CONFIG.MILESTONE_REWARDS.opening_first,
-          idempotencyKey: `opening_first:rep:${repertoireId}`,
-        });
-      }
-    },
-    [awardPoints]
-  );
-
   const handleSaveCustomRepertoire = useCallback((tree: ProRepertoireTree) => {
     setProgress((prev) => {
       const existing = prev.customRepertoires || [];
@@ -811,13 +660,6 @@ export default function App() {
         customRepertoires: [tree, ...filtered].slice(0, 40),
       };
     });
-  }, []);
-
-  const handleDeleteCustomRepertoire = useCallback((id: string) => {
-    setProgress((prev) => ({
-      ...prev,
-      customRepertoires: (prev.customRepertoires || []).filter((r) => r.id !== id),
-    }));
   }, []);
 
   const handleRecordRankedResult = useCallback(
@@ -839,24 +681,6 @@ export default function App() {
         });
       }
       return { delta: res.delta, promotedTo: res.promotedTo };
-    },
-    [awardPoints]
-  );
-
-  const handleRecordDailySolve = useCallback(
-    (dateKey: string, steps: number, parSteps: number): number => {
-      const res = recordDailyPuzzleSolve(progressRef.current.dailyChallenge, dateKey, steps, parSteps);
-      const nextProgress = { ...progressRef.current, dailyChallenge: res.nextState };
-      progressRef.current = nextProgress;
-      setProgress(nextProgress);
-      awardPoints({
-        action: 'daily_puzzle',
-        title: '每日一局通关奖励',
-        amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
-        idempotencyKey: `daily_puzzle:${dateKey}`,
-        dailyTaskId: 'daily_puzzle',
-      });
-      return res.percentile;
     },
     [awardPoints]
   );
@@ -1202,37 +1026,15 @@ export default function App() {
             <ChallengeWorkspace
               prefs={effectivePrefs}
               progress={walletProgress}
-              userNickname={accountSession.profile?.nickname}
-              userSealChar={accountSession.profile?.sealChar}
-              mysteryChallenge={mysteryChallenge}
-              onClearMysteryChallenge={() => setMysteryChallenge(null)}
               quickShortcut={challengeShortcut}
               onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-              repertoireQuickJump={openingQuickJump}
-              onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
-              onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
-              onSaveCustomRepertoire={handleSaveCustomRepertoire}
-              onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
-              onUpdateHabitState={handleUpdateHabitState}
-              onSpendPointsForHabit={handleSpendPointsForHabit}
-              onAwardHabitMilestonePoints={handleAwardHabitMilestonePoints}
-              onSendToPlay={(p) =>
-                handleRouteToPlay({
-                  opponentMode: 'local-pvp',
-                  ...p,
-                })
-              }
-              onMarkSolved={handleMarkPuzzleSolved}
-              onRecordDailySolve={handleRecordDailySolve}
               onReviewMistakeOutcome={handleReviewMistakeOutcome}
-              onRecordStreakResult={handleRecordStreakResult}
               onDeleteMistake={handleDeleteMistake}
               onMasterTactic={handleMasterTactic}
               onClearEndgame={handleClearEndgame}
               onClearAntiTrap={handleClearAntiTrap}
               onClearBlindfold={handleClearBlindfold}
               onCompleteOnboarding={handleCompleteOnboarding}
-              onConsumeFeature={handleConsumePointsFeature}
               onSendToAnalysis={(p) =>
                 handleTransferToStudy({
                   ...p,
@@ -1241,7 +1043,6 @@ export default function App() {
                 })
               }
               onGoToPlay={() => setActiveTab('play')}
-              onStartGraduationMatch={handleStartEscortMatch}
               onStartRatedExam={handleStartRatedExam}
               onApplyQuickAssessment={handleApplyQuickAssessment}
             />

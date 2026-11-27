@@ -22,75 +22,31 @@ import { ENDGAME_THEORY_LIST } from '../data/endgameTheory';
 import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '../data/rankSystem';
 import { TACTIC_ENCYCLOPEDIA } from '../data/tacticEncyclopedia';
 import {
-  Camp,
-  DifficultyLevel,
   MistakePuzzleItem,
-  ProRepertoireTree,
-  RepertoireMasteryRecord,
-  TrainingHabitState,
   UserPreferences,
   UserProgress,
 } from '../types/xiangqi';
-import { DuelSharePayload } from '../utils/shareProtocol';
 import { analyzeMistakeWeaknessProfile } from '../utils/tacticalMotifs';
 import { BlindfoldTrainView } from './BlindfoldTrainView';
 import { MicroPracticeReceipt, MicroPracticeRunner, MicroPracticeTask } from './MicroPracticeRunner';
 import { OnboardingStage } from './OnboardingStage';
 import { QuickAssessmentRunner } from './QuickAssessmentRunner';
-import { SegmentedTabs } from './ui/SegmentedTabs';
+import { SegmentedTabs } from './ui';
 
 interface ChallengeWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
-  userNickname?: string;
-  userSealChar?: string;
-  mysteryChallenge?: DuelSharePayload | null;
-  onClearMysteryChallenge?: () => void;
   quickShortcut?: { id: number; target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire' } | null;
   onConsumeQuickShortcut?: () => void;
-  repertoireQuickJump?: { id: number; repertoireId: string; branchIndex: number; cursorPly: number } | null;
-  onConsumeRepertoireQuickJump?: () => void;
-  onUpdateRepertoireMastery?: (repertoireId: string, record: RepertoireMasteryRecord) => void;
-  onSaveCustomRepertoire?: (tree: ProRepertoireTree) => void;
-  onDeleteCustomRepertoire?: (id: string) => void;
-  onUpdateHabitState?: (updater: (prev: TrainingHabitState) => TrainingHabitState) => void;
-  onSpendPointsForHabit?: (
-    action: 'buy_streak_freeze' | 'buy_heart_refill',
-    cost: number,
-    title: string
-  ) => boolean;
-  onAwardHabitMilestonePoints?: (
-    action: 'micro_lesson_clear' | 'chapter_seal_unlock',
-    idempotencySuffix: string,
-    title: string
-  ) => void;
-  onSendToPlay?: (payload: {
-    baseFen: string;
-    movesIccs: string[];
-    title?: string;
-    opponentMode?: 'ai' | 'local-pvp';
-    humanCamp?: Camp;
-    difficulty?: DifficultyLevel;
-  }) => void;
-  onMarkSolved: (puzzleId: string, steps: number) => void;
-  onRecordDailySolve: (dateKey: string, steps: number, parSteps: number) => number;
   onReviewMistakeOutcome: (id: string, success: boolean) => void;
-  onRecordStreakResult: (score: number) => void;
   onDeleteMistake: (id: string) => void;
   onMasterTactic: (tacticId: string, attempts: number) => void;
   onClearEndgame: (endgameId: string, steps: number) => void;
   onClearAntiTrap?: (scenarioId: string, rounds: number) => void;
   onClearBlindfold: (drillId: string, attempts: number) => void;
   onCompleteOnboarding: (lessonId: string, attempts: number) => void;
-  onConsumeFeature: (params: {
-    feature: 'puzzle_hint' | 'game_review' | 'ai_hint';
-    isExemptFree?: boolean;
-    exemptReason?: string;
-    customTitle?: string;
-  }) => boolean;
   onSendToAnalysis: (payload: { baseFen: string; movesIccs: string[]; title?: string }) => void;
   onGoToPlay: () => void;
-  onStartGraduationMatch: () => void;
   onStartRatedExam?: () => void;
   onApplyQuickAssessment?: (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => void;
 }

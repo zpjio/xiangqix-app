@@ -5,7 +5,7 @@ import { BoardMaterial } from '../types/xiangqi';
 import { shareOrDownloadDuelPoster } from '../utils/shareCardCanvas';
 import { buildDuelCommandText } from '../utils/shareProtocol';
 import { BoardMatrix } from '../utils/xiangqiRules';
-import { BottomSheetModal } from './ui/BottomSheetModal';
+import { BottomSheetModal } from './ui';
 
 interface ShareChallengeModalProps {
   open: boolean;

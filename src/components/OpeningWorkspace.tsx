@@ -71,8 +71,7 @@ import { AnalysisPanel } from './AnalysisPanel';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
 import { EvalBar } from './EvalBar';
-import { BottomSheetModal } from './ui/BottomSheetModal';
-import { SegmentedTabs } from './ui/SegmentedTabs';
+import { BottomSheetModal, SegmentedTabs } from './ui';
 import { BoardArrow, XiangqiBoard } from './XiangqiBoard';
 
 const ShareChallengeModal = lazy(() =>
