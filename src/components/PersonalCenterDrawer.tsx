@@ -727,7 +727,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         }}
                         className="min-h-[34px] px-3 rounded-lg xq-btn-engine-on text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <span>去修补</span>
+                        <span>去巩固</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     </div>

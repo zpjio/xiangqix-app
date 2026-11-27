@@ -232,8 +232,8 @@ export function calibrateQuickAssessmentResult(
 
   const weakSummary =
     weakPhases.length === 0
-      ? '开中残三阶段表现均衡，建议直接开启实战评测局校验真实长考水平。'
-      : `主要薄弱项：${weakPhases.map((p) => phaseNames[p]).join('、')}，错题已自动归档至「错题档案」供微实战修补。`;
+      ? '开中残三阶段表现均衡，建议直接开始棋力评测，检验真实实战水平。'
+      : `主要薄弱项：${weakPhases.map((p) => phaseNames[p]).join('、')}，错题已自动归档至「错题档案」供微实战巩固。`;
 
   return {
     correctCount,

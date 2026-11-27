@@ -535,7 +535,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                 ? aiThinking
                   ? '引擎思考应对中…'
                   : `微实战巩固（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
-                : '本次修补完成'}
+                : '本次巩固完成'}
             </span>
             {typeof task.lossCp === 'number' && task.lossCp > 0 && stage === 'solve' && (
               <span
@@ -589,7 +589,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                   成长回执
                 </div>
                 <div className="text-[16px] font-bold xq-text-primary mt-0.5">
-                  {wonByCheckmate ? '绝杀通关 · 棋感已巩固' : '成功稳守胜势 · 错题已修补'}
+                  {wonByCheckmate ? '绝杀通关 · 棋感已巩固' : '成功稳守胜势 · 漏着已巩固'}
                 </div>
               </div>
               <CheckCircle2 className="w-6 h-6 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />

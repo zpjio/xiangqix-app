@@ -343,10 +343,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     topicsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
-  // 已定级态动态计算唯一主推荐动作与低饱和次动作，避免移动端双主按钮争抢视觉焦点
+  // 已定级态动态计算唯一主推荐动作；仅在存在待巩固错题时展示次按钮，避免与下方专题重复
   const primaryAction = promotionTarget
     ? {
-        label: '开启晋级守关赛',
+        label: '开始晋级守关赛',
         icon: Play,
         onClick: handleStartExam,
       }
@@ -357,25 +357,23 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         onClick: handleLaunchTodayRecommended,
       }
     : {
-        label: '开启实战评测局',
+        label: '开始棋力评测',
         icon: Play,
         onClick: handleStartExam,
       };
 
-  const secondaryAction = promotionTarget
-    ? {
-        label: dueMistakes.length > 0 ? `修补漏着(${dueMistakes.length})` : '练防飞刀',
-        onClick: handleLaunchTodayRecommended,
-      }
-    : dueMistakes.length > 0
-    ? {
-        label: '实战评测局',
-        onClick: handleStartExam,
-      }
-    : {
-        label: '防飞刀微练',
-        onClick: handleLaunchTodayRecommended,
-      };
+  const secondaryAction =
+    dueMistakes.length > 0
+      ? promotionTarget
+        ? {
+            label: `巩固漏着(${dueMistakes.length})`,
+            onClick: handleLaunchTodayRecommended,
+          }
+        : {
+            label: '棋力评测',
+            onClick: handleStartExam,
+          }
+      : null;
 
   const PrimaryActionIcon = primaryAction.icon;
 
@@ -510,12 +508,16 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </div>
           </div>
 
-          {/* 右/下：1px 细分割线承接紧凑诊断条 + 动态唯一主推荐动作 */}
+          {/* 右/下：仅在存在待巩固漏着时展示紧凑诊断条，清零后自动收起释放首屏空间 */}
           <div
-            className="border-t pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 flex flex-col gap-3"
+            className={`lg:border-l lg:pl-6 flex flex-col gap-3 ${
+              dueMistakes.length > 0 && weakness && weakness.totalMistakes > 0
+                ? 'border-t pt-3 lg:border-t-0 lg:pt-0'
+                : 'pt-0.5 lg:pt-0'
+            }`}
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
-            {weakness && weakness.totalMistakes > 0 ? (
+            {dueMistakes.length > 0 && weakness && weakness.totalMistakes > 0 && (
               <button
                 type="button"
                 onClick={handleJumpToDiagnosisMistakes}
@@ -541,46 +543,43 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 <div className="flex items-center gap-1 shrink-0">
                   <span
                     className="text-[11.5px] font-semibold font-mono-tabular whitespace-nowrap"
-                    style={{
-                      color:
-                        dueMistakes.length > 0
-                          ? 'var(--xq-accent-crimson)'
-                          : 'var(--xq-accent-jade)',
-                    }}
+                    style={{ color: 'var(--xq-accent-crimson)' }}
                   >
-                    {dueMistakes.length > 0 ? `待修补 ${dueMistakes.length}` : '已全部修补'}
+                    待巩固 {dueMistakes.length}
                   </span>
                   <ChevronRight className="w-4 h-4 xq-text-muted" />
                 </div>
               </button>
-            ) : (
-              <div className="py-0.5 space-y-0.5">
-                <div className="text-[12.5px] font-semibold xq-text-primary">
-                  开中残暂无失着记录
-                </div>
-                <div className="text-[11.5px] xq-text-muted">
-                  实战评测或微实战中的漏着会自动归档至此
-                </div>
-              </div>
             )}
 
-            <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
+            {secondaryAction ? (
+              <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
+                <button
+                  type="button"
+                  onClick={primaryAction.onClick}
+                  className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <PrimaryActionIcon className="w-4 h-4 shrink-0" />
+                  <span>{primaryAction.label}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={secondaryAction.onClick}
+                  className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
+                >
+                  <span>{secondaryAction.label}</span>
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
                 onClick={primaryAction.onClick}
-                className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-[14px] font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <PrimaryActionIcon className="w-4 h-4 shrink-0" />
                 <span>{primaryAction.label}</span>
               </button>
-              <button
-                type="button"
-                onClick={secondaryAction.onClick}
-                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
-              >
-                <span>{secondaryAction.label}</span>
-              </button>
-            </div>
+            )}
           </div>
         </section>
       )}
@@ -622,7 +621,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           topicTab === 'mistakes'
             ? [
                 { id: 'all', label: '全部' },
-                { id: 'due', label: `待修补(${dueMistakes.length})` },
+                { id: 'due', label: `待巩固(${dueMistakes.length})` },
                 { id: 'opening', label: '开局' },
                 { id: 'middlegame', label: '中局' },
                 { id: 'endgame', label: '残局' },
@@ -659,8 +658,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   sortedMistakes.length === 0
                     ? '暂无错题记录'
                     : dueMistakes.length > 0
-                    ? `待修补 ${dueMistakes.length} / 共 ${sortedMistakes.length} 道`
-                    : `已全部修补（${sortedMistakes.length} 道）`,
+                    ? `待巩固 ${dueMistakes.length} / 共 ${sortedMistakes.length} 题`
+                    : `已全部巩固（${sortedMistakes.length} 题）`,
                 pct:
                   sortedMistakes.length === 0
                     ? 0
@@ -829,7 +828,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                                   className="text-[11px] font-semibold shrink-0"
                                   style={{ color: 'var(--xq-accent-crimson)' }}
                                 >
-                                  待修补
+                                  待巩固
                                 </span>
                               ) : (
                                 <span

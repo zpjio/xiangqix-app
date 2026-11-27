@@ -312,7 +312,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               onClick={onStartRatedExam}
               className="min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              开启实战评测局
+              开始棋力评测
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
