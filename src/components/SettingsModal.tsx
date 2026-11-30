@@ -317,29 +317,88 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </section>
 
         {/* 二、对弈与盘面交互 */}
-        <section className="flex flex-col gap-2">
+        <section className="flex flex-col gap-2.5">
           <h3 className="text-xs font-semibold xq-text-secondary">对弈与盘面</h3>
+
+          {/* 智能防误触策略：三档直选 */}
+          <div className="rounded-2xl xq-card p-3.5 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold xq-text-primary">防误触策略</span>
+              <span className="text-[11px] xq-text-muted">评测局自动关闭</span>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="防误触策略"
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+              style={{
+                backgroundColor: 'var(--xq-bg-surface)',
+                borderColor: 'var(--xq-border-subtle)',
+              }}
+            >
+              {(
+                [
+                  {
+                    id: 'smart',
+                    label: '智能防误触',
+                    active: !prefs.confirmMove && !!prefs.blunderGuardEnabled,
+                    patch: { confirmMove: false, blunderGuardEnabled: true },
+                  },
+                  {
+                    id: 'confirm',
+                    label: '两步确认',
+                    active: !!prefs.confirmMove,
+                    patch: { confirmMove: true, blunderGuardEnabled: false },
+                  },
+                  {
+                    id: 'off',
+                    label: '直接落子',
+                    active: !prefs.confirmMove && !prefs.blunderGuardEnabled,
+                    patch: { confirmMove: false, blunderGuardEnabled: false },
+                  },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={opt.active}
+                  onClick={() => onUpdatePrefs(opt.patch)}
+                  className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                    opt.active
+                      ? 'xq-text-primary'
+                      : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
+                  }`}
+                  style={
+                    opt.active
+                      ? {
+                          backgroundColor: 'var(--xq-bg-elevated)',
+                          boxShadow: 'var(--xq-shadow-segment)',
+                        }
+                      : undefined
+                  }
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11.5px] leading-relaxed xq-text-muted">
+              {prefs.confirmMove
+                ? '每步先预览落点再点一次确认，最适合极小屏严谨慢棋。'
+                : prefs.blunderGuardEnabled
+                ? '推荐：常规步零延迟直落；大子白送或将帅险招时在盘下弹出轻量确认并标出威胁箭头。'
+                : '关闭所有落子前拦截，点击或拖拽后即刻落子。'}
+            </p>
+          </div>
+
           <div
-            className="flex flex-col divide-y rounded-2xl xq-surface border"
+            className="flex flex-col divide-y rounded-2xl xq-card"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
-            <SwitchRow
-              label="落子二次确认"
-              description="先预览目标格，再确认落子防误触"
-              checked={!!prefs.confirmMove}
-              onChange={(next) => onUpdatePrefs({ confirmMove: next })}
-            />
             <SwitchRow
               label="显示棋盘坐标"
               description="盘边标注红方九~一、黑方 1~9"
               checked={prefs.showCoordinates}
               onChange={(next) => onUpdatePrefs({ showCoordinates: next })}
-            />
-            <SwitchRow
-              label="自由切磋防白送提醒"
-              description="误送大子前提醒，评测局自动关闭"
-              checked={!!prefs.blunderGuardEnabled}
-              onChange={(next) => onUpdatePrefs({ blunderGuardEnabled: next })}
             />
             <SwitchRow
               label="分析时标注威胁箭头"
@@ -360,7 +419,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <section className="flex flex-col gap-2">
           <h3 className="text-xs font-semibold xq-text-secondary">声音与触感</h3>
           <div
-            className="flex flex-col divide-y rounded-2xl xq-surface border"
+            className="flex flex-col divide-y rounded-2xl xq-card"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <SwitchRow

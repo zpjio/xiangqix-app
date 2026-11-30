@@ -751,7 +751,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
         const pos = computePos(ev.clientX, ev.clientY);
         if (!pos) return;
 
-        const visualYPct = ev.pointerType === 'touch' ? Math.max(-6, pos.yPct - 5.2) : pos.yPct;
+        const visualYPct = ev.pointerType === 'touch' ? Math.max(-7.5, pos.yPct - 6.4) : pos.yPct;
         dragPosRef.current = { xPct: pos.xPct, yPct: visualYPct };
         if (dragGhostRef.current) {
           dragGhostRef.current.style.left = `${pos.xPct}%`;
@@ -1212,16 +1212,50 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
                       aria-label={`棋盘交叉点 ${r + 1}行${c + 1}列`}
                       className="relative w-full h-full rounded-full flex items-center justify-center cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#D4AF37] touch-manipulation"
                     >
-                      {/* 拖拽悬停合法交点吸附环 */}
-                      {isDragHover && (
-                        <span
-                          className="absolute inset-[4%] rounded-full border-2 pointer-events-none"
-                          style={{
-                            borderColor: '#D4AF37',
-                            backgroundColor: 'rgba(212, 175, 55, 0.18)',
-                          }}
-                        />
-                      )}
+                      {/* 拖拽悬停合法交点：精密四角准星 + 意图色光环 */}
+                      {isDragHover && (() => {
+                        const reticleColor = foulWarn
+                          ? 'var(--xq-eval-red)'
+                          : radarUnsafe
+                          ? 'var(--xq-radar-warn)'
+                          : hasPiece
+                          ? '#C8372D'
+                          : '#D4AF37';
+                        const reticleBg = foulWarn
+                          ? 'rgba(181, 61, 51, 0.16)'
+                          : radarUnsafe
+                          ? 'rgba(196, 134, 42, 0.15)'
+                          : hasPiece
+                          ? 'rgba(200, 55, 45, 0.16)'
+                          : 'rgba(212, 175, 55, 0.16)';
+                        return (
+                          <span
+                            className="absolute inset-[2%] pointer-events-none z-30 flex items-center justify-center"
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="absolute inset-[6%] rounded-full border-[1.5px]"
+                              style={{ borderColor: reticleColor, backgroundColor: reticleBg }}
+                            />
+                            <span
+                              className="absolute top-0 left-0 w-2.5 h-2.5 border-t-2 border-l-2 rounded-tl-[2px]"
+                              style={{ borderColor: reticleColor }}
+                            />
+                            <span
+                              className="absolute top-0 right-0 w-2.5 h-2.5 border-t-2 border-r-2 rounded-tr-[2px]"
+                              style={{ borderColor: reticleColor }}
+                            />
+                            <span
+                              className="absolute bottom-0 left-0 w-2.5 h-2.5 border-b-2 border-l-2 rounded-bl-[2px]"
+                              style={{ borderColor: reticleColor }}
+                            />
+                            <span
+                              className="absolute bottom-0 right-0 w-2.5 h-2.5 border-b-2 border-r-2 rounded-br-[2px]"
+                              style={{ borderColor: reticleColor }}
+                            />
+                          </span>
+                        );
+                      })()}
 
                       {/* 盲棋模式下选中交点的触控确认环 */}
                       {blindfoldMode === 'hide-pieces' &&
@@ -1301,20 +1335,20 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
                         </span>
                       )}
 
-                      {/* 合法空位落点：翠玉鎏金圆点（严格对齐 xiangqix-craft） */}
+                      {/* 合法空位落点：双环翠玉鎏金圆点（明暗棋盘高对比清晰可辨） */}
                       {isLegal && !hasPiece && !foulWarn && !radarUnsafe && !isConfirmTarget && (
                         <span className="relative flex items-center justify-center w-5 h-5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#3E6B52] border border-[#D4AF37] shadow-[0_0_8px_rgba(62,107,82,0.8)] transition-transform group-hover:scale-125" />
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#2E6B52] border-[1.5px] border-[#F0D58C] shadow-[0_1px_6px_rgba(0,0,0,0.32),0_0_0_2px_rgba(46,107,82,0.22)] transition-transform duration-150 group-hover:scale-125" />
                         </span>
                       )}
 
-                      {/* 合法吃子锁定环：朱砂光环（雷达标记白吃/赚时保留提示） */}
+                      {/* 合法吃子锁定环：朱砂/翠玉高对比瞄准环 */}
                       {isLegal && hasPiece && !foulWarn && !radarUnsafe && !isConfirmTarget && (
                         <span
-                          className={`absolute -inset-0.5 sm:-inset-1 rounded-full border-2 pointer-events-none z-25 flex items-start justify-start ${
+                          className={`absolute -inset-0.5 sm:-inset-1 rounded-full border-[2.5px] pointer-events-none z-25 flex items-start justify-start ${
                             radarCapture === 'free' || radarCapture === 'good'
-                              ? 'border-[#3E6B52] shadow-[0_0_12px_rgba(62,107,82,0.8)]'
-                              : 'border-[#C8372D] shadow-[0_0_12px_rgba(200,55,45,0.85)]'
+                              ? 'border-[#2E6F51] shadow-[0_0_0_2px_rgba(46,111,81,0.28)]'
+                              : 'border-[#C8372D] shadow-[0_0_0_2px_rgba(200,55,45,0.28)]'
                           }`}
                         >
                           {(radarCapture === 'free' || radarCapture === 'good') && (
@@ -1519,7 +1553,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
                   <div
                     className={`pointer-events-none absolute top-2 ${
                       placeRight ? 'right-2' : 'left-2'
-                    } z-45 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shadow-lg xq-elevated`}
+                    } z-45 flex items-center gap-2 px-2.5 py-1.5 rounded-xl xq-float backdrop-blur-md`}
                     style={{
                       borderColor: foulWarn
                         ? 'var(--xq-eval-red)'
@@ -1538,7 +1572,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(
                       />
                     </div>
                     <div className="min-w-0 leading-tight">
-                      <div className="text-xs xq-font-serif font-bold xq-text-primary whitespace-nowrap">
+                      <div className="text-xs xq-font-serif font-bold xq-text-primary whitespace-nowrap font-mono-tabular">
                         {fileLabel} · 第{flipped ? ht.row + 1 : 10 - ht.row}横线
                       </div>
                       <div

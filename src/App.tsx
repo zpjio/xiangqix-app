@@ -557,7 +557,9 @@ export default function App() {
           if (m.id !== id) return m;
           if (success) {
             const nextBox = Math.min(3, (m.reviewBox ?? 0) + 1) as 0 | 1 | 2 | 3;
-            const intervalMs = intervals[Math.max(0, nextBox - 1)] ?? 7 * dayMs;
+            // 满 3 轮巩固后自动进入「已掌握」长期归档，不再重复弹出为待巩固
+            const intervalMs =
+              nextBox >= 3 ? 3650 * dayMs : intervals[Math.max(0, nextBox - 1)] ?? 3 * dayMs;
             return {
               ...m,
               solved: true,
@@ -596,6 +598,13 @@ export default function App() {
     setProgress((prev) => ({
       ...prev,
       mistakeBook: prev.mistakeBook.filter((m) => m.id !== id),
+    }));
+  }, []);
+
+  const handleClearMasteredMistakes = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      mistakeBook: prev.mistakeBook.filter((m) => !(m.solved && (m.reviewBox ?? 0) >= 3)),
     }));
   }, []);
 
@@ -1157,6 +1166,7 @@ export default function App() {
               onConsumeQuickShortcut={handleConsumeChallengeShortcut}
               onReviewMistakeOutcome={handleReviewMistakeOutcome}
               onDeleteMistake={handleDeleteMistake}
+              onClearMasteredMistakes={handleClearMasteredMistakes}
               onMasterTactic={handleMasterTactic}
               onClearEndgame={handleClearEndgame}
               onClearAntiTrap={handleClearAntiTrap}

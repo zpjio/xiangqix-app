@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, BookMarked, ChevronRight, Flame, ImageDown, Play, Sparkles } from 'lucide-react';
+import { BarChart3, BookMarked, ChevronLeft, ChevronRight, Flame, GitBranch, ImageDown, Play, Sparkles } from 'lucide-react';
 import { EngineEvaluation, HighlightMoment, MoveQuality, MoveRecord } from '../types/xiangqi';
 import { computePhaseAccuracy } from '../utils/engineClient';
+import { synthesizePlainReviewSummary } from '../utils/tacticalRadar';
 import { EvalGraph } from './EvalGraph';
 import { SegmentedTabs } from './ui';
 
@@ -21,6 +22,7 @@ interface AnalysisPanelProps {
   onToggleAnalysis: () => void;
   onCollectAllMistakes?: () => void;
   onCollectSingleMistake?: (move: MoveRecord) => void;
+  onTryBestMove?: (move: MoveRecord) => void;
   onExportReport?: () => void;
   isExportingReport?: boolean;
   reviewCostHint?: string;
@@ -55,6 +57,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
   onToggleAnalysis,
   onCollectAllMistakes,
   onCollectSingleMistake,
+  onTryBestMove,
   onExportReport,
   isExportingReport = false,
   reviewCostHint,
@@ -88,12 +91,16 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
       return Math.max(25, Math.min(99, Math.round(100 - avgLoss * 0.22)));
     };
     const mistakes = reviewed.filter((m) => m.quality === 'mistake' || m.quality === 'blunder');
+    const turningPoints = reviewed.filter(
+      (m) => m.quality === 'blunder' || m.quality === 'mistake' || m.quality === 'brilliant'
+    );
     const phases = computePhaseAccuracy(moves);
     return {
       redAccuracy: calcAcc('red'),
       blackAccuracy: calcAcc('black'),
       phases,
       mistakes,
+      turningPoints,
     };
   }, [moves]);
 
@@ -372,6 +379,45 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
             <>
               <EvalGraph moves={moves} activePly={activePly} onSelectPly={onSelectPly} />
 
+              {/* 关键拐点直达步进条：一键跳转至上一处/下一处关键漏着、疑着或妙手前 */}
+              {reviewStats && reviewStats.turningPoints.length > 0 && (() => {
+                const tps = reviewStats.turningPoints;
+                const currentTpIdx = tps.findIndex(
+                  (tp) => activePly === Math.max(0, tp.ply - 1) || activePly === tp.ply
+                );
+                const prevTp = [...tps].reverse().find((tp) => Math.max(0, tp.ply - 1) < activePly) ?? tps[tps.length - 1];
+                const nextTp = tps.find((tp) => Math.max(0, tp.ply - 1) > activePly) ?? tps[0];
+                return (
+                  <div className="rounded-xl xq-card px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex items-center gap-1.5 text-xs">
+                      <span className="font-semibold xq-text-primary whitespace-nowrap">关键拐点</span>
+                      <span className="xq-text-muted" aria-hidden="true">·</span>
+                      <span className="font-mono-tabular xq-text-secondary whitespace-nowrap">
+                        {currentTpIdx >= 0 ? `第 ${currentTpIdx + 1}/${tps.length} 处` : `共 ${tps.length} 处`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onSelectPly(Math.max(0, prevTp.ply - 1))}
+                        className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                        <span>上一拐点</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPly(Math.max(0, nextTp.ply - 1))}
+                        className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <span>下一拐点</span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
           {highlights.length > 0 && (
             <div className="rounded-xl overflow-hidden divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center gap-1.5">
@@ -397,8 +443,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
 
           {reviewStats ? (
             <div className="flex flex-col gap-2.5">
-              {/* 合并精准度数据面板，消除零碎小框嵌套 */}
-              <div className="rounded-xl xq-elevated overflow-hidden">
+              {/* 合并精准度数据面板，单层级克制呈现 */}
+              <div className="rounded-xl xq-card overflow-hidden">
                 <div className="grid grid-cols-2 divide-x" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   <div className="p-3">
                     <div className="text-[11px] xq-text-muted">红方整局精准度</div>
@@ -440,79 +486,126 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
               </div>
 
               {reviewStats.mistakes.length > 0 ? (
-                <div className="rounded-xl divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                <div className="rounded-xl divide-y xq-card" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                       <BarChart3 className="w-3.5 h-3.5" />
-                      <span>关键失误诊断（点选回看）</span>
+                      <span>白话失误拆解（点选看红绿对比箭头）</span>
                     </span>
                     {onCollectAllMistakes && (
                       <button
                         type="button"
                         onClick={onCollectAllMistakes}
-                        className="min-h-[38px] px-2.5 rounded-md xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <BookMarked className="w-3 h-3" />
-                        <span>收入错题本</span>
+                        <span>全收错题本</span>
                       </button>
                     )}
                   </div>
-                  {reviewStats.mistakes.slice(0, 6).map((m) => (
-                    <div key={m.id} className="px-3 py-2.5 flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
-                        className="flex-1 min-w-0 text-left cursor-pointer"
+                  {reviewStats.mistakes.slice(0, 6).map((m) => {
+                    const diagnosis = synthesizePlainReviewSummary(m);
+                    const isFocused = activePly === Math.max(0, m.ply - 1);
+                    const diagColor =
+                      diagnosis.tone === 'crimson'
+                        ? 'var(--xq-badge-blunder)'
+                        : diagnosis.tone === 'amber'
+                        ? 'var(--xq-badge-mistake)'
+                        : 'var(--xq-accent-jade)';
+                    return (
+                      <div
+                        key={m.id}
+                        className="px-3 py-2.5 flex flex-col gap-2 transition-colors"
+                        style={isFocused ? { backgroundColor: 'var(--xq-bg-active)' } : undefined}
                       >
-                        <div className="text-xs flex items-center flex-wrap gap-1.5">
-                          <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
-                          <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
-                          <span
-                            className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
-                            style={{
-                              color: QUALITY_TEXT[m.quality!].color,
-                              borderColor: QUALITY_TEXT[m.quality!].color,
-                            }}
-                          >
-                            {QUALITY_TEXT[m.quality!].label}
-                          </span>
-                          {m.bestMoveNotation && (
-                            <span className="xq-text-secondary">· 正着 {m.bestMoveNotation}</span>
-                          )}
-                        </div>
-                        {m.coachComment && (
-                          <div className="text-[11px] xq-text-muted mt-1 leading-relaxed">{m.coachComment}</div>
-                        )}
-                      </button>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {onCollectSingleMistake && m.bestMoveIccs && (() => {
-                          const isSaved = savedMistakeIds?.has(`${m.ply}-${m.iccs}`);
-                          return (
-                            <button
-                              type="button"
-                              disabled={isSaved}
-                              onClick={() => onCollectSingleMistake(m)}
-                              title={isSaved ? '已在错题本中' : '加入我的错题本'}
-                              className="min-w-[42px] min-h-[42px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-60"
-                            >
-                              <BookMarked
-                                className="w-3.5 h-3.5"
-                                style={{ color: isSaved ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
-                              />
-                            </button>
-                          );
-                        })()}
                         <button
                           type="button"
                           onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
-                          aria-label={`跳至第 ${m.ply} 手`}
-                          className="min-w-[40px] min-h-[42px] flex items-center justify-center xq-text-muted cursor-pointer"
+                          className="w-full text-left cursor-pointer"
                         >
-                          <ChevronRight className="w-4 h-4" />
+                          <div className="text-xs flex items-center flex-wrap gap-1.5">
+                            <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
+                            <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
+                            <span
+                              className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                              style={{
+                                color: QUALITY_TEXT[m.quality!].color,
+                                borderColor: QUALITY_TEXT[m.quality!].color,
+                              }}
+                            >
+                              {QUALITY_TEXT[m.quality!].label}
+                            </span>
+                            <span className="text-[11px] font-semibold" style={{ color: diagColor }}>
+                              {diagnosis.category}
+                            </span>
+                            {diagnosis.pawnLossText && (
+                              <span className="text-[11px] font-mono-tabular xq-text-muted">
+                                · {diagnosis.pawnLossText}
+                              </span>
+                            )}
+                          </div>
+                          {m.bestMoveNotation && (
+                            <div className="text-[11.5px] mt-1 flex items-center gap-1.5 flex-wrap">
+                              <span className="xq-text-muted">实战</span>
+                              <span className="font-serif-sc xq-text-secondary line-through decoration-[var(--xq-eval-red)]/60">
+                                {m.notation}
+                              </span>
+                              <span className="xq-text-muted" aria-hidden="true">→</span>
+                              <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                                正着 {m.bestMoveNotation}
+                              </span>
+                            </div>
+                          )}
+                          <div className="text-[11.5px] xq-text-secondary mt-1 leading-relaxed">
+                            {diagnosis.summary}
+                          </div>
                         </button>
+
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="flex items-center gap-1.5">
+                            {onTryBestMove && m.bestMoveIccs && (
+                              <button
+                                type="button"
+                                onClick={() => onTryBestMove(m)}
+                                className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                style={{ color: 'var(--xq-accent-jade)' }}
+                              >
+                                <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                                <span>试演正着</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
+                              className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                            >
+                              <span>回看盘面</span>
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                            </button>
+                          </div>
+
+                          {onCollectSingleMistake && m.bestMoveIccs && (() => {
+                            const isSaved = savedMistakeIds?.has(`${m.ply}-${m.iccs}`);
+                            return (
+                              <button
+                                type="button"
+                                disabled={isSaved}
+                                onClick={() => onCollectSingleMistake(m)}
+                                title={isSaved ? '已在错题本中' : '加入我的错题本'}
+                                className="min-w-[36px] min-h-[36px] px-2 rounded-lg xq-btn-secondary flex items-center justify-center gap-1 text-[11px] cursor-pointer disabled:opacity-55 shrink-0 whitespace-nowrap"
+                              >
+                                <BookMarked
+                                  className="w-3.5 h-3.5 shrink-0"
+                                  style={{ color: isSaved ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
+                                />
+                                <span>{isSaved ? '已收' : '收错题'}</span>
+                              </button>
+                            );
+                          })()}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="p-3 rounded-xl text-xs xq-text-secondary xq-elevated text-center">

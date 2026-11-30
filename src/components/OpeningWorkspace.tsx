@@ -573,7 +573,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     return getLegalMovesForSquare(currentPosition.board, selectedSquare.row, selectedSquare.col);
   }, [selectedSquare, currentPosition.board, currentPosition.turn]);
 
-  // 棋盘箭头：失着即练时叠画实着(红虚线)与正着(翠玉绿)；常规拆棋画主变最佳与威胁
+  // 棋盘箭头：失着即练或停在已复盘失着前一步时，自动双画「实着(红虚线)」与「正着(翠玉绿)」对比；常规拆棋画主变最佳与威胁
   const boardArrows = useMemo<BoardArrow[]>(() => {
     if (retryMistake && retryMistake.status !== 'solved') {
       const list: BoardArrow[] = [];
@@ -594,6 +594,27 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       }
       return list;
     }
+    const upcomingMove = moves[activePly];
+    if (
+      upcomingMove &&
+      (upcomingMove.quality === 'mistake' || upcomingMove.quality === 'blunder') &&
+      upcomingMove.bestMoveIccs &&
+      upcomingMove.bestMoveIccs !== upcomingMove.iccs
+    ) {
+      return [
+        {
+          iccs: upcomingMove.iccs,
+          color: '#A62E28',
+          dashed: true,
+          label: '实着',
+        },
+        {
+          iccs: upcomingMove.bestMoveIccs,
+          color: '#226E50',
+          label: '正着',
+        },
+      ];
+    }
     if (!analysisEnabled || !evaluation) return [];
     const list: BoardArrow[] = [];
     if (evaluation.bestMoveIccs) {
@@ -612,7 +633,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       });
     }
     return list;
-  }, [analysisEnabled, evaluation, retryMistake]);
+  }, [analysisEnabled, evaluation, retryMistake, moves, activePly]);
 
   // 自动将着法丝带滚动至当前步居中
   useEffect(() => {
@@ -921,6 +942,85 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     });
   }, []);
 
+  // 一键「试演正着」：无损创建/切入正着变例分支并自动走出一手正着，主变原谱完整保留
+  const handleTryBestMoveVariation = useCallback(
+    (m: MoveRecord) => {
+      if (!m.bestMoveIccs) return;
+      const targetPly = Math.max(0, m.ply - 1);
+      const c = iccsToCoords(m.bestMoveIccs);
+      if (!c) return;
+      const prevFen = targetPly === 0 ? baseFen : moves[targetPly - 1]?.fenAfter || baseFen;
+      const parsed = parseFen(prevFen);
+      const movingPiece = parsed.board[c.fromRow]?.[c.fromCol];
+      if (!movingPiece || movingPiece.camp !== parsed.turn) return;
+
+      const notation = formatChineseMove(parsed.board, c.fromRow, c.fromCol, c.toRow, c.toCol);
+      const { nextBoard, captured } = applyMoveOnBoard(parsed.board, c.fromRow, c.fromCol, c.toRow, c.toCol);
+      const nextTurn: Camp = parsed.turn === 'red' ? 'black' : 'red';
+      const isCheck = isCampInCheck(nextBoard, nextTurn);
+      const nextPly = targetPly + 1;
+      const fenAfter = serializeFen(nextBoard, nextTurn, Math.floor(nextPly / 2) + 1);
+
+      const prefixIccs = moves
+        .slice(0, targetPly)
+        .map((mv) => mv.iccs)
+        .join(',');
+      const existingMatch = branches.find((b) => {
+        if (b.moves.length <= targetPly) return false;
+        const bPrefix = b.moves
+          .slice(0, targetPly)
+          .map((mv) => mv.iccs)
+          .join(',');
+        return bPrefix === prefixIccs && b.moves[targetPly]?.iccs === m.bestMoveIccs;
+      });
+
+      if (existingMatch) {
+        setActiveBranchId(existingMatch.id);
+      } else {
+        const newRecord: MoveRecord = {
+          id: `study-best-${Date.now()}-${nextPly}`,
+          ply: nextPly,
+          camp: parsed.turn,
+          fromRow: c.fromRow,
+          fromCol: c.fromCol,
+          toRow: c.toRow,
+          toCol: c.toCol,
+          iccs: m.bestMoveIccs,
+          notation,
+          captured,
+          isCheck,
+          fenAfter,
+        };
+        const newBranchId = `var-best-${Date.now()}`;
+        const newBranch: StudyBranch = {
+          id: newBranchId,
+          label: `正着 · 第${nextPly}手${notation}`,
+          forkPly: targetPly,
+          moves: [...moves.slice(0, targetPly), newRecord],
+        };
+        setBranches((prev) => [...prev, newBranch].slice(0, 9));
+        setActiveBranchId(newBranchId);
+      }
+
+      setRetryMistake(null);
+      setSelectedSquare(null);
+      setActivePly(nextPly);
+      playWoodClackSound(c.toRow, c.toCol, {
+        isCapture: !!captured,
+        isCheck,
+        enabled: prefs.soundEnabled,
+      });
+      speakXiangqiMove(notation, {
+        isCapture: !!captured,
+        isCheck,
+        enabled: prefs.voiceEnabled,
+      });
+      triggerHapticFeedback(isCheck ? 'check' : captured ? 'capture' : 'move', prefs.hapticsEnabled);
+      showNotice(`已切入正着变例「${notation}」，可继续拆演或一键切回主变原谱`);
+    },
+    [baseFen, moves, branches, prefs.soundEnabled, prefs.voiceEnabled, prefs.hapticsEnabled, showNotice]
+  );
+
   // 收入单道或全部错题
   const handleCollectAllMistakes = useCallback(() => {
     if (!onAddMistakes) return;
@@ -1044,10 +1144,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         {/* 左侧棋盘舞台（7 列） */}
         <div className="lg:col-span-7 min-w-0 flex flex-col gap-1.5 sm:gap-2.5">
             {/* 桌面端紧凑顶栏（电脑续拆已由全局顶栏统一承接，消除重复按钮） */}
-            <div
-              className="hidden lg:flex xq-board-stage px-3 py-1.5 rounded-xl border xq-surface items-center justify-between gap-2"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
+            <div className="hidden lg:flex xq-board-stage px-3.5 py-2 rounded-2xl xq-card items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-serif-sc font-bold xq-text-primary truncate">
                   {studyTitle}
@@ -1327,7 +1424,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             {/* 多分支变着树切换栏（仅存在分支时出现，紧贴棋盘下方） */}
             {branches.length > 1 && (
               <div
-                className="xq-board-stage px-2.5 py-1 rounded-xl border xq-elevated flex items-center justify-between gap-1.5"
+                className="xq-board-stage px-2.5 py-1.5 rounded-xl xq-card flex items-center justify-between gap-1.5"
                 style={{ borderColor: 'var(--xq-accent-gold)' }}
               >
                 <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
@@ -1343,7 +1440,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           setActivePly((cur) => Math.min(cur, b.moves.length));
                           setSelectedSquare(null);
                         }}
-                        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-serif-sc whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        className={`min-h-[34px] px-2.5 rounded-lg text-xs font-serif-sc whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                           isActive ? 'xq-option-selected font-semibold' : 'xq-surface xq-text-secondary'
                         }`}
                       >
@@ -1356,8 +1453,20 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      onClick={() => {
+                        const mainBr = branches.find((b) => b.id === 'main');
+                        setActiveBranchId('main');
+                        if (mainBr) setActivePly((cur) => Math.min(cur, mainBr.moves.length));
+                        setSelectedSquare(null);
+                      }}
+                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                    >
+                      回主变
+                    </button>
+                    <button
+                      type="button"
                       onClick={handlePromoteCurrentBranch}
-                      className="min-h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                      className="min-h-[34px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium whitespace-nowrap cursor-pointer"
                     >
                       升主
                     </button>
@@ -1365,7 +1474,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       type="button"
                       onClick={handleDeleteCurrentBranch}
                       aria-label="删除当前分支"
-                      className="min-w-[30px] min-h-[30px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
+                      className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
                     </button>
@@ -1651,10 +1760,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
 
           {/* 桌面端右侧单一聚合分析舱（统一 算路 / 复盘 / 定式 三段切换，消除多卡纵向堆叠） */}
           <aside className="hidden lg:flex lg:col-span-5 min-w-0 flex-col">
-            <div
-              className="rounded-2xl border p-4 xq-surface flex flex-col gap-3.5"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
+            <div className="rounded-2xl p-4 xq-card flex flex-col gap-3.5">
               <SegmentedTabs
                 fullWidth
                 ariaLabel="拆棋复盘工作舱切换"
@@ -1744,6 +1850,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
                   onCollectAllMistakes={handleCollectAllMistakes}
                   onCollectSingleMistake={handleCollectSingleMistake}
+                  onTryBestMove={handleTryBestMoveVariation}
                 />
               ) : (
                 <div className="flex flex-col gap-2.5">
@@ -1923,6 +2030,10 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
             onCollectAllMistakes={handleCollectAllMistakes}
             onCollectSingleMistake={handleCollectSingleMistake}
+            onTryBestMove={(m) => {
+              handleTryBestMoveVariation(m);
+              setMobileSheetMode('none');
+            }}
           />
         ) : (
           <div className="flex flex-col gap-2.5">

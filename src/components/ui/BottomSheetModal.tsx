@@ -64,14 +64,13 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       <div
         className={`w-full ${maxWidthClass} ${
           alignMobileCenter ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl'
-        } border shadow-2xl max-h-[90dvh] flex flex-col xq-elevated animate-sheet-up overflow-hidden`}
-        style={{ borderColor: 'var(--xq-border-strong)' }}
+        } max-h-[90dvh] flex flex-col xq-float animate-sheet-up overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶部抓取条（移动端底部抽屉） */}
         {!alignMobileCenter && (
-          <div className="pt-2.5 pb-0.5 flex justify-center sm:hidden shrink-0">
-            <div className="w-10 h-1 rounded-full" style={{ backgroundColor: 'var(--xq-border-strong)' }} />
+          <div className="pt-2.5 pb-1 flex justify-center sm:hidden shrink-0">
+            <div className="w-9 h-1 rounded-full opacity-75" style={{ backgroundColor: 'var(--xq-border-strong)' }} />
           </div>
         )}
 
@@ -83,7 +82,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
               {titleIcon}
-              <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">{title}</h2>
+              <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">{title}</h2>
               {headerExtra}
             </div>
             {subtitle && (
@@ -94,7 +93,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center shrink-0 cursor-pointer xq-text-secondary hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] active:scale-[0.96] transition-[background-color,color,transform] duration-150"
           >
             <X className="w-4 h-4" />
           </button>

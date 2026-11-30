@@ -732,19 +732,19 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             type="button"
             onClick={() => setSelectedTool({ camp, type })}
             className={`min-h-[46px] px-1.5 py-1.5 rounded-xl border flex flex-col items-center justify-center cursor-pointer transition-colors ${
-              active ? 'xq-btn-primary' : 'xq-elevated hover:border-[var(--xq-border-strong)]'
+              active ? 'xq-option-selected' : 'xq-elevated hover:border-[var(--xq-border-strong)]'
             } ${exhausted && !active ? 'opacity-45' : ''}`}
             style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
           >
             <span
               className="font-serif-sc font-bold text-base leading-none"
               style={{
-                color: active ? 'var(--xq-text-on-accent)' : isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
+                color: isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
               }}
             >
               {PIECE_LABELS[camp][type]}
             </span>
-            <span className={`text-[10px] font-mono-tech tabular-nums mt-0.5 ${active ? 'opacity-90' : 'xq-text-muted'}`}>
+            <span className={`text-[10px] font-mono-tabular mt-0.5 ${active ? 'font-semibold' : 'xq-text-muted'}`}>
               余 {remaining}
             </span>
           </button>
@@ -768,23 +768,19 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             type="button"
             onClick={() => setSelectedTool({ camp, type })}
             className={`min-h-[44px] px-0.5 rounded-lg border flex flex-col items-center justify-center cursor-pointer transition-colors ${
-              active ? 'xq-btn-primary' : 'xq-elevated'
+              active ? 'xq-option-selected' : 'xq-elevated'
             } ${exhausted && !active ? 'opacity-40' : ''}`}
             style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
           >
             <span
               className="font-serif-sc font-bold text-[15px] leading-none"
               style={{
-                color: active
-                  ? 'var(--xq-text-on-accent)'
-                  : isRed
-                  ? 'var(--xq-eval-red)'
-                  : 'var(--xq-text-primary)',
+                color: isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
               }}
             >
               {PIECE_LABELS[camp][type]}
             </span>
-            <span className={`text-[9.5px] font-mono-tabular mt-0.5 leading-none ${active ? 'opacity-90' : 'xq-text-muted'}`}>
+            <span className={`text-[9.5px] font-mono-tabular mt-0.5 leading-none ${active ? 'font-semibold' : 'xq-text-muted'}`}>
               {remaining}
             </span>
           </button>
@@ -797,7 +793,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           aria-label="移除棋子"
           title="移除棋子"
           className={`min-h-[44px] rounded-lg border flex flex-col items-center justify-center cursor-pointer ${
-            selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
+            selectedTool === 'eraser' ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
           }`}
           style={selectedTool !== 'eraser' ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
         >
@@ -1056,7 +1052,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
           {/* 桌面端右侧完整子力盘与导出面板 */}
           <aside className="hidden lg:flex w-full min-w-0 lg:col-span-5 flex-col gap-3">
-            <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+            <div className="rounded-2xl p-4 xq-card flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold xq-text-secondary">子力拾取盘</span>
                 <button

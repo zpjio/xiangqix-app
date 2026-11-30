@@ -101,6 +101,7 @@ import {
   BlockedSquareFeedback,
   CoachCommentary,
   diagnoseBlockedMove,
+  evaluateSmartMoveRisk,
   generateCoachComment,
 } from '../utils/tacticalRadar';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
@@ -259,9 +260,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     fromCol: number;
     toRow: number;
     toCol: number;
+    riskKind: 'major-hang' | 'king-danger';
     pieceName: string;
+    moveNotation: string;
     reason: string;
     coachHeadline: string;
+    threatArrowIccs?: string;
+    intendedArrowIccs?: string;
     safeSuggestions: string[];
   } | null>(null);
   const [styleModalOpen, setStyleModalOpen] = useState(false);
@@ -1291,7 +1296,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     onCompletePlayMatch(moves.length);
   }, [endState, moves.length, onCompletePlayMatch]);
 
-  // 大子防白送前置拦截守卫（覆盖点选与拖拽落子，仅拦截车/马/炮净亏>=350）
+  // 智能分层防误触前置守卫（常规步直落，大子白送或将帅险招弹内联轻量确认并标出威胁箭头）
   const tryInterceptBlunder = useCallback(
     (fromRow: number, fromCol: number, toRow: number, toCol: number): boolean => {
       if (isRatedExam) return false;
@@ -1299,47 +1304,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       if (!guardActive || guardMutedForGame || isExploringVariation || endState) return false;
       if (opponentMode === 'ai' && currentPosition.turn !== humanCamp) return false;
 
-      const moving = currentPosition.board[fromRow][fromCol];
-      if (!moving || moving.camp !== currentPosition.turn) return false;
-      if (moving.type !== 'rook' && moving.type !== 'horse' && moving.type !== 'cannon') return false;
-
-      const pieceLegals = getLegalMovesForSquare(currentPosition.board, fromRow, fromCol);
-      const tactics = analyzeBoardTactics(
+      const risk = evaluateSmartMoveRisk(
         currentPosition.board,
         currentPosition.turn,
-        { row: fromRow, col: fromCol },
-        pieceLegals
+        fromRow,
+        fromCol,
+        toRow,
+        toCol,
+        prefs.coachPersona || 'off'
       );
-      const unsafe = tactics.unsafeDropTargets.get(`${toRow},${toCol}`);
-      if (!unsafe || unsafe.lossValue < 350) return false;
-
-      const pieceLabelMap: Record<'rook' | 'horse' | 'cannon', string> = {
-        rook: '大车',
-        horse: '马',
-        cannon: '炮',
-      };
-      const pieceName = pieceLabelMap[moving.type];
-      const isSharp = (prefs.coachPersona || 'sharp') === 'sharp';
-      const coachHeadline = isSharp
-        ? `慢着！这步把「${pieceName}」送进虎口了，亏大了！`
-        : `且慢落子，此着恐致「${pieceName}」遭白吃之损。`;
-
-      const safeCandidates = pieceLegals.filter((m) => {
-        if (m.toRow === toRow && m.toCol === toCol) return false;
-        if (tactics.unsafeDropTargets.has(`${m.toRow},${m.toCol}`)) return false;
-        const after = applyMoveOnBoard(currentPosition.board, fromRow, fromCol, m.toRow, m.toCol).nextBoard;
-        const nextTactics = analyzeBoardTactics(after, currentPosition.turn, null, []);
-        return !nextTactics.threatenedSquares.some((sq) => sq.row === m.toRow && sq.col === m.toCol);
-      });
-      safeCandidates.sort((a, b) => {
-        const capA = tactics.captureTargets.get(`${a.toRow},${a.toCol}`);
-        const capB = tactics.captureTargets.get(`${b.toRow},${b.toCol}`);
-        const score = (q?: string) => (q === 'free' ? 3 : q === 'good' ? 2 : q === 'trade' ? 1 : 0);
-        return score(capB) - score(capA);
-      });
-      const safeSuggestions = safeCandidates
-        .slice(0, 2)
-        .map((m) => formatChineseMove(currentPosition.board, fromRow, fromCol, m.toRow, m.toCol));
+      if (!risk) return false;
 
       playInvalidTapSound(prefs.soundEnabled);
       triggerHapticFeedback('invalid', prefs.hapticsEnabled);
@@ -1348,14 +1322,19 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         fromCol,
         toRow,
         toCol,
-        pieceName,
-        reason: unsafe.reason,
-        coachHeadline,
-        safeSuggestions,
+        riskKind: risk.riskKind,
+        pieceName: risk.pieceLabel,
+        moveNotation: risk.moveNotation,
+        reason: risk.reason,
+        coachHeadline: risk.headline,
+        threatArrowIccs: risk.threatArrowIccs,
+        intendedArrowIccs: risk.intendedArrowIccs,
+        safeSuggestions: risk.safeSuggestions,
       });
       return true;
     },
     [
+      isRatedExam,
       escortMode,
       prefs.blunderGuardEnabled,
       prefs.coachPersona,
@@ -2150,8 +2129,28 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     }
   };
 
-  // 棋盘箭头计算（带教复盘期间仅在二次尝试揭示后显示正着指示）
+  // 棋盘箭头计算（智能防误触拦截时优先标出敌方威胁与待确认落点）
   const boardArrows: BoardArrow[] = useMemo(() => {
+    if (pendingBlunderGuard) {
+      const riskArrows: BoardArrow[] = [];
+      if (pendingBlunderGuard.intendedArrowIccs) {
+        riskArrows.push({
+          iccs: pendingBlunderGuard.intendedArrowIccs,
+          color: '#C4862A',
+          dashed: true,
+          label: '待确认',
+        });
+      }
+      if (pendingBlunderGuard.threatArrowIccs) {
+        riskArrows.push({
+          iccs: pendingBlunderGuard.threatArrowIccs,
+          color: '#B53D33',
+          dashed: true,
+          label: pendingBlunderGuard.riskKind === 'king-danger' ? '杀招' : '威胁',
+        });
+      }
+      return riskArrows;
+    }
     if (guidedActive && currentGuidedNode) {
       if (guidedReplay?.status === 'revealed') {
         return [
@@ -2187,7 +2186,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       });
     }
     return arr;
-  }, [guidedActive, currentGuidedNode, guidedReplay?.status, analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
+  }, [pendingBlunderGuard, guidedActive, currentGuidedNode, guidedReplay?.status, analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
 
   const handlePlayPvMove = (iccs: string) => {
     if ((endState && !isExploringVariation) || isBotThinking) return;
@@ -2783,7 +2782,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 自动断点续盘横幅（检测到未完结实战存档时提供一键续弈） */}
         {!isZenMode && resumeDraft && moves.length === 0 && (
           <div
-            className="xq-board-stage px-3 py-2 rounded-xl border xq-surface flex items-center justify-between gap-2 text-xs"
+            className="xq-board-stage px-3.5 py-2.5 rounded-2xl xq-card flex items-center justify-between gap-2 text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
           >
             <div className="min-w-0 truncate xq-text-primary">
@@ -2925,13 +2924,114 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           return null;
         })()}
 
+        {/* 智能防误触轻量内联确认条（不遮挡棋盘，盘面同步标出红虚线威胁箭头） */}
+        {pendingBlunderGuard && (
+          <div
+            role="alertdialog"
+            aria-label="智能防误触确认"
+            className="xq-board-stage rounded-2xl xq-float animate-risk-bar p-3.5 flex flex-col gap-2.5"
+            style={{
+              borderColor:
+                pendingBlunderGuard.riskKind === 'king-danger'
+                  ? 'var(--xq-eval-red)'
+                  : 'var(--xq-radar-warn)',
+            }}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0">
+                <ShieldCheck
+                  className="w-4 h-4 shrink-0 mt-0.5"
+                  style={{
+                    color:
+                      pendingBlunderGuard.riskKind === 'king-danger'
+                        ? 'var(--xq-eval-red)'
+                        : 'var(--xq-radar-warn)',
+                  }}
+                />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-serif-sc font-bold xq-text-primary leading-snug">
+                    {pendingBlunderGuard.coachHeadline}
+                  </div>
+                  <p className="text-[11.5px] xq-text-secondary leading-relaxed mt-0.5">
+                    {pendingBlunderGuard.reason}
+                  </p>
+                  {pendingBlunderGuard.safeSuggestions.length > 0 && (
+                    <div className="text-[11.5px] mt-1 leading-snug">
+                      <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                        安全参考：
+                      </span>
+                      <span className="font-serif-sc font-medium xq-text-primary">
+                        {pendingBlunderGuard.safeSuggestions.join(' · ')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="取消并重选"
+                onClick={() => {
+                  setGuardSavesCount((c) => c + 1);
+                  setSelectedSquare({
+                    row: pendingBlunderGuard.fromRow,
+                    col: pendingBlunderGuard.fromCol,
+                  });
+                  setPendingBlunderGuard(null);
+                }}
+                className="min-w-[36px] min-h-[36px] -mr-1 -mt-1 rounded-lg flex items-center justify-center xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-[1.2fr_1fr_auto] gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setGuardSavesCount((c) => c + 1);
+                  setSelectedSquare({
+                    row: pendingBlunderGuard.fromRow,
+                    col: pendingBlunderGuard.fromCol,
+                  });
+                  setPendingBlunderGuard(null);
+                }}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                换一步
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const { fromRow, fromCol, toRow, toCol } = pendingBlunderGuard;
+                  setPendingBlunderGuard(null);
+                  commitMove(fromRow, fromCol, toRow, toCol);
+                }}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+              >
+                照走
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const { fromRow, fromCol, toRow, toCol } = pendingBlunderGuard;
+                  setGuardMutedForGame(true);
+                  setPendingBlunderGuard(null);
+                  commitMove(fromRow, fromCol, toRow, toCol);
+                }}
+                className="min-h-[44px] px-2.5 rounded-xl text-[11px] font-medium xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer whitespace-nowrap"
+              >
+                本局暂关
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 二次确认落子提醒 */}
         {pendingTapTarget && (
           <div
-            className="xq-board-stage px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
+            className="xq-board-stage px-3.5 py-1.5 rounded-xl xq-card flex items-center justify-between gap-2 text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
           >
-            <span className="xq-text-primary">再次点击琥珀圈目标交点即可确认落子</span>
+            <span className="xq-text-primary">再次点击目标交点即可确认落子</span>
             <button
               type="button"
               onClick={() => setPendingTapTarget(null)}
@@ -3287,7 +3387,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
       {/* 桌面端右侧纯净着法棋谱与拆棋衔接栏 (>=1024px，静心模式隐藏) */}
       {!isZenMode && (
-        <aside className="hidden lg:flex flex-col gap-3 rounded-2xl border p-4 xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <aside className="hidden lg:flex flex-col gap-3 rounded-2xl p-4 xq-card">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="text-sm font-bold font-serif-sc xq-text-primary whitespace-nowrap">着法棋谱</h2>
@@ -3885,80 +3985,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {pendingConfirm.confirmLabel}
               </button>
             </div>
-          </div>
-        )}
-      </BottomSheetModal>
-
-      {/* 大子防白送拦截提醒弹窗 */}
-      <BottomSheetModal
-        open={!!pendingBlunderGuard}
-        onClose={() => {
-          setGuardSavesCount((c) => c + 1);
-          setPendingBlunderGuard(null);
-        }}
-        title="护航防白送提醒"
-        titleIcon={<ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-radar-warn)' }} />}
-        closeLabel="换一步走"
-        maxWidthClass="sm:max-w-sm"
-        alignMobileCenter
-      >
-        {pendingBlunderGuard && (
-          <div className="flex flex-col gap-3.5">
-            <div className="text-sm font-serif-sc font-bold xq-text-primary leading-snug">
-              {pendingBlunderGuard.coachHeadline}
-            </div>
-            <p className="text-xs xq-text-secondary leading-relaxed">
-              {pendingBlunderGuard.reason}
-            </p>
-            {pendingBlunderGuard.safeSuggestions.length > 0 && (
-              <div className="p-2.5 rounded-xl xq-surface text-xs leading-relaxed">
-                <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
-                  安全走法参考：
-                </span>
-                <span className="font-medium xq-text-primary">
-                  {pendingBlunderGuard.safeSuggestions.join(' / ')}
-                </span>
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setGuardSavesCount((c) => c + 1);
-                  setSelectedSquare({
-                    row: pendingBlunderGuard.fromRow,
-                    col: pendingBlunderGuard.fromCol,
-                  });
-                  setPendingBlunderGuard(null);
-                }}
-                className="min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                换一步走
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const { fromRow, fromCol, toRow, toCol } = pendingBlunderGuard;
-                  setPendingBlunderGuard(null);
-                  commitMove(fromRow, fromCol, toRow, toCol);
-                }}
-                className="min-h-[44px] rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-              >
-                坚持落子
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const { fromRow, fromCol, toRow, toCol } = pendingBlunderGuard;
-                setGuardMutedForGame(true);
-                setPendingBlunderGuard(null);
-                commitMove(fromRow, fromCol, toRow, toCol);
-              }}
-              className="w-full min-h-[44px] text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
-            >
-              本局不再弹出拦截提醒（并执行此步）
-            </button>
           </div>
         )}
       </BottomSheetModal>
